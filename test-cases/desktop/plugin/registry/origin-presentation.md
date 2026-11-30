@@ -50,7 +50,7 @@
 | 市场条目装配 origin，顶层 `source_url` 保留 | `ora_backend::plugin::listing::tests::labels_a_third_party_listing_against_its_namesakes` 同时断言 `source_url` 与 `origin` | `Covered` |
 | origin 的前后端序列化形状固定（kind 判别、camelCase 字段） | `ora_contracts::plugin::origin::tests::serializes_with_a_kind_tag_and_camel_case_fields`；`ora_contracts::skill::tests::serializes_plugin_skill_source_with_origin` | `Covered` |
 | 扫描、激活/停止、索引同步等其余响应同样装配 origin | 激活与停止：`ora_plugin_lifecycle::tests::activate_and_stop_carry_the_derived_namespace_origin`；索引同步：`ora_backend::plugin_origins::tests::sync_available_projects_the_derived_namespace_origin`；扫描响应与列表共用投影，`ora_plugin_lifecycle::tests::package_discovered_after_startup_is_available` 按完整对象断言含 `origin` 的扫描响应 | `Covered` |
-| 前端只渲染后端 origin，三处界面不显示 namespace | `/` 菜单：`packages/app-shell/src/features/chat/chat-view.test.tsx` `tells namesake Skills apart by their origin tags in the slash menu`；技能页：`packages/app-shell/src/features/settings/atoms-settings.test.tsx` `labels every Skill with its origin and opens a plugin Skill's plugin from the tag`（断言页面无摘要后缀）；市场卡片：`packages/app-shell/src/features/settings/plugins-settings.test.tsx` `labels each marketplace card with its source and tells a fork apart` | `Covered` |
+| 前端只渲染后端 origin，三处界面不显示 namespace | `/` 菜单：`packages/app-shell/src/features/chat/chat-view.test.tsx` `tells namesake Skills apart by their origin tags in the slash menu`；技能页：`packages/app-shell/src/features/settings/atoms-settings.test.tsx` `labels every Skill with its origin and opens a plugin Skill's plugin from the tag`（断言页面无摘要后缀）；市场卡片：`packages/app-shell/src/features/settings/plugins-settings.test.tsx` `labels each marketplace card with its source and tells a fork apart`。`/` 菜单用例只断言来源标签，未断言不显示 namespace | `Partial` |
 
 ### 决策依据
 
@@ -192,7 +192,7 @@ D3 时机与身份边界；不变量 3。
 |---|---|---|
 | 绑定缺失降级为 slug 标签、`source_url` 为空 | `ora_domain::plugin_origin::tests::an_unbound_namespace_degrades_to_its_slug`；`ora_domain::plugin_origin::tests::resolve_or_degrade_warns_when_a_bound_catalog_misses_a_namespace`；已安装列表中未绑定插件与其他条目并存：`ora_plugin_lifecycle::tests::lists_installed_plugins_with_their_origins` | `Covered` |
 | 能读出的空绑定表对每个派生插件告警 | `ora_domain::plugin_origin::tests::resolve_or_degrade_warns_for_a_tracked_but_empty_catalog`；`ora_backend::plugin_origins::tests::an_empty_readable_binding_table_warns_for_each_derived_plugin`（三个列表各告警一次） | `Covered` |
-| 绑定表读取失败时全部派生 namespace 降级、告警一次、响应不失败 | `ora_backend::plugin_origins::tests::a_binding_read_failure_degrades_every_list_and_warns` | `Covered` |
+| 绑定表读取失败时全部派生 namespace 降级、告警一次、响应不失败 | `ora_backend::plugin_origins::tests::a_binding_read_failure_degrades_every_list_and_warns` 证明全部降级、响应不失败且出现读取失败告警；告警用 `.any()` 断言，未证明每次查询只告警一次 | `Partial` |
 | 不跟踪绑定的宿主降级不告警 | `ora_domain::plugin_origin::tests::resolve_or_degrade_is_quiet_for_an_untracked_catalog` | `Covered` |
 
 ### 决策依据
@@ -220,7 +220,7 @@ D2 规则 4、5；不变量 8。
 - 新增同名来源后，已有来源的标签从 `marketplace` 变为 `acme/marketplace` 一类的消歧形式；namespace、
   Canonical Plugin ID、安装目录与 `skills` 行不变。
 - 删除市场源不让标签变回去，因为绑定还在。
-- 被拒绝的市场源编辑不写入绑定，不改变任何来源的标签。
+- 未通过校验的市场源编辑不写入绑定，不改变任何来源的标签。
 - 市场源操作结束后无论成功还是失败，前端都让 Skill 列表、已安装插件列表、市场列表和市场源列表的查询失效；
   不重启即可看到消歧后的标签。
 - 任何匹配、存储和日志继续用 namespace 或 Canonical Plugin ID，不用标签。
@@ -237,8 +237,8 @@ D2 规则 4、5；不变量 8。
 |---|---|---|
 | 新增同名来源后标签变化而 namespace 与 Canonical Plugin ID 不变 | `ora_backend::plugin_origins::tests::a_new_namesake_relabels_the_next_query_without_moving_identity` | `Covered` |
 | 删除市场源后标签不回退 | 删除后绑定保留并被重新添加复用：`ora_backend::marketplace_sources::tests::reuses_one_binding_across_equivalent_urls_and_re_adds`；列出全部绑定：`ora_db::repository::source_namespace::tests::lists_every_binding_once_in_url_order`。尚无在删除源后再次查询标签的直接用例 | `Partial` |
-| 被拒绝的编辑不留下绑定、标签不变 | `ora_backend::marketplace_sources::tests::a_failed_edit_leaves_bindings_and_labels_unchanged` | `Covered` |
-| 市场源变更（含失败）后查询失效、不重启看到新标签 | `packages/app-shell/src/state/data/plugin-lifecycle.test.ts` `relabels every origin-bearing list after a marketplace source change`；`packages/app-shell/src/state/hooks/use-marketplace-sources.test.tsx` `invalidates origin queries when the add's credential step fails`、`invalidates origin queries when an update fails` | `Covered` |
+| 未通过校验的编辑不留下绑定、标签不变 | `ora_backend::marketplace_sources::tests::a_failed_edit_leaves_bindings_and_labels_unchanged` | `Covered` |
+| 市场源变更（含失败）后查询失效、不重启看到新标签 | `packages/app-shell/src/state/data/plugin-lifecycle.test.ts` `relabels every origin-bearing list after a marketplace source change`；`packages/app-shell/src/state/hooks/use-marketplace-sources.test.tsx` `invalidates origin queries when the add's credential step fails`、`invalidates origin queries when an update fails`。这些用例只断言查询缓存被置为失效，未覆盖删除路径，也未断言界面刷新后显示新标签 | `Partial` |
 
 ### 决策依据
 
