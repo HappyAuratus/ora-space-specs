@@ -32,6 +32,30 @@
 
 依据 D2。使用能观察实际请求的代理和直连端点确认路由；只验证配置字符串不足以证明正式包行为。
 
+## Windows HTTPS Goes Direct With An HTTP Only Proxy Entry
+
+风险是 HTTPS 被误送到仅供 HTTP 使用的代理。Windows 选择 System 模式，当前用户的静态配置有 `http=`，无 `https=`、无不带协议前缀的通用条目。对未命中绕过规则的非回环 HTTPS 目标触发连接检查。
+
+| 验证义务 | 证据 |
+| --- | --- |
+| HTTPS 走直连，连接检查报告 `route: direct`。HTTP 专用端点不应收到 HTTPS 代理请求。 | Partial。[Windows 正式包验收](https://github.com/ora-space/circus/issues/1642)在 `http=…;socks=…` 且缺少 `https=` 和通用条目时观察到 `route: direct`，该场景未单独记录 HTTP 代理端流量。 |
+| 加入通用条目后，HTTPS 走通用代理。再加入 `https=` 后，HTTPS 改走显式条目。 | Partial。[Windows 静态代理测试](https://github.com/ora-space/desktop/blob/097bbaaa522a6bee6f57a7ad1c3c3cfe36972d68/crates/utils/src/http/host_proxy/windows.rs#L79)覆盖从分协议条目选中显式 HTTPS 端点，尚缺这组优先级的组合证据。 |
+
+依据 [D2](../../../decisions/desktop/network-proxy/0-follow-system-proxy-for-desktop-egress.md#d2-跟随系统按目标解析)。
+
+## GNOME HTTPS Falls Back To The HTTP Proxy When Its Host Is Empty
+
+风险是缺少 HTTPS 主机时绕过已配置的 HTTP 代理。GNOME 选择 System 模式，GIO 可读取持久后端，系统代理为手动模式，HTTPS 主机为空，HTTP 和 SOCKS 主机各自指向有效且可观察的代理。对未命中绕过规则的非回环 HTTPS 目标触发连接检查。
+
+| 验证义务 | 证据 |
+| --- | --- |
+| HTTPS 使用 HTTP 代理，连接检查报告系统代理。HTTP 和 SOCKS 同时存在时，禁止改用 SOCKS 或直连。 | Partial。[GNOME GSettings 测试](https://github.com/ora-space/desktop/blob/097bbaaa522a6bee6f57a7ad1c3c3cfe36972d68/crates/utils/src/http/host_proxy/linux.rs#L165)断言 HTTPS 主机为空时读取 HTTP 端点。持久后端上 HTTP 与 SOCKS 同时配置时的实际请求仍缺直接证据。 |
+| 填入有效 HTTPS 主机后，HTTPS 优先走该端点。 | Partial。同一 GSettings 测试断言显式 HTTPS 端点优先于 HTTP，尚缺实际请求证据。 |
+| 清空 HTTPS 和 HTTP 主机且保留有效 SOCKS 配置时，HTTPS 走 SOCKS 代理。 | Missing。现有 GSettings 测试未配置 SOCKS，尚缺该分支的直接选路和请求证据。 |
+| 保留有效 HTTPS 端点，将已填写主机的 SOCKS 端口改为 `0` 后，连接检查报告配置错误，不向 HTTPS 代理或目标发出请求。 | Missing。现有 GSettings 测试覆盖无效 HTTPS 端口，但未验证有效 HTTPS 端点与无效 SOCKS 端点同时存在时的行为。 |
+
+依据 [D2](../../../decisions/desktop/network-proxy/0-follow-system-proxy-for-desktop-egress.md#d2-跟随系统按目标解析)。
+
 ## Updater Applies The Route To Manifest And Package
 
 风险是更新检查成功但安装包或重定向使用错误路由，或路由改造影响包验证。
