@@ -1,12 +1,12 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 工作流调试从选中的节点执行继续
 
 用户在运行页选择一次执行、编辑节点配置、预览影响，再在同一个 WorkflowRun 内继续。调度器复用能够证明仍然有效的结果，对受影响的执行创建新尝试。选择容器里的成员可以保留已经结算的轮或项，选择容器本身则从入口重新执行。
 
-本决策确定 Desktop 运行内调试的首版行为。样例给出表单、预览、确认和调度共同使用的目标与字段。普通失败恢复沿用原有恢复范围，并从当前有效修订读取配置，编辑器继续管理草稿、图结构与发布。存量运行按实际保存的证据开放调试。[首版决策](https://github.com/ora-space/circus/issues/1426#issuecomment-7126861949)
+Desktop 已实现首版运行内调试。表单、预览、确认和调度共享相同的执行位置与配置修订。普通失败恢复沿用原有恢复范围，并从当前有效修订读取配置，编辑器继续管理草稿、图结构与发布。存量运行按实际保存的证据开放调试。[首版决策](https://github.com/ora-space/circus/issues/1426#issuecomment-7126861949)
 
 ## 继承与修改
 
@@ -28,7 +28,7 @@ status: approved
 - 允许 Running（含 AwaitingInput 投影）、Failed、Cancelled、Succeeded 中满足条件的目标。Pending 运行走原编辑和启动入口。已删除的 run、历史根执行及已有停稳操作（包括栅栏未释放的失败操作）阻止新预览。「历史根执行」是该 run 当前根指针以外的根及其子作用域，例如整次重启前的根。看到交互节点的旧完成按钮时，迟到的确认同样受尝试校验。
 - 修改成员时，从选中位置起，在同一容器执行的当前及后续轮/项使用新配置，保留前缀原修订。对同一位置再次修改，按当前有效配置叠加。若回到更早位置修订同一字段，新确认的值覆盖其重算后缀里的旧覆盖；其他字段按其原有生效边界继承。重建容器入口产生新的容器执行，旧成员修订绑定旧执行；预览须展示新容器将采用的成员配置。
 
-**终态运行。** 从 Failed、Cancelled 或 Succeeded 调试时，新修订只授权预览所列的 schedule 及其中声明的条件下游。恢复调度后，范围外已有的 Failed/Cancelled 行保留原终态，独立的未派发位置保持无行。受理时保存调试前的终态及其原错误或取消原因。范围结算时，按当前图和有效控制路径枚举所有必需位置，包含所选分支、实际需要的轮/项和后继。只有每个必需位置均有有效成功结果，才结算为 Succeeded；否则恢复保存的终态和原原因。一个已就绪的必需后继即使尚无执行行，也参与判定。旧错误和新尝试各自的结果均可查询。[终态与恢复基线裁定](https://github.com/ora-space/circus/issues/1450#issuecomment-7149906530)
+**终态运行。** 从 Failed、Cancelled 或 Succeeded 调试时，新修订只授权预览所列的 schedule 及其中声明的条件下游。恢复调度后，范围外已有的 Failed/Cancelled 行保留原终态，独立的未派发位置保持无行。受理时保存调试前的终态及其原错误或取消原因。范围结算时，按当前图和有效控制路径枚举所有必需位置，包含所选分支、实际需要的轮/项和后继。确认范围内的新尝试失败时，run 以新错误结算为 Failed。范围内全部成功时，只有每个必需位置均有有效成功结果，才结算为 Succeeded；仍有范围外的原失败或其他必需位置未成功时，恢复保存的终态和原原因。一个已就绪的必需后继即使尚无执行行，也参与判定。旧错误和新尝试各自的结果均可查询。[终态与恢复基线裁定](https://github.com/ora-space/circus/issues/1450#issuecomment-7149906530) · [新尝试失败的结算裁定](https://github.com/ora-space/circus/issues/1513#issuecomment-7157999505)
 
 **普通失败恢复与整次运行重启。** 两者都以运行当前有效修订为配置基线。普通恢复保留原有选点、检查点及工作区策略，在实际派发位置解析该修订。整次重启在同一 run 创建新根，顶层节点的修订继续生效。任一入口重新创建容器执行时，都按新容器的入口配置执行，绑定旧容器执行的成员覆盖仅供历史查询。只有成功切换发布快照才重置配置基线。
 
@@ -37,19 +37,6 @@ status: approved
 ### 尚未派发的目标
 
 运行 P 处于 Running。Start 已提交 text="hello"，Agent X 的前置均已就绪，调度器尚未认领 X，库中没有它的节点执行行。页面从运行查询取得逻辑位置，表单将同一位置交给预览。根级节点的 scopeId 与 rootScopeId 相同；while 成员使用所属轮的实际 scopeId，foreach 成员的 scopeId 取容器所在作用域，另带 containerNodeRunId 和零基 index。
-
-```json
-{
-  "preview":{"runId":"P","pendingTarget":{"rootScopeId":"rootP","scopeId":"rootP","nodeId":"X"},"baseRevision":0,"patch":[{"op":"replace","path":"/agentConfig/prompt","value":"复述 {{#start.text#}}"}]},
-  "result":{
-    "previewId":"pP","baseRevision":0,
-    "target":{"rootScopeId":"rootP","scopeId":"rootP","nodeId":"X"},
-    "keep":["start.text"],"invalidate":[],"stop":[],"schedule":["X","output"],
-    "workspace":"keep","externalActionsMayRepeat":true
-  },
-  "commit":{"runId":"P","previewId":"pP","requestId":"kP"}
-}
-```
 
 确认在运行门内再次证明 X 仍未派发、前置仍就绪。生效后进入正常就绪队列，首次派发才分配 nodeRunId，并以修订 1 执行一次 X。历史把首次尝试关联到此次逻辑目标。若预览后 X 已先被调度，确认返回 `stale_preview`，页面重查后使用实际尝试。
 
@@ -73,47 +60,19 @@ status: approved
 
 预览只读。成功返回绑定具体目标、规范化补丁、修订和计划所依赖事实版本的 `previewId`，列出复用、失效、待执行/重算范围、需停稳的在途尝试及工作区提示。旧路径的已提交值从当前投影失效，与再次调度哪个节点分别表达。无法预知的分支或后续轮次标为条件范围，用户确认的是这个边界。校验失败返回字段路径或缺失事实，且没有可提交凭据。若旧数据只够证明容器入口，可显示单独的入口选项，用户选中后须重新预览更大的范围。
 
-## D3　两个接口样例
+## D3　局部重算场景
 
-下列对象分别对应预览请求、预览结果和确认请求。`keep`、`invalidate`、`schedule` 在样例中列出事实或执行位置的简称；真实引用须能定位到运行内的具体记录或限定了作用域的范围。确认读取预览所绑定的不可变内容。文件提示对两个操作相同。
+表单用执行位置与当前修订生成预览，确认使用预览凭据与请求键。`keep`、`invalidate`、`schedule` 分别列出保留事实、失效事实和待执行位置，每条引用须能定位到运行内的具体记录或限定作用域。确认读取预览所绑定的不可变内容。文件提示对两个操作相同。
 
 ### foreach 五项中的第三项
 
 Start 产生 `[a,b,c,d,e]`。旧 Agent 原样返回输入项。运行 F 中 it1 已结算 a、b，第 3 项的 f3 正在尝试 t3，输入为 c，项 4/5 尚未派发。
-
-```json
-{
-  "preview": {"runId":"F","nodeRunId":"f3","baseRevision":0,"patch":[{"op":"replace","path":"/agentConfig/prompt","value":"返回 new- 加 {{#iter.item#}}"}]},
-  "result": {
-    "previewId":"pF","baseRevision":0,
-    "target":{"nodeRunId":"f3","nodeId":"agent","scopeId":"rootF","containerNodeRunId":"it1","index":2},
-    "keep":["start.items","it1.frozenItems","it1.entries[0..1]","it1.item[2].input"],
-    "invalidate":["f3/t3"],"stop":["t3"],
-    "schedule":["agent[2]","agent[3..4]","iter.collect","downstream"],
-    "workspace":"keep","externalActionsMayRepeat":true
-  },
-  "commit":{"runId":"F","previewId":"pF","requestId":"kF"}
-}
-```
 
 成功后 F 的修订为 1。t3 的迟到输出只可查历史。可控 Agent 的开始次数依次为 `[1,1,2,1,1]`，有效成功输出为 `[a,b,new-c,new-d,new-e]`。按冻结输入索引重建 entries，每项恰有一条有效账；output 仍仅投影成功项。若从已完成的第 5 项之后回看第 3 项，则原项 3–5 的账、汇总和消费者一并列入失效，前两项各只调用一次。
 
 ### Condition 重新选路
 
 根作用域内，Start 已提交布尔值 flag=true。实例 c1 的 IF A 判断 flag is true，ELSE 通往 B。A 和 B 分别产生 a、b，汇合 J 是按可用变量选择的 Aggregator。旧 J 已读到 a，独立分支 S 已成功。
-
-```json
-{
-  "preview":{"runId":"C","nodeRunId":"c1","baseRevision":0,"patch":[{"op":"replace","path":"/cases/0/conditions/0/value","value":false}]},
-  "result":{
-    "previewId":"pC","baseRevision":0,"target":{"nodeRunId":"c1","nodeId":"condition","scopeId":"rootC"},
-    "keep":["start.flag","S.output"],"invalidate":["c1.decision","A.output","J.output"],
-    "stop":[],"schedule":["condition","B","J"],"predictedBranch":"else",
-    "workspace":"keep","externalActionsMayRepeat":true
-  },
-  "commit":{"runId":"C","previewId":"pC","requestId":"kC"}
-}
-```
 
 确认后在同一 C 中重新判断，原 IF 标识和连线仍在。有效分支为 ELSE，J 只读到 b；S 的结果可复用。累计 Start/S/A/B 各执行一次，Condition/J 各执行两次。旧 A 与旧 J 仅用于历史展示。若旧 A 仍在执行，先将它列入 stop；B 的首次执行也必须等停稳成功。
 
@@ -130,6 +89,14 @@ Start 产生 `[a,b,c,d,e]`。旧 Agent 原样返回输入项。运行 F 中 it1 
 
 ## D5　确认、停稳与重新调度
 
+以下决策名沿用运行内调试术语。公开接口以 `workflow_debug_` 前缀标识调试错误，运行页和用户文档使用公开码。
+
+| 决策名 | 公开错误码 |
+| --- | --- |
+| `stale_preview` | `workflow_debug_stale_preview` |
+| `debug_operation_active` | `workflow_debug_operation_active` |
+| `request_conflict` | `workflow_debug_request_conflict` |
+
 1. 确认提交 `runId, previewId, requestId`。按 run 和请求键先查已受理操作；同键同凭据返回同一操作和当前阶段，同键换凭据报 `request_conflict`。对于新请求，在同一运行门内检查已有操作；若有 `stopping` 或栅栏未释放的 `stop_failed`，整次 run 的新调试预览、新确认、普通失败恢复、整次运行重启和快照切换统一返回 `debug_operation_active`。各入口在写入、建根、切换快照及派发前检查；原请求的幂等回读仍可用。随后重新验证预览读集（修订、根、目标尝试、输入与控制事实、影响范围和在途集合）。过期返回 `stale_preview` 并要求重新预览；零停稳、零新修订。比较范围包括所读变量的生产者/版本及未赋值状态、控制边和受影响范围内的尝试集合及各尝试状态。预览后若待停稳尝试自行结束，即使 ID 集合相同也返回 stale_preview。若只有独立兄弟推进且以上事实均一致，原预览仍可确认；全 run 的版本变化可触发重查。
 2. 受理事务持久保存意图、目标范围及待停稳清单，并封住该范围的新派发、重试和旧尝试对当前事实的写入。来自终态 run 的操作在 `stopping` 期间保持原 run 终态及原因，历史单独显示操作阶段。协调器在运行门外等待活动 Agent、在途重试和待处理人工动作终止或得到可证明的隔离。允许独立兄弟继续；其结果经原尝试凭据提交。共享工作区文件仍可能变化，调度独立仅表示没有工作流数据/控制依赖。
 3. 停稳成功在同一持久提交中写新修订、有效性、账本/轮状态、变量与选路的新投影和待调度位置。来自终态 run 时，同一事务将 run 置为 Running、操作置为 `applied`。提交后再通知与派发。从终态启动的这次局部调试在范围结算后按 D1 归约。计划中尚无结果的节点保持依赖检查。旧尝试回调、延迟重试、人工确认即使携同一 nodeId 也不能推进新修订；独立兄弟仍可持原凭据完成。所有 Desktop 人工完成入口（含首轮确认和 force）都传 `CompleteWorkflowNodeRequest.nodeRunId`，值为页面显示的实际尝试。服务端先在运行门内比对当前尝试，再执行原有 turnKey、signalId 等适用门禁。旧客户端省略该字段时，仅在请求可唯一归属原尝试且该尝试仍有效时继续；有替代、歧义或证据不足则拒绝并要求刷新。普通执行同样适用。
@@ -141,7 +108,7 @@ Start 产生 `[a,b,c,d,e]`。旧 Agent 原样返回输入项。运行 F 中 it1 
 
 ## D6　历史、通知和事实所有者
 
-确认受理响应举例为 `{"operationId":"opF","requestId":"kF","baseRevision":0,"state":"stopping"}`。`workflowRun.debugHistory({runId})` 返回按受理顺序排列的操作、阶段、预览目标/补丁、父与生效修订、失败原因和尝试关联。例如生效后按 kF 重查得 `{"operationId":"opF","requestId":"kF","state":"applied","baseRevision":0,"revision":1}`。applied 表示修订已生效，节点自身状态由运行详情读取。`workflowRun.debugAttempt({runId,nodeRunId})` 给出该尝试实际配置、修订、有效性和使其失效的 `retiredByOperationId`。逻辑目标首次正常派发后，历史可从原操作及 pendingTarget 定位到该次实际 nodeRunId；派发前该关联为空。存量行缺少关联时，未知的修订和配置返回 null；回看旧尝试不改变当前表单的编辑基线。
+确认受理响应包含操作 ID、请求键、基准修订和当前阶段。`workflowRun.debugHistory({runId})` 返回按受理顺序排列的操作、阶段、预览目标/补丁、父与生效修订、失败原因和尝试关联。生效后按原请求键重查同一操作及生效修订。applied 表示修订已生效，节点自身状态由运行详情读取。`workflowRun.debugAttempt({runId,nodeRunId})` 给出该尝试实际配置、修订、有效性和使其失效的 `retiredByOperationId`。逻辑目标首次正常派发后，历史可从原操作及 pendingTarget 定位到该次实际 nodeRunId；派发前该关联为空。存量行缺少关联时，未知的修订和配置返回 null；回看旧尝试不改变当前表单的编辑基线。
 
 | 责任方 | 读取 | 唯一负责的写入或输出 |
 | --- | --- | --- |
@@ -174,8 +141,6 @@ Start 产生 `[a,b,c,d,e]`。旧 Agent 原样返回输入项。运行 F 中 it1 
 
 定义编辑器允许选择对象内的数组叶子，运行时完整图校验却会因根声明为对象而拒绝。两端对嵌套数组的统一行为另行处理，首版调试运行页按 D2 的根数组规则执行。[Iteration 嵌套数组源](https://github.com/ora-space/circus/issues/1506)
 
-## 落地顺序
+## 验证
 
-1. **选择、预览与查询。** 三个样例能从表单往返服务端，缺失来源得到可定位的错误，并能从持久查询还原目标。此阶段的预览只读，现行调度、派发和发布入口照常工作。
-2. **确认与执行。** 完成条件是实际调用与持久记录能验证范围内派发、轮/项前缀、终态归约、取消和启动清理；普通恢复与重启按 D1 取当前修订。范围外的独立分支及已发布定义仍按原有规则工作。
-3. **运行页验收。** 真实页面完成选择、预览、确认和重开详情后，显示的当前变量、调用次数、原尝试与修订历史须和持久事实一致。页面继续通过失效通知重查，确认和派发仍由运行端负责。验证义务见[按执行位置调试的核心用例](../../../../test-cases/desktop/core/workflow/debug-from-selected-execution.md)。
+[核心用例](../../../../test-cases/desktop/core/workflow/debug-from-selected-execution.md)维护验证义务和代表性证据，覆盖运行页操作、持久历史、实际调用和进程重启。
