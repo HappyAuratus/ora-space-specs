@@ -1,6 +1,6 @@
 # Desktop 工作流按执行位置调试
 
-决策依据为[按选中的执行继续](../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md)。每节标出适用条款。跨包验证从同一运行页选择、预览、确认，再重开详情。用持久事实判断哪些结果有效，用记录输入和调用 ID 的可控 Agent 核对真实派发次数。表中 `Missing` 表示该义务尚无已登记的直接实现证据。
+决策依据为[按选中的执行继续](../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md)。每节标出适用条款。跨包验证从同一运行页选择、预览、确认，再重开详情。用持久事实判断哪些结果有效，用记录输入和调用 ID 的可控 Agent 核对真实派发次数。表中 `Covered` 表示有直接证据，`Partial` 表示已有证据仅覆盖部分义务，`Missing` 表示尚未登记直接证据。
 
 ## Editing the third item must preserve the ordered prefix
 
@@ -24,9 +24,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 预览定位 it1/index=2/f3；预览前后调用记录、账本一致。确认后旧、新尝试各收到 c，五项累计调用 [1,1,2,1,1]。 | — | Missing |
-| 释放旧尝试的迟到回报，重开详情。有效 output 为 [a,b,new-c,new-d,new-e]；entries 按原序共五条、失败数 0，旧尝试仍可回看。 | — | Missing |
-| 全部五项成功后再回选第 3 项，累计调用 [1,1,2,2,2]。第 3–5 项的旧账与旧汇总退出当前投影。用重复项值复测，索引仍能区分两项。 | — | Missing |
+| 预览定位 it1/index=2/f3；预览前后调用记录、账本一致。确认后旧、新尝试各收到 c，五项累计调用 [1,1,2,1,1]。 | [Windows 运行页实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7232830857)固定第三项输入，核对索引和五项调用计数；尚缺预览前后账本不变的独立断言。 | Partial |
+| 释放旧尝试的迟到回报，重开详情。有效 output 为 [a,b,new-c,new-d,new-e]；entries 按原序共五条、失败数 0，旧尝试仍可回看。 | [Windows 运行页实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7232830857)核对五条有序有效记录；晚到回调由独立 Agent 用例验证，尚缺同一 foreach 运行的组合证据。 | Partial |
+| 全部五项成功后再回选第 3 项，累计调用 [1,1,2,2,2]。第 3–5 项的旧账与旧汇总退出当前投影。用重复项值复测，索引仍能区分两项。 | [运行页验收](https://github.com/ora-space/circus/issues/1531#issuecomment-7232240782)覆盖从历史第 3 项续跑及持久历史；尚缺重复项值变体。 | Partial |
 | 先在第 4 项修改提示词，再回到第 2 项改同一字段。以第 2 项的新值执行第 2–5 项，旧第 4 项覆盖仍只在历史中可查。 | — | Missing |
 | 独立修改两个字段：先于第 4 项改模型，再回第 2 项改提示词。检查实际派发的配置：第 1 项保留原值，第 2–3 项用新提示词和原模型，第 4–5 项同时用新提示词和新模型。 | — | Missing |
 
@@ -56,7 +56,7 @@ Start.flag=true，A 为原 IF、B 为 ELSE，J 依序读取 A、B。旧 J 已读
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 预览保留 Start、S，列出旧分支、A、J 的失效范围。确认后当前 A 未赋值，J 只收到 b，旧 a 仍可查历史。Start/S/A/B 累计各一次，Condition/J 各两次。 | — | Missing |
+| 预览保留 Start、S，列出旧分支、A、J 的失效范围。确认后当前 A 未赋值，J 只收到 b，旧 a 仍可查历史。Start/S/A/B 累计各一次，Condition/J 各两次。 | [Windows 运行页实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7232830857)核对 Start、独立分支及两条分支各调用一次，汇合由 A_ONLY 更新为 B_ONLY；未完整登记预览失效清单和旧输入回查。 | Partial |
 | 改为旧 J 的消费者仍在执行时确认。先停稳旧消费者，新尝试仅接收 b；独立 S 若仍在途，只提交原尝试一次。 | — | Missing |
 
 ### 决策依据
@@ -85,7 +85,7 @@ Start.flag=true，A 为原 IF、B 为 ELSE，J 依序读取 A、B。旧 J 已读
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 新尝试定位到 round=3，亦收到 S2；前两轮与本轮有效前置保留。三轮累计调用 [1,1,2]，外层只读 DONE，第 4 轮零派发。 | — | Missing |
+| 新尝试定位到 round=3，亦收到 S2；前两轮与本轮有效前置保留。三轮累计调用 [1,1,2]，外层只读 DONE，第 4 轮零派发。 | [Windows 运行页实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7232830857)核对 S0、S1、S2、S2 四次调用以及 DONE，且没有第 4 轮。 | Covered |
 | 若旧执行已完成到第 4 轮，从第 3 轮改为提前退出后，旧第 4 轮、旧导出和旧下游仍可审计，均退出当前计算。 | — | Missing |
 | 令第 3 轮新结果为 NEXT，退出条件不成立。新第 4 轮恰好一次读 NEXT，不能复用旧第 4 轮的输入。 | — | Missing |
 | 令修改后的成员走到显式 LoopExit。按原退出协议停稳轮内兄弟并发布本轮导出，零次求值下一轮反馈、零次启动第 4 轮。 | — | Missing |
@@ -116,9 +116,9 @@ Start.flag=true，A 为原 IF、B 为 ELSE，J 依序读取 A、B。旧 J 已读
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 第二次确认前，预览列出要重建的旧账与导出，显示新容器成员的有效提示词为原样返回 item。确认后两个新调用分别收到 e、c，输出 [e,c]。历史完整保留 it1 的成员覆盖、五项账本及旧导出。 | — | Missing |
+| 第二次确认前，预览列出要重建的旧账与导出，显示新容器成员的有效提示词为原样返回 item。确认后两个新调用分别收到 e、c，输出 [e,c]。历史完整保留 it1 的成员覆盖、五项账本及旧导出。 | [运行页验收](https://github.com/ora-space/circus/issues/1531#issuecomment-7232240782)覆盖 Iteration 容器更换来源、有效汇总和重开；尚缺第二次预览成员配置与旧账的组合断言。 | Partial |
 | 只改收集选择器或错误策略也从第 1 项重建；容器外已提交的上游和独立工作均只执行一次，下游只消费新汇总。 | — | Missing |
-| 选择 Loop 把上限 5 改为 2，退出条件持续为假。用初值开启新第 1 轮并按原上限策略终止，无第 3 轮；只改反馈或退出条件时，同样从入口建立新轮池和导出。 | — | Missing |
+| 选择 Loop 把上限 5 改为 2，退出条件持续为假。用初值开启新第 1 轮并按原上限策略终止，无第 3 轮；只改反馈或退出条件时，同样从入口建立新轮池和导出。 | [运行页验收](https://github.com/ora-space/circus/issues/1531#issuecomment-7232240782)覆盖 Loop 容器从入口重建；其他反馈或退出条件变体未逐项登记。 | Partial |
 | 修改顶层生产者，使其下游容器必须重建。核对新容器身份、入口预览及实际成员配置，旧容器的成员覆盖只在原执行历史里。 | — | Missing |
 
 ### 决策依据
@@ -147,10 +147,10 @@ Running 的 P 中 Start 已提交 hello。“已就绪、尚无行”是瞬时�
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 表单提交 rootP/rootP/X；预览不创建执行行。确认后释放屏障，由普通就绪门首次派发，恰好一个真实尝试绑定新修订并收到 hello。 | — | Missing |
+| 表单提交 rootP/rootP/X；预览不创建执行行。确认后释放屏障，由普通就绪门首次派发，恰好一个真实尝试绑定新修订并收到 hello。 | [Desktop main 实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7270727897)核对逻辑位置、零预览执行行、确认后的唯一实际尝试和 hello 输入。 | Covered |
 | 分别缺少 Start 的输入、缺少可唯一识别成员的作用域。前者报告缺少的前置值，后者指出缺少的位置字段。两者均无可确认凭据、无派发。 | — | Missing |
-| 在抢先派发变体，预览后先释放屏障并等 X 建行，再确认返回 stale_preview，原尝试继续，额外修订和调用均为零。未启动的 Pending 运行使用原编辑/启动入口。 | — | Missing |
-| 退避已登记的重试按有效 nodeRunId 预览，不能再用 pendingTarget 重复认领。逻辑位置首次正常派发后，从历史的原操作和位置可查到同一实际 nodeRunId。 | — | Missing |
+| 在抢先派发变体，预览后先释放屏障并等 X 建行，再确认返回 stale_preview，原尝试继续，额外修订和调用均为零。未启动的 Pending 运行使用原编辑/启动入口。 | [Desktop main 实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7270727897)证实过期拒绝、无修订和额外派发；未同时验证 Pending 运行入口。 | Partial |
+| 退避已登记的重试按有效 nodeRunId 预览，不能再用 pendingTarget 重复认领。逻辑位置首次正常派发后，从历史的原操作和位置可查到同一实际 nodeRunId。 | [Desktop main 实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7270727897)证实首次派发回执关联实际尝试；退避行选点未在该实机路径验证。 | Partial |
 
 ### 决策依据
 
@@ -183,7 +183,8 @@ Running 的 P 中 Start 已提交 hello。“已就绪、尚无行”是瞬时�
 | 分别从 Running（含 AwaitingInput）、Failed、Cancelled、Succeeded 选择证据齐备的目标，均可预览确认；已终结 run 在同一 ID 下继续。 | — | Missing |
 | 分别设置范围外 Failed、Cancelled 的终态行；确认及范围内结算后再次查行，其状态和尝试 ID 均保留。 | — | Missing |
 | 范围外放置一个从未派发且依赖已齐的独立节点。终态 run 调试全过程该节点调用数为零，也没有创建执行行。 | — | Missing |
-| 从 Failed 和 Cancelled 分别调试，记下原原因。若仍有必需位置无有效成功结果，即使选中范围全部成功，最终状态与原因均等于调试前；所有必需位置均有效成功的对照组才结算为 Succeeded。 | — | Missing |
+| 从 Failed 和 Cancelled 分别调试，记下原原因。若仍有必需位置无有效成功结果，即使选中范围全部成功，最终状态与原因均等于调试前；所有必需位置均有效成功的对照组才结算为 Succeeded。 | `desktop/crates/backend/src/workflow/run/debug_tests/lifecycle.rs` 中的 `self_failed_stop_then_terminal_edit_uses_fresh_baseline` 直接断言局部成功后恢复原 Failed 状态和错误，未覆盖原 Cancelled 状态。 | Partial |
+| 从终态发起调试，令确认范围内的新失败最终传播到 run。核对 run 以新错误进入 Failed，调试前的终态及原因仍可从操作历史查询。 | — | Missing |
 | 令根级节点失败后，在途独立兄弟成功，其就绪后继从未建行。修复目标范围后已无有效失败或取消的执行行。核对范围外后继仍为零行、零派发，最终 run 仍为 Failed，原错误可读。 | — | Missing |
 | 先使顶层 X 的新提示词生效，令该 X 的某次尝试失败后走普通失败恢复。恢复沿用当前有效修订及其提示词，仍按原选点和工作区策略派发。 | — | Missing |
 | 同一 run 同时有顶层模型修订和旧容器第 3 项起的成员覆盖。整次运行重启后根 ID 更新，顶层仍用新模型，新容器各项按入口成员配置执行。旧根的覆盖及尝试可从历史查询。 | — | Missing |
@@ -216,9 +217,9 @@ Running 的 P 中 Start 已提交 hello。“已就绪、尚无行”是瞬时�
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
 | 目标输入、未赋值状态或受影响尝试集合变化时，旧预览返回 stale_preview，零停止、零修订。仅独立兄弟推进且读集相同，原预览可确认。 | — | Missing |
-| 同键同凭据双击只受理一次，同键异凭据报冲突；并发确认最多一个生效。客户端断连或漏收通知后读回同一操作与阶段。 | — | Missing |
-| 无法证明在途外部写入已隔离时，记录 stop_failed、具体尝试和实际停止结果，受影响范围零新修订、零新派发。兄弟仍可提交。解除阻塞后新凭据与新键才能再试。 | — | Missing |
-| 在停稳中及生效后尚未派发时分别重启 Desktop 进程。持久操作最多生效一次；显式释放旧回报、重试或人工确认，记录其到达，新变量和下游调用数均不受影响。 | — | Missing |
+| 同键同凭据双击只受理一次，同键异凭据报冲突；并发确认最多一个生效。客户端断连或漏收通知后读回同一操作与阶段。 | [运行页验收](https://github.com/ora-space/circus/issues/1531#issuecomment-7232240782)记录重复提交只派发一次；[合并后组件复测](https://github.com/ora-space/circus/issues/1453#issuecomment-7266177287)覆盖丢失回执后按原键重查。尚缺异凭据与并发场景的完整组合证据。 | Partial |
+| 无法证明在途外部写入已隔离时，记录 stop_failed、具体尝试和实际停止结果，受影响范围零新修订、零新派发。兄弟仍可提交。解除阻塞后新凭据与新键才能再试。 | [Desktop main 实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7270727897)核对失败回执、未停稳尝试和独立分支提交；尚缺解除后重新确认的组合证据。 | Partial |
+| 在停稳中及生效后尚未派发时分别重启 Desktop 进程。持久操作最多生效一次；显式释放旧回报、重试或人工确认，记录其到达，新变量和下游调用数均不受影响。 | [Desktop main 实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7270727897)与[合并后真实进程重启](https://github.com/ora-space/circus/issues/1453#issuecomment-7272342213)覆盖两个实际进程重启时点；[Windows 运行页实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7232830857)单独验证晚到旧 Agent。尚未在同一次重启中组合旧回报、重试和人工确认。 | Partial |
 | 确认前能看到文件保留和外部动作可能重复的提示；重开后仍可读兄弟已写入的文件。 | — | Missing |
 | 仍有 stopping 或栅栏未释放的 stop_failed 时，以另一请求键确认返回 debug_operation_active；原键同凭据仍返回原操作。待停稳尝试在预览后自行结束，即使尝试 ID 相同也报 stale_preview，零停止、零新修订。 | — | Missing |
 | 对 stopping 和未释放的 stop_failed 分别调用普通失败恢复、整次运行重启和兼容快照切换。均返回 debug_operation_active；零派发，根、绑定快照和有效修订均保持。栅栏释放后回到各入口自身的状态门禁。 | — | Missing |
@@ -260,7 +261,7 @@ Running 的 P 中 Start 已提交 hello。“已就绪、尚无行”是瞬时�
 | --- | --- | --- |
 | 分别返回具体缺失事实或字段路径，无可确认凭据、无修订、无派发。缺少关联的历史行返回未知修订和未知配置，不能以当前快照倒填。 | — | Missing |
 | 若另有容器入口证据，须选入口、重新预览全部影响并确认后才重算。入口也缺证据时给出原因。 | — | Missing |
-| 普通失败恢复继续按原容器粒度及其原有工作区选项执行，运行内调试保留现场文件。分别从两个入口观察状态与结果。 | — | Missing |
+| 普通失败恢复继续按原容器粒度及其原有工作区选项执行，运行内调试保留现场文件。分别从两个入口观察状态与结果。 | [Desktop main 实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7270727897)验证普通失败恢复的页面入口、原快照和输出；尚缺容器及工作区选项的实机组合。 | Partial |
 | 分别选已删除的 run、整次重启前根下的历史尝试、已有未释放栅栏的 run。三者均无可提交凭据；最后一种返回 debug_operation_active。 | — | Missing |
 | 按同一规则规范化旧配置。已存在叶子可 replace，规范化后仍缺少的路径返回字段错误；失败后零修订、零派发。 | — | Missing |
 | 运行页只列声明为数组的根变量；直接提交嵌套数组路径也返回 iteratorSelector 字段错误。 | — | Missing |
