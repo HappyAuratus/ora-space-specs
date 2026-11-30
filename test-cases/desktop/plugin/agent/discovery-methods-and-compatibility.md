@@ -1,6 +1,6 @@
 # 发现方法与新旧版本兼容
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`approved`）。实现尚未开始，本文件全部义务的证据状态为 `Missing`。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。
 
 ## Discovery Must Call Exactly One Of The Two Methods
 
@@ -33,10 +33,10 @@ Desktop 完成各插件的契约检查，再各发起一次需要命令的发现
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 四种注册组合的契约检查结论 | 尚无实现 | `Missing` |
-| 每次发现只调用一个方法，失败不退回 | 尚无实现 | `Missing` |
-| 发现失败不使 Agent 不可用 | 尚无实现 | `Missing` |
-| Node 使用同一份契约检查 | 尚无实现 | `Missing` |
+| 四种注册组合的契约检查结论 | [`tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/plugin_agent/tests.rs) 的 `accepts_either_discovery_method`、`rejects_a_registration_missing_control_methods`（两者都没有时错误点名 `agent/discover`）；[`connection.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/connection.rs) 的 `gives_up_on_a_plugin_that_cannot_serve_the_contract`（契约不完整是不重试的启动失败） | `Covered` |
+| 每次发现只调用一个方法，失败不退回 | [`discovery_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery_tests.rs) 的 `the_new_method_is_called_alone_when_registered`、`an_older_plugin_is_asked_by_the_models_only_name`、`a_failure_does_not_fall_back_to_the_old_method` | `Covered` |
+| 发现失败不使 Agent 不可用 | 没有用例在发现失败后断言 Agent 仍可用、下一次发现成功；只有错误映射的低层用例 | `Missing` |
+| Node 使用同一份契约检查 | 没有 Node 层用例；Node 经 `AgentRuntimeManager` 走同一个契约检查，这一点只来自阅读代码。缺：Node 加载只有新方法、两者都有、两者都没有的插件，结论与 Desktop 相同，且不发发现请求 | `Partial` |
 
 ### 决策依据
 
@@ -73,9 +73,9 @@ Desktop 与插件分别升级。任一方向上模型发现断掉，用户就选
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 新 Desktop 配旧插件列出模型，命令为 `None` | 尚无实现 | `Missing` |
-| 旧 Desktop 配新插件列出模型且不等待命令 | 尚无实现 | `Missing` |
-| 真实旧版本 Desktop 接受同时注册两个方法的插件 | 尚无实现 | `Missing` |
+| 新 Desktop 配旧插件列出模型，命令为 `None` | [`discovery_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery_tests.rs) 的 `an_older_plugin_is_asked_by_the_models_only_name`（需要命令时也只得到模型，命令为 `None`）；[`tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/plugin_agent/tests.rs) 的 `accepts_either_discovery_method` | `Covered` |
+| 旧 Desktop 配新插件列出模型且不等待命令 | [`agent.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/agent.test.ts) 的 `serves the whole agent contract over one run loop`（`agent/list_models` 以不需要命令、没有 Skill 输入调用 `discover()`，只返回模型）；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a models-only discovery neither waits for nor returns commands`、`a quick models-only probe whose delete hangs answers within the cleanup reserve`。以原始请求模拟旧 Desktop，不是真实旧版本 | `Covered` |
+| 真实旧版本 Desktop 接受同时注册两个方法的插件 | 没有用真实旧版本验证 | `Missing` |
 
 ### 决策依据
 
@@ -114,10 +114,10 @@ Desktop 与插件分别升级。任一方向上模型发现断掉，用户就选
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 三种命令值各自的来源 | 尚无实现 | `Missing` |
-| 没有等到上报、退出、关闭时模型仍返回 | 尚无实现 | `Missing` |
-| 三种值经协议和公共契约到前端不变 | 尚无实现 | `Missing` |
-| 冻结模型的路径不启动发现进程 | 尚无实现 | `Missing` |
+| 三种命令值各自的来源 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `commands are the probe session's first report, in the agent's order`、`an agent that reports no commands is told apart from one that reports none`、`a models-only discovery neither waits for nor returns commands`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 的 `a platform route answers its frozen model, without commands or a probe`；[`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `the_public_answer_keeps_unknown_apart_from_empty`。进程退出、通道关闭见下一行 | `Covered` |
+| 没有等到上报、退出、关闭时模型仍返回 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `an agent that reports no commands is told apart from one that reports none` 覆盖没有等到上报；退出和关闭只有低层的 [`discovery.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/discovery.test.ts) `keeps an empty report, and treats a failed one as unknown`。缺：探测进程在 `session/new` 之后、上报之前退出或关闭输出时，插件仍返回模型的用例 | `Partial` |
+| 三种值经协议和公共契约到前端不变 | [`agent.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/agent.test.ts) 的 `keeps unknown commands apart from an empty report`；[`agent.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/plugin-protocol/src/agent.rs) 的 `unknown_commands_stay_distinct_from_an_empty_list`；[`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `the_public_answer_keeps_unknown_apart_from_empty`；[`use-discovered-commands.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/use-discovered-commands.test.tsx) 的 `stay unknown when the agent reported none to discovery`、`keep an empty list apart from an unknown one`。缺：公共契约 `DiscoverAgentResponse` 的序列化用例，前端用例用的是内存中的结果 | `Partial` |
+| 冻结模型的路径不启动发现进程 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 的 `a platform route answers its frozen model, without commands or a probe`（不起进程，只返回冻结的模型，没有命令）。CodeAgent 没有平台路由 | `Covered` |
 
 ### 决策依据
 

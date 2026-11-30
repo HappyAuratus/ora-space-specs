@@ -1,6 +1,6 @@
 # 发现进程的等待、清理与隔离
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`approved`）。实现尚未开始，本文件全部义务的证据状态为 `Missing`。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。
 
 ## Waiting For Commands Must Stay Within The Cap And The Cleanup Reserve
 
@@ -35,10 +35,10 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 响应前、响应后到达的上报都算，其他会话的不算 | 尚无实现 | `Missing` |
-| 等待不超过契约常量，插件不能调高 | 尚无实现 | `Missing` |
-| 预算末尾的等待让出清理预留 | 尚无实现 | `Missing` |
-| 不需要命令时不等待 | 尚无实现 | `Missing` |
+| 响应前、响应后到达的上报都算，其他会话的不算 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a report that arrives before session/new answers counts`、`commands are the probe session's first report, in the agent's order`、`the wait lasts for a report that comes a little after the answer`、`only the probe session's own report counts`、`of two reports for the probe session, the first one wins`；[`discovery.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/discovery.test.ts) 的 `takes a report that already arrived even with no time left`。插件用例跑在假 ACP 对端上 | `Covered` |
+| 等待不超过契约常量，插件不能调高 | [`discovery.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/discovery.test.ts) 的 `waits no longer than the cap, which a plugin can only lower`（以契约常量断言，调高无效、调低生效） | `Covered` |
+| 预算末尾的等待让出清理预留 | [`discovery.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/discovery.test.ts) 的 `leaves the cleanup reserve without being asked to`、`takes the earlier of the host's deadline and the plugin's own`；[`agent.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/agent.test.ts) 的 `gives discover the host's deadline, before which cleanup keeps its time`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `an agent that reports no commands is told apart from one that reports none`（截止时间只剩清理预留时不等待，模型照常返回） | `Covered` |
+| 不需要命令时不等待 | [`discovery_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery_tests.rs) 的 `the_new_method_is_called_alone_when_registered`（只取模型时发 `includeCommands: false`）；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a models-only discovery neither waits for nor returns commands` 只断言没有命令。缺：断言只取模型的发现不等满上限的计时用例 | `Partial` |
 
 ### 决策依据
 
@@ -77,9 +77,9 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 按声明决定是否删除 | 尚无实现 | `Missing` |
-| 删除失败、超时都仍返回已读到的结果 | 尚无实现 | `Missing` |
-| 各种结局下进程都已结束 | 尚无实现 | `Missing` |
+| 按声明决定是否删除 | [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `the probe declares the capability that reveals a model selector`（未声明时不发 `session/delete`）与 `a probe session whose delete ${outcome} is still answered for, and the process ended`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 的 `OpenCode's probe session is deleted; when the delete ${outcome} the answer is still in time and the process ended once`。OpenCode 缺未声明时不发删除的用例 | `Partial` |
+| 删除失败、超时都仍返回已读到的结果 | [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a probe session whose delete ${outcome} is still answered for, and the process ended`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 的 `OpenCode's probe session is deleted; when the delete ${outcome} the answer is still in time and the process ended once`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a quick models-only probe whose delete hangs answers within the cleanup reserve` | `Covered` |
+| 各种结局下进程都已结束 | 上一行的删除用例都断言进程恰好结束一次。缺：握手超时、`session/new` 失败、未声明删除能力、应答没有 `sessionId` 这些结局下的结束断言，以及进程不响应结束时的用例 | `Partial` |
 
 ### 决策依据
 
@@ -116,9 +116,9 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 发现使用独立进程，不向共享连接发请求 | 尚无实现 | `Missing` |
-| 发现的 `session/new` 不带 MCP | 尚无实现 | `Missing` |
-| Ora Session、绑定、历史与状态不变 | 尚无实现 | `Missing` |
+| 发现使用独立进程，不向共享连接发请求 | [`discovery_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery_tests.rs) 的 `the_new_method_is_called_alone_when_registered`（插件只收到一个 `agent/discover`，没有 `agent/acp` 帧，但没有进行中的会话）；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的缓存用例按次数断言每次发现起自己的进程。缺：有进行中的 turn 时发现，断言共享连接上没有 `session/new`、turn 不受影响 | `Partial` |
+| 发现的 `session/new` 不带 MCP | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `the probe session gets the session's Skills and no MCP servers`（`mcpServers: []`）；[`discovery_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery_tests.rs) 的 `the_new_method_is_called_alone_when_registered` | `Covered` |
+| Ora Session、绑定、历史与状态不变 | [`session.rs`](https://github.com/ora-space/desktop/blob/39268e7e/e2e/tests/desktop/core/session.rs) 的 `model_discovery_passes_the_workspace_directory_and_creates_no_session` 只证明只取模型的发现在空库上不创建会话。缺：需要命令的发现、已有未发消息的会话、绑定、历史和生命周期状态的断言 | `Partial` |
 
 ### 决策依据
 
@@ -156,10 +156,10 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 发现与会话 setup 的 Skill 输入相等 | 尚无实现 | `Missing` |
-| 没有能力时不发送且发现成功 | 尚无实现 | `Missing` |
-| 目录为空时不带字段 | 尚无实现 | `Missing` |
-| 不需要命令时省略 Skill 输入仍返回模型 | 尚无实现 | `Missing` |
+| 发现与会话 setup 的 Skill 输入相等 | [`skill_catalog_runtime_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/skill_catalog_runtime_tests.rs) 的 `discovery_is_given_the_skills_a_session_set_up_now_would_get`；[`tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/skill_catalog/tests.rs) 的 `discovery_is_given_what_session_setup_carries`；[`discovery.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/discovery.test.ts) 的 `sets a probe session up with the Skills a session would be given`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `the probe session gets the session's Skills and no MCP servers` | `Covered` |
+| 没有能力时不发送且发现成功 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `the probe session gets the session's Skills and no MCP servers`（未声明能力时不带 `additionalDirectories`，发现成功）；[`discovery.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/discovery.test.ts) 的 `sets a probe session up with the Skills a session would be given` | `Covered` |
+| 目录为空时不带字段 | [`discovery.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/plugin-sdk/tests/discovery.test.ts) 的 `sets a probe session up with the Skills a session would be given`（空目录得到 `{}`）。缺：插件以空目录发现时探测的 `session/new` 不带 `_meta` 的用例 | `Partial` |
+| 不需要命令时省略 Skill 输入仍返回模型 | [`discovery_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery_tests.rs) 的 `the_new_method_is_called_alone_when_registered`；[`skill_catalog_runtime_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/skill_catalog_runtime_tests.rs) 的 `discovery_is_given_the_skills_a_session_set_up_now_would_get`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `models come from the probe session's model config option` | `Covered` |
 
 ### 决策依据
 

@@ -1,6 +1,6 @@
 # 发现结果的缓存与失效
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`approved`）。Desktop 一侧的修订号、失效事件和界面缓存已实现，证据取自 desktop `339aa926`，回滚的证据取自 desktop `346a9916`；插件侧的缓存和等待尚未实现。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。Desktop 一侧的部分证据取自 desktop `339aa926`，回滚的证据取自 desktop `346a9916`，其余证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。
 
 ## Skill Catalog Changes Must Invalidate Discovered Commands
 
@@ -44,8 +44,8 @@ Effect 退役后没有进程替换来清缓存。失效漏掉一处，用户会�
 | 读清单时观察到 Available 集合变化，推进修订号 | [`tests.rs`](https://github.com/ora-space/desktop/blob/339aa926/crates/backend/src/skill_revision/tests.rs) 的 `noticing_another_set_of_available_skills_advances_the_revision` | `Covered` |
 | 暴露过中间状态的回滚推进一次，没有暴露的回滚和未生效的变更不推进 | [`tests.rs`](https://github.com/ora-space/desktop/blob/346a9916/crates/backend/src/skill_revision/tests.rs) 的 `an_edit_rolled_back_after_its_swap_advances_the_revision`、`a_rename_rolled_back_after_its_swap_advances_the_revision`、`a_delete_rolled_back_after_its_move_advances_the_revision`、`a_create_rolled_back_leaves_the_revision_alone`、`a_change_that_does_not_take_effect_leaves_the_revision_alone`、`a_create_is_counted_once_it_is_written` | `Covered` |
 | 事件流重连后，所有 Agent 需要命令的结果失效一次，只取模型的不失效 | [`use-app-events.test.ts`](https://github.com/ora-space/desktop/blob/339aa926/packages/app-shell/src/state/hooks/use-app-events.test.ts) 的 `refreshes discovered commands when Skills change, or may have while disconnected` | `Covered` |
-| 插件缓存不落盘 | 插件侧尚未实现 | `Missing` |
-| 卸载后装回同名不同内容的 Skill，不返回卸载前的结果 | [`tests.rs`](https://github.com/ora-space/desktop/blob/339aa926/crates/backend/src/skill_revision/tests.rs) 的 `a_skill_plugin_advances_the_revision` 证明卸载和以同一投影装回都推进修订号；插件侧缓存未实现，端到端没有覆盖 | `Partial` |
+| 插件缓存不落盘 | 两个插件的缓存只在进程内存（阅读代码），没有用例在缓存被写入宿主存储或文件时失败 | `Missing` |
+| 卸载后装回同名不同内容的 Skill，不返回卸载前的结果 | 逐层覆盖：[`tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/backend/src/skill_revision/tests.rs) 的 `a_skill_plugin_advances_the_revision`、`each_committed_change_advances_the_revision`（卸载、装回、删除、再建都推进修订号）；[`skill_catalog_runtime_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/skill_catalog_runtime_tests.rs) 的 `discovery_is_given_the_skills_a_session_set_up_now_would_get`（变化后发现带新的修订号）；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `an answer is reused only for the same input, Skills revision included`（修订号变化重新探测）。没有以不同内容装回的端到端用例 | `Partial` |
 | 失效不重启 Agent、不影响进行中的 turn | 尚无直接证据 | `Missing` |
 
 Available 集合依赖 Skill 插件的启用状态时，启用或禁用同样推进修订号并发布事件。目前 Available 集合不依赖启用状态，Desktop 也不轮询，这条义务目前不适用，不列入证据表。
@@ -84,9 +84,9 @@ Available 集合依赖 Skill 插件的启用状态时，启用或禁用同样推
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 变化前的请求后完成时不展示、不缓存 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/339aa926/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `shows no commands from before a Skill change that interrupts a running refresh`、`shows no commands from before a Skill change, while refreshing or after a failed refresh` 只证明进行中的刷新被打断、刷新失败时不再展示旧命令；旧请求随后成功完成的路径没有用例 | `Partial` |
-| 后到的旧结果不覆盖新结果 | 尚无直接证据 | `Missing` |
-| 没有界面需要时不启动发现 | 尚无直接证据 | `Missing` |
+| 变化前的请求后完成时不展示、不缓存 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `drops a first discovery that answers after the Skills changed while %s`（旧请求在变化后成功完成，既不展示也不写入缓存）、`shows no commands from before a Skill change that interrupts a running refresh`、`shows no commands from before a Skill change, while refreshing or after a failed refresh` | `Covered` |
+| 后到的旧结果不覆盖新结果 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `drops a first discovery that answers after the Skills changed while %s` 证明被取消的旧结果不写入；但旧结果总在新结果之前完成，没有覆盖“旧结果晚于新结果完成”的顺序 | `Partial` |
+| 没有界面需要时不启动发现 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `drops a first discovery that answers after the Skills changed while %s`（没有界面展示时不再起发现，展示时只起一次） | `Covered` |
 
 ### 决策依据
 
@@ -161,8 +161,8 @@ Available 集合依赖 Skill 插件的启用状态时，启用或禁用同样推
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| `None` 在有效期内不再启动进程，过期后重新发现 | 尚无直接证据 | `Missing` |
-| 失败后下一次请求重新发现 | 尚无直接证据 | `Missing` |
+| `None` 在有效期内不再启动进程，过期后重新发现 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a failed discovery is not reused, while unknown commands are`（命令未知的结果被复用）与 `an answer expires after five minutes`。过期用例用的是只取模型的结果，没有断言 `None` 结果过期 | `Partial` |
+| 失败后下一次请求重新发现 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a failed discovery is not reused, while unknown commands are`（`session/new` 失败后下一次请求重新探测） | `Covered` |
 
 ### 决策依据
 
