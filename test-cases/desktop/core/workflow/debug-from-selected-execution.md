@@ -183,8 +183,8 @@ Running 的 P 中 Start 已提交 hello。“已就绪、尚无行”是瞬时�
 | 分别从 Running（含 AwaitingInput）、Failed、Cancelled、Succeeded 选择证据齐备的目标，均可预览确认；已终结 run 在同一 ID 下继续。 | — | Missing |
 | 分别设置范围外 Failed、Cancelled 的终态行；确认及范围内结算后再次查行，其状态和尝试 ID 均保留。 | — | Missing |
 | 范围外放置一个从未派发且依赖已齐的独立节点。终态 run 调试全过程该节点调用数为零，也没有创建执行行。 | — | Missing |
-| 从 Failed 和 Cancelled 分别调试，记下原原因。若仍有必需位置无有效成功结果，即使选中范围全部成功，最终状态与原因均等于调试前；所有必需位置均有效成功的对照组才结算为 Succeeded。 | — | Missing |
-| 从终态发起调试，令范围内的新尝试失败。核对 run 以新错误进入 Failed，原错误仍可从原尝试查询。范围内全部成功但范围外仍失败时，核对原终态及原原因恢复。 | — | Missing |
+| 从 Failed 和 Cancelled 分别调试，记下原原因。若仍有必需位置无有效成功结果，即使选中范围全部成功，最终状态与原因均等于调试前；所有必需位置均有效成功的对照组才结算为 Succeeded。 | `desktop/crates/backend/src/workflow/run/debug_tests/lifecycle.rs` 中的 `self_failed_stop_then_terminal_edit_uses_fresh_baseline` 直接断言局部成功后恢复原 Failed 状态和错误，未覆盖原 Cancelled 状态。 | Partial |
+| 从终态发起调试，令确认范围内的新失败最终传播到 run。核对 run 以新错误进入 Failed，调试前的终态及原因仍可从操作历史查询。 | — | Missing |
 | 令根级节点失败后，在途独立兄弟成功，其就绪后继从未建行。修复目标范围后已无有效失败或取消的执行行。核对范围外后继仍为零行、零派发，最终 run 仍为 Failed，原错误可读。 | — | Missing |
 | 先使顶层 X 的新提示词生效，令该 X 的某次尝试失败后走普通失败恢复。恢复沿用当前有效修订及其提示词，仍按原选点和工作区策略派发。 | — | Missing |
 | 同一 run 同时有顶层模型修订和旧容器第 3 项起的成员覆盖。整次运行重启后根 ID 更新，顶层仍用新模型，新容器各项按入口成员配置执行。旧根的覆盖及尝试可从历史查询。 | — | Missing |
