@@ -1,6 +1,6 @@
 # Desktop 代理核心用例
 
-决策依据为 [Desktop 代理根决策](../../../decisions/desktop/network-proxy/0-follow-system-proxy-for-desktop-egress.md)。下列义务等待产品实现提供直接证据。
+决策依据为 [Desktop 代理根决策](../../../decisions/desktop/network-proxy/0-follow-system-proxy-for-desktop-egress.md)。证据状态按每项验证义务记录。原生证据链接保留受测平台、构建和验收限制。
 
 ## Saved Proxy Preferences Survive Upgrade And Downgrade
 
@@ -10,10 +10,11 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 旧版无设置时生效为 System，有手动设置时沿用 Manual；读取失败或未知模式会报错，原值保持。 | Missing |
-| 降级期间清空手动代理后，重新升级时恢复 System；未知模式可以由用户明确保存新模式或清空。 | Missing |
-| 保存 Manual 时模式和手动配置原子提交；失败不留下部分更改，重启只读取已提交配置。 | Missing |
-| 切到 System 或 Direct 后保留手动值并持久化选择，切回可复用；兼容旧版忽略模式并继续读取原手动配置。 | Missing |
+| 旧版无设置时生效为 System，有手动设置时沿用 Manual；读取失败或未知模式会报错，原值保持。 | Covered。SQLite 测试覆盖[默认、沿用和切换](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/db/src/repository/user_config.rs#L177)及[未知模式保留](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/db/src/repository/user_config.rs#L294)。[失败读写验收](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/settings/tests.rs#L339)覆盖不可读配置的显式恢复。 |
+| 降级期间清空手动代理后，重新升级时恢复 System；未知模式可以由用户明确保存新模式或清空。 | Partial。[Windows 降级往返](https://github.com/ora-space/circus/issues/1556#issuecomment-7209378995)验证清空后重新升级恢复 System。[后台设置测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/settings/tests.rs#L339)覆盖显式保存恢复，未知模式经真实设置页清空仍缺直接证据。 |
+| 保存 Manual 时模式和手动配置原子提交；失败不留下部分更改，重启只读取已提交配置。 | Covered。[SQLite 原子写入](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/db/src/repository/user_config.rs#L258)验证失败不写入半套配置，[设置重开测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/settings/tests.rs#L192)验证拒绝后原值保留。 |
+| 切到 System 或 Direct 后保留手动值并持久化选择，切回可复用；兼容旧版忽略模式并继续读取原手动配置。 | Covered。[SQLite 模式切换](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/db/src/repository/user_config.rs#L177)验证手动值保留且在非 Manual 时不参与有效配置。[降级验收](https://github.com/ora-space/circus/issues/1556#issuecomment-7209378995)复用了旧版读到的手动配置。 |
+| 显式 System 或 Direct 下，闲置手动端点的无效 JSON 不阻塞有效设置读取或请求选路，且原值不被覆盖。 | Partial。[后台设置测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/settings/tests.rs#L339)验证两种模式均可读取且保留原始端点值，尚未断言该状态下的请求选路。 |
 
 依据 D1。禁止把失败读作缺失，或因切换模式删除已保存的手动配置。
 
@@ -25,9 +26,9 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| Windows System 只使用当前用户 WinHTTP 静态配置，忽略环境代理；系统未配置或目标绕过时直连。 | Missing |
-| Linux 可用 GIO 静态后端的直连结果不会回退；占位后端及缺少静态后端时按协议环境变量、ALL_PROXY 和 NO_PROXY 处理。 | Missing |
-| Windows 默认仅开启自动检测时直连，设置页提示不运行 WPAD；只有显式 PAC 地址时报告不支持。Linux 可用静态后端处于自动模式时报告不支持。解析失败或已选代理无法连接时保留失败。回环始终直连。 | Missing |
+| Windows System 只使用当前用户 WinHTTP 静态配置，忽略环境代理；系统未配置或目标绕过时直连。 | Partial。[正式签名 NSIS 验收 ①②](https://github.com/ora-space/circus/issues/1642)覆盖默认无静态代理、当前用户静态配置和绕过列表。与非空环境代理冲突的正式包场景缺直接证据。 |
+| Linux 在 GNOME 桌面直接读取静态设置，系统要求直连时不回退；非 GNOME、缺少代理 schema 或仅有内存后端时，按目标协议读取环境代理并遵守 `ALL_PROXY` 回退和 `NO_PROXY` 绕过规则。 | Partial。[Linux 包验收](https://github.com/ora-space/circus/issues/1556#issuecomment-7231962891)覆盖 deb 的 GNOME keyfile 后端与 AppImage 的 memory 后端及环境代理。真实 GNOME/dconf 会话为 Missing。上述包验收未覆盖非 GNOME 和缺少 schema 的入口。绕过规则的选路回归由 [#1638](https://github.com/ora-space/circus/issues/1638) 跟进。 |
+| Windows 默认仅开启自动检测时直连，设置页提示不运行 WPAD；只有显式 PAC 地址时报告不支持。Linux 可用静态后端处于自动模式时报告不支持。解析失败或已选代理无法连接时保留失败。回环始终直连。 | Partial。[正式签名 NSIS 验收 ①②](https://github.com/ora-space/circus/issues/1642)覆盖仅自动检测、显式 PAC、代理不可用和回环。[Linux GSettings 测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/utils/src/http/host_proxy/linux.rs#L128)覆盖自动模式错误。真实 GNOME/dconf 会话和 Windows 设置页 WPAD 文案的直接验收仍缺。 |
 
 依据 D2。使用能观察实际请求的代理和直连端点确认路由；只验证配置字符串不足以证明正式包行为。
 
@@ -39,8 +40,8 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 清单、安装包及其允许的重定向按实际目标使用同一策略，观察到的路由分别符合预期。 | Missing |
-| 签名不通过时拒绝安装，即使代理下载成功。 | Missing |
+| 清单、安装包及其允许的重定向按实际目标使用同一策略，观察到的路由分别符合预期。 | Covered。[正式签名 NSIS 验收 ①②](https://github.com/ora-space/circus/issues/1642)观察到 GitHub 清单和安装包的首跳绕过代理，跨目标跳转后按实际目标走代理。[更新传输测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/update/service.rs#L272)覆盖重定向到回环后改为直连。 |
+| 签名不通过时拒绝安装，即使代理下载成功。 | Covered。[正式签名 NSIS 验收 ③](https://github.com/ora-space/circus/issues/1642)以有效签名作对照，覆盖篡改包、错误签名、空签名和不同密钥。请求完成后无效包仍被拒绝，安装版本不变。 |
 
 依据 D2–D3。禁止把初始目标的代理固定到所有后续目标。
 
@@ -52,9 +53,9 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 关闭代理的源不读取或解析宿主代理设置，忽略环境及 Git 代理并直连；同批另一源的代理配置失败不阻塞它。 | Missing |
-| 开启代理的源跟随宿主模式，系统未配置或绕过时直连，出错时报告失败；Git 和下载都符合源策略。 | Missing |
-| 允许的跳转按新目标选路，不能逐跳选路时报告拒绝，跳转也不能扩大源站凭据的转发范围。 | Missing |
+| 关闭代理的源不读取或解析宿主代理设置，忽略环境及 Git 代理并直连；同批另一源的代理配置失败不阻塞它。 | Partial。[市场端到端测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/e2e/tests/plugin_marketplace.rs#L961)覆盖同批代理源失败与直连源可用，[Git 直连测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/proxy.rs#L257)覆盖忽略 Git 代理。环境及 Git 代理同时存在时的 Git 与包下载组合仍缺直接证据。 |
+| 开启代理的源跟随宿主模式，系统未配置或绕过时直连，出错时报告失败；Git 和下载都符合源策略。 | Partial。[手动代理验收](https://github.com/ora-space/circus/issues/1635)观察到 Git 与包下载实际经过已保存代理。[Git 测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/proxy.rs#L297)覆盖系统无代理时的初始跳转。包下载与 Git 选路失败均无直连流量的回归由 [#1638](https://github.com/ora-space/circus/issues/1638) 跟进。 |
+| 允许的跳转按新目标选路，不能逐跳选路时报告拒绝，跳转也不能扩大源站凭据的转发范围。 | Partial。[宿主下载逐跳测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/utils/src/http/tests.rs#L342)覆盖重定向时重新选路。市场 pack/S3 入口与源站凭据范围的联合场景缺直接证据。 |
 
 依据 D2–D3。使用可观察代理和目标区分直连、代理及未发请求。
 
@@ -66,7 +67,7 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 测试报告实际路由且不保存草稿，分别显示系统、环境、手动和直连。 | Missing |
-| 测试、更新和市场均将代理 407 报告为代理认证失败；不会误报连通、尝试 Windows 集成代理认证、回退直连或显示凭据。 | Missing |
+| 测试报告实际路由且不保存草稿，分别显示系统、环境、手动和直连。 | Partial。[设置验收 ④](https://github.com/ora-space/circus/issues/1556#issuecomment-7209378995)观察到手动代理实际请求、路由报告一致且草稿未落库。[连接检查测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/network_proxy/tests.rs#L187)覆盖跳转后的报告。尚缺设置页四种结果的完整原生证据。 |
+| 测试、更新和市场均将代理 407 报告为代理认证失败；不会误报连通、尝试 Windows 集成代理认证、回退直连或显示凭据。 | Partial。[连接检查](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/network_proxy/tests.rs#L271)、[更新传输](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/update/service.rs#L354)和[市场 Git 同步](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/e2e/tests/plugin_marketplace.rs#L1109)有 407 错误分类证据。[市场包下载](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/e2e/tests/plugin_marketplace.rs#L1113)只确认请求到达代理并收到测试代理发出的 407，不验证安装返回的错误分类。集成认证、回退直连和凭据脱敏在各路径上的完整断言仍缺。 |
 
 依据 D2、D4。应同时观测请求及可见提示。
