@@ -29,6 +29,15 @@ Desktop 宿主为自更新和主动使用代理的市场源提供同一套出站
 - **Windows** 通过 [WinHTTP 当前用户配置](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpgetieproxyconfigforcurrentuser) 读取静态代理与绕过列表，按目的协议选用。System 只读 WinHTTP，不读取代理环境变量。仅开启自动检测且没有 PAC 地址时视为系统未配置代理，使用直连，设置页说明 Ora 不运行 WPAD。只有显式 PAC 地址时报告不支持；存在静态配置时按静态配置解析。此规则使 Windows 默认自动检测设置下的更新请求仍可直连。D1 的降级与恢复规则和本条 Windows 行为依据 [owner 审查结论](https://github.com/ora-space/circus/issues/1556#issuecomment-7188276033)。
 - **Linux** 在 GNOME 桌面且代理 schema 和持久设置后端可用时，通过 GIO 直接读取系统静态设置及绕过规则。直接读取设置可避免通用代理解析插件隐式求值 PAC/WPAD。其他桌面、缺少 schema 或仅有内存后端时，读取 `HTTP_PROXY`、`HTTPS_PROXY`，再按目标协议回退到 `ALL_PROXY`，并尊重 `NO_PROXY` 与相应小写变量。系统明确返回直连、仅配置自动代理或解析失败时，各自应用前述结果，不能把这些结果混成解析器不可用。Linux 发布包的验收组合和证据缺口见[核心用例](../../../test-cases/desktop/network-proxy/system-proxy-routing.md#system-proxy-resolution-distinguishes-direct-unavailable-and-failure)。
 
+未命中绕过规则的 HTTPS 目标按平台原生静态配置选路。
+
+| 平台 | HTTPS 路由优先级 |
+| --- | --- |
+| Windows | `https=` → 不带协议前缀的通用条目 → 直连。`http=` 仅用于 HTTP 目标。 |
+| GNOME | HTTPS 主机 → HTTP 主机 → SOCKS 主机 → 直连。主机为空时才查下一项。 |
+
+这一差异保留了用户在各自系统上的代理设置含义。Windows 仅配置 `http=` 且无通用条目时，HTTPS 直连。GNOME 未配置 HTTPS 主机且已配置 HTTP 主机时，HTTPS 使用该 HTTP 代理。
+
 代理返回 HTTP 407 时按代理认证失败报告，连接测试也不得记为连通成功。首版支持现有手动凭据，不支持 Windows 集成代理认证。
 
 系统或环境值按实际目标解析，能够反映网络或系统设置变更，并避免将旧代理固定到整个进程。首版不解析 PAC/WPAD，避免同一配置因包型而被隐式求值。
