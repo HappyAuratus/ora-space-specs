@@ -52,6 +52,7 @@
 | HTTPS 使用 HTTP 代理，连接检查报告系统代理。HTTP 和 SOCKS 同时存在时，禁止改用 SOCKS 或直连。 | Partial。[GNOME GSettings 测试](https://github.com/ora-space/desktop/blob/097bbaaa522a6bee6f57a7ad1c3c3cfe36972d68/crates/utils/src/http/host_proxy/linux.rs#L165)断言 HTTPS 主机为空时读取 HTTP 端点。持久后端上 HTTP 与 SOCKS 同时配置时的实际请求仍缺直接证据。 |
 | 填入有效 HTTPS 主机后，HTTPS 优先走该端点。 | Partial。同一 GSettings 测试断言显式 HTTPS 端点优先于 HTTP，尚缺实际请求证据。 |
 | 清空 HTTPS 和 HTTP 主机且保留有效 SOCKS 配置时，HTTPS 走 SOCKS 代理。 | Missing。现有 GSettings 测试未配置 SOCKS，尚缺该分支的直接选路和请求证据。 |
+| 保留有效 HTTPS 端点，将已填写主机的 SOCKS 端口改为 `0` 后，连接检查报告配置错误，不向 HTTPS 代理或目标发出请求。 | Missing。现有 GSettings 测试覆盖无效 HTTPS 端口，但未验证有效 HTTPS 端点与无效 SOCKS 端点同时存在时的行为。 |
 
 依据 [D2](../../../decisions/desktop/network-proxy/0-follow-system-proxy-for-desktop-egress.md#d2-跟随系统按目标解析)。
 
