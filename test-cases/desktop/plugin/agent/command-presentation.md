@@ -1,6 +1,6 @@
 # 命令的来源、优先级与展示
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`approved`）。实现尚未开始，本文件全部义务的证据状态为 `Missing`。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。
 
 ## Session Reported Commands Must Win Over Discovered Ones
 
@@ -33,10 +33,10 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 会话上报优先，包括实时空列表 | 尚无实现 | `Missing` |
-| setup 空列表按没有上报处理 | 尚无实现 | `Missing` |
-| 待切换期间使用目标 Agent 的发现结果 | 尚无实现 | `Missing` |
-| 发现结果不持久化 | 尚无实现 | `Missing` |
+| 会话上报优先，包括实时空列表 | [`use-discovered-commands.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/use-discovered-commands.test.tsx) 的 `are neither shown nor asked for while %s`；[`store.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/chat/tests/store.test.ts) 的 `a live empty report replaces the commands the agent offered before`；[`workspace-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/workspace/workspace-view.test.tsx) 的 `shows a reopened session what its agent offers until the session reports for itself`（实时空列表之后发现的命令离开菜单） | `Covered` |
+| setup 空列表按没有上报处理 | [`store.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/chat/tests/store.test.ts) 的 `a new session that collected no commands during setup stays unknown until its turn ends` 与 `stopping during an agent move drops the outgoing agent's commands for ${JSON.stringify(expected)}`（setup 的 `[]` 得到 `null`）；[`use-discovered-commands.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/use-discovered-commands.test.tsx) 的 `stand in for a report the session has not made`（`null` 时展示发现结果） | `Covered` |
+| 待切换期间使用目标 Agent 的发现结果 | [`use-discovered-commands.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/use-discovered-commands.test.tsx) 的 `describe the incoming agent while a move is pending, whatever was reported`（会话已上报也用目标 Agent 的结果，取消后恢复）；[`chat-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/chat-view.test.tsx) 的 `shows discovered commands without judging typed ones by them` | `Covered` |
+| 发现结果不持久化 | [`workspace-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/workspace/workspace-view.test.tsx) 的 `shows a reopened session what its agent offers until the session reports for itself` 证明展示发现结果时会话的 `availableCommands` 仍为 `null`；没有用例证明后端不把发现结果写入会话历史或持久化 | `Partial` |
 
 ### 决策依据
 
@@ -73,9 +73,9 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 会话未上报时不提示 | 尚无实现 | `Missing` |
-| 命令只在发现结果之外时不提示 | 尚无实现 | `Missing` |
-| 待切换期间不提示 | 尚无实现 | `Missing` |
+| 会话未上报时不提示 | [`chat-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/chat-view.test.tsx) 的 `explains a catalog the Agent has not reported instead of calling a command unsupported`；[`workspace-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/workspace/workspace-view.test.tsx) 的 `explains a reopened session's unreported commands until its first turn brings them` | `Covered` |
+| 命令只在发现结果之外时不提示 | [`chat-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/chat-view.test.tsx) 的 `shows discovered commands without judging typed ones by them`；[`workspace-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/workspace/workspace-view.test.tsx) 的 `shows a reopened session what its agent offers until the session reports for itself` | `Covered` |
+| 待切换期间不提示 | [`chat-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/chat-view.test.tsx) 的 `shows discovered commands without judging typed ones by them`（会话已上报旧列表、同时有发现结果时不提示）；[`use-discovered-commands.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/use-discovered-commands.test.tsx) 的 `describe the incoming agent while a move is pending, whatever was reported`（待切换时给出发现结果）。两层分别覆盖，没有端到端用例 | `Covered` |
 
 ### 决策依据
 
@@ -90,7 +90,7 @@
 
 ### 前置状态
 
-- 发现结果和会话上报分别包含：标记、链接和控制字符；空名称、含空白或控制字符的名称、超过 128 bytes 的名称。
+- 发现结果和会话上报分别包含：标记、链接和控制字符；空名称、含空白、控制或格式字符（包括 ZWNJ、ZWJ）的名称、超过 128 bytes 的名称。
 - 含 `:`、`-`、`_`、`.` 和非 ASCII 字母的合法名称。
 - 501 条命令；超长的描述和输入提示，上限处落在多字节字符中间。
 
@@ -116,10 +116,10 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 纯文本展示，选择只填入输入框 | 尚无实现 | `Missing` |
-| 条数、名称、描述、输入提示的上限，以及多字节边界 | 尚无实现 | `Missing` |
-| 非法条目逐条丢弃，带插件前缀的名称保留 | 尚无实现 | `Missing` |
-| 两种来源展示规则相同，会话交付不变 | 尚无实现 | `Missing` |
+| 纯文本展示，选择只填入输入框 | [`chat-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/chat-view.test.tsx) 的 `filters available commands and inserts the keyboard selection without executing it`（选择只填入输入框、不发送）与 `shows discovered commands without judging typed ones by them`（标明来自 Agent）。缺：名称、描述、提示中含标记、链接、控制字符时按原文展示的用例；选择发现结果中的命令的用例 | `Partial` |
+| 条数、名称、描述、输入提示的上限，以及多字节边界 | [`agent-commands.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/agent-commands.test.ts) 的 `keeps the agent's order and stops at the limit`、`drops an unusable name alone`、`cuts descriptions and hints on a character boundary`、`leaves text at the limit alone, including characters outside the BMP`；[`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `a_report_beyond_the_limit_warns_with_counts_only`、`a_discovery_beyond_the_limit_is_recorded_and_not_cut`（超限的 `warn` 只记数量和 Agent） | `Covered` |
+| 非法条目逐条丢弃，带插件前缀的名称保留 | [`agent-commands.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/agent-commands.test.ts) 的 `drops an unusable name alone`（保留 `developer-test-agent:generate-dt-files`、`a_b.c`、`命令`，逐条丢弃空名称、空白、控制字符、U+202E、U+200B 与超长名称）；[`agent.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/plugin-protocol/src/agent.rs) 的 `malformed_commands_are_dropped_one_by_one`（坏条目不影响模型和其余命令）。缺 ZWNJ、ZWJ 的用例 | `Partial` |
+| 两种来源展示规则相同，会话交付不变 | [`chat-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/chat-view.test.tsx) 的 `calls no reported command unsupported because the menu leaves it out`（会话上报的 501 条只在展示时截断，判断仍用完整列表）；[`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `a_discovery_beyond_the_limit_is_recorded_and_not_cut`；[`command_limit_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/restored_sessions/command_limit_tests.rs) 的 `a_session_records_each_excess_once`、`a_rebuilt_session_records_each_excess_of_its_replacement_once`。名称和文本的限制只在 `presentableCommands` 上测过，两种来源共用它，但没有用例让发现结果带坏名称或超长文本经过输入框 | `Partial` |
 
 ### 决策依据
 
@@ -153,7 +153,7 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| `info` 及以上级别不含完整列表 | 尚无实现 | `Missing` |
+| `info` 及以上级别不含完整列表 | 插件侧没有检查发现日志内容的用例；Desktop 一侧的 `warn` 见 [`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `a_report_beyond_the_limit_warns_with_counts_only`，只证明 Desktop 日志的一半 | `Missing` |
 
 ### 决策依据
 
