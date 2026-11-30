@@ -351,7 +351,7 @@ cloud 把 Node 的 detail 映射为公开失败码时只接受一组已知值（
 1. 本决策落地：Node 写出 `failure` 与 `TurnFailureSettled`，D7 的 detail 已改变；
 2. Controller 协商 `turn_cancel` 与 `turn_failure`，能按 `TurnEnded.failure` 展示失败与原因（包括需要重新认证），按
    `TurnFailureSettled` 决定会话是否可以继续；
-3. 取消决策风险表中“OpenCode 内部异常后 server 端的执行可能仍在进行”一行有了实测结论，成立时那类错误归入兜底分支。
+3. 取消决策风险表中“OpenCode 内部异常后 server 端的执行可能仍在进行”一行已实测成立，那类错误归入兜底分支。
 
 可能连接这个 Node 的全部 Controller 实例都满足 2 之后，Controller 才为新会话选择 `keep_session_on_failure`。Controller 如何
 把 `failure` 与自己知道的原因合并由 Controller 的决策规定；cloud v2-server 的规则待补入
@@ -412,17 +412,41 @@ cloud 把 Node 的 detail 映射为公开失败码时只接受一组已知值（
 
 | 风险 | 影响 | 处理 |
 | --- | --- | --- |
-| 某个 Agent 把 `-32000` 用作一般错误 | 普通错误被记为 `agent_authentication_required`，用户被引导去重新认证 | 实现时在部署的 OpenCode 0.6.11 与 Claude 0.4.5 上实测各类错误的错误码；成立时只对该 Agent 退回文字匹配，并记入本决策 |
-| 具体原因在 `data` 中，且不是字符串或 `data.message` 字符串 | 用户只看到“Internal error”这类通用文字 | 实现时在部署的 OpenCode 0.6.11 与 Claude 0.4.5 上实测模型失败、限流、额度用完、key 失效时错误对象的完整形状（`code`、`message`、`data`），结论记入本决策；需要其他形状时另行决定 |
-| Agent 以 `-32800` 回应看门狗的取消 | 本可重发的一轮以 `no_progress` 失败 | 同一次实测记录两个 Agent 回应取消的方式；需要按确认处理时另行决定（D5） |
+| 某个 Agent 把 `-32000` 用作一般错误 | 普通错误被记为 `agent_authentication_required`，用户被引导去重新认证 | 已实测（下文）：已测情形里没有观察到两者用 `-32000` 报告一般错误；Claude 对 401 与 403 都回 `-32000` |
+| 具体原因在 `data` 中，且不是字符串或 `data.message` 字符串 | 用户只看到“Internal error”这类通用文字 | 已实测（下文）：除 Claude 的 401、403 外，已测情形的具体原因都在 `message` 中；D3 的取法与清洗规则不改 |
+| Agent 以 `-32800` 回应看门狗的取消 | 本可重发的一轮以 `no_progress` 失败 | 已实测（下文）：没有观察到 `-32800` |
 | Agent 的文字含内部地址、凭据片段或用户数据 | 文字进入 Thread 条目与 Revision 归档 | owner 已接受；清洗与限长不能去掉敏感内容，只防止伪造展示与超长（D3） |
 | Agent 不给有用的文字 | 用户只看到分类与一句无意义的文字 | 分类码仍可展示；文字缺失时 Controller 只展示码对应的说明 |
 | 删除格式字符拆开组合表情 | 文字中的表情显示为几个单独的字符 | 接受；Agent 的错误文字里很少出现（D3） |
 | 模型请求失败后 Agent 先自己重发，看门狗先放弃 | 原因是 `no_progress`，而真实原因是上游模型失败 | 记 `attempts` 与 `answer`；Controller 按自己的决策与它知道的模型原因合并（D8） |
 | cloud 旧链路没有 `turn_cancel_unanswered` 的公开码与文案 | 看门狗取消无回应的会话显示为“Agent 会话失败”，比原来更笼统 | cloud 补上公开码与文案（“落地顺序”第 2 步）；在此之前接受（D7） |
-| OpenCode 内部异常后 server 端的执行可能仍在进行 | 失败后保留的会话里，下一轮混入上一轮未停的工作 | 沿用取消决策风险表，作为启用失败后保留的前置条件（D8） |
+| OpenCode 内部异常后 server 端的执行可能仍在进行 | 失败后保留的会话里，下一轮混入上一轮未停的工作 | 已实测成立，见取消决策“已知风险与待实测”；归入兜底分支作为启用失败后保留的前置条件（D8） |
 | 旧记录没有归属 | 回放旧会话时，失败与取消都只显示为没有归属的 `cancelled` | 不回填、不推断（D1） |
 | Desktop 本机会话也写入新字段 | 本机 JSONL 中出现 Agent 的文字 | 与 Node 同一份规则；Desktop 是否展示由 Desktop 的决策决定 |
+
+实测结论（部署的发布包 OpenCode 0.6.11（CLI 1.19.3）与 Claude 0.4.5（ACP 0.99.1），Linux aarch64，直接在 ACP 层
+记录；模型是回环假服务，按 Anthropic 与 OpenAI 的公开错误格式返回，不代表某个真实服务商或网关的正文；OpenCode
+的 openai-compatible 与 anthropic 两种 provider 结果相同）：
+
+| 情形 | OpenCode | Claude |
+| --- | --- | --- |
+| 500、529、429、额度用完（429 `insufficient_quota`、400 余额不足）、402、模型不存在、连接中断 | `-32603`；`message` 为 `Internal error: <上游或连接错误文字>`；`data` 为 `{"service":"session","errorName":"APIError"}` | `-32603`；`message` 为 `Internal error: <CLI 的说明>`；`data` 为 `{"errorKind":…}`（`server_error`、`rate_limit`、`billing_error`、`model_not_found`、`invalid_request`、`unknown`） |
+| key 失效 401、无权限 403 | 同上，`message` 带上游文字 | `-32000`；`message` 恰为 `Authentication required`，没有 `data`；具体原因只在回应前的 `agent_message_chunk` 里 |
+| 没有配置 key | `-32000`；`message` 为 `Authentication required: provider authentication required`；`data` 为 `{"providerId":…}`（anthropic provider；openai-compatible 不带 key 照常发请求，由上游决定） | `-32000`，同上 |
+| 流内错误事件 | `-32603`；`message` 内嵌上游错误的 JSON 文字；`errorName` 为 `UnknownError` | `-32603`；`errorKind` 为 `unknown` |
+
+- 已测情形里的 `data` 都是没有字符串 `message` 的对象，按 D3 不取。除 Claude 的 401、403 外，具体原因已在 `message`
+  中；这两种在错误对象里只有 `Authentication required`，按 D3 得到的失败文字不含具体原因（原因只在回应前的
+  `agent_message_chunk` 里）。Claude 的部分文字带模型网关地址，按风险表已接受。
+- 在已测情形里，没有观察到两者用 `-32000` 报告一般错误。Claude 对 403 权限错误也回 `-32000`，按 D2 仍归入
+  `agent_authentication_required`；这不表示重新认证就能恢复权限。
+- 回应 `session/cancel`（模型无输出、流中途停顿、429 与 529 重试退避、工具运行中）：Claude 都回 `cancelled`；
+  OpenCode 在重试退避中回 `end_turn`（按 D5 以 `no_progress` 失败、不重发；之后超过重试时间也没有新的模型请求），
+  其余回 `cancelled`。prompt 刚写出就取消时，OpenCode 可能回 `-32603`、`Internal service failure`、`data` 为 `{}`。
+  两者都没有回 `-32800`。
+- 每种情形运行一次。没有测到：OpenCode 在上下文超限与流被截断时 150 秒内没有回应（假模型下持续压缩或重试）；
+  Claude 订阅账号的用量上限。这些记录在 ACP 层取得，没有经过真实 Node。
+- 实测记录与复现步骤见 [circus#1678](https://github.com/ora-space/circus/issues/1678)。
 
 ## 验证义务
 
@@ -479,8 +503,8 @@ cloud 把 Node 的 detail 映射为公开失败码时只接受一组已知值（
   cloud v2-server 的规则待补入模型代理决策。
 - **更细的归属**：区分停止按钮、`CancelTurn` 与 `EndSession` 的各个原因，等有消费者时再加。
 - **provider 会话已失效的判定**：仍按固定文字匹配（取消决策差异表）；有了 `acp_code` 之后能否改按错误码判定，要先实测
-  各 Agent 的错误码。
-- **`-32800` 是否算确认取消**：等实测（D5）。
+  这类回应的错误码。
+- **`-32800` 是否算确认取消**：部署的两个 Agent 实测没有回过 `-32800`，暂不需要决定（D5）。
 - **重启后的会话恢复**：沿用取消决策的未解决问题。
 
 ## 落地顺序
