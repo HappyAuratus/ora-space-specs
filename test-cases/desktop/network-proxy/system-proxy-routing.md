@@ -11,10 +11,10 @@
 | 验证义务 | 证据 |
 | --- | --- |
 | 旧版无设置时生效为 System，有手动设置时沿用 Manual；读取失败或未知模式会报错，原值保持。 | Covered。SQLite 测试覆盖[默认、沿用和切换](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/db/src/repository/user_config.rs#L177)及[未知模式保留](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/db/src/repository/user_config.rs#L294)。[失败读写验收](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/settings/tests.rs#L339)覆盖不可读配置的显式恢复。 |
-| 降级期间清空手动代理后，重新升级时恢复 System；未知模式可以由用户明确保存新模式或清空。 | Partial。[Windows 降级往返](https://github.com/ora-space/circus/issues/1556#issuecomment-7209378995)验证清空后重新升级恢复 System。[后台设置测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/settings/tests.rs#L339)覆盖显式保存恢复，未知模式经真实设置页清空仍缺直接证据。 |
+| 降级期间清空手动代理后，重新升级时恢复 System；未知模式可以由用户明确保存新模式或清空。 | Covered。[Windows 降级往返](https://github.com/ora-space/circus/issues/1556#issuecomment-7209378995)验证清空后重新升级恢复 System。[后台设置测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/settings/tests.rs#L339)覆盖显式保存恢复。[Windows 安装包设置页验收](https://github.com/ora-space/circus/issues/1699#issuecomment-7274414305)从未知模式的读取错误进入替换流程，清空后恢复 System，且两个偏好行均已删除。 |
 | 保存 Manual 时模式和手动配置原子提交；失败不留下部分更改，重启只读取已提交配置。 | Covered。[SQLite 原子写入](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/db/src/repository/user_config.rs#L258)验证失败不写入半套配置，[设置重开测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/settings/tests.rs#L192)验证拒绝后原值保留。 |
 | 切到 System 或 Direct 后保留手动值并持久化选择，切回可复用；兼容旧版忽略模式并继续读取原手动配置。 | Covered。[SQLite 模式切换](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/db/src/repository/user_config.rs#L177)验证手动值保留且在非 Manual 时不参与有效配置。[降级验收](https://github.com/ora-space/circus/issues/1556#issuecomment-7209378995)复用了旧版读到的手动配置。 |
-| 显式 System 或 Direct 下，闲置手动端点的无效 JSON 不阻塞有效设置读取或请求选路，且原值不被覆盖。 | Partial。[后台设置测试](https://github.com/ora-space/desktop/blob/3276c5a2d09c0676ba238fafb16cdb2baa6b06c3/crates/backend/src/settings/tests.rs#L339-L434)验证两种模式均可从持久化设置读取并保留端点原值。Linux 在隔离的非 GNOME 子进程中设置 `https_proxy`，对同一非回环 HTTPS 目标断言 System 选中指定环境代理、Direct 直连。Windows 验证两种模式的设置恢复和 Direct 直连，System 由 WinHTTP 选路且不读取代理环境变量，该分支在闲置端点损坏时的选路仍缺直接证据。 |
+| 显式 System 或 Direct 下，闲置手动端点的无效 JSON 不阻塞有效设置读取或请求选路，且原值不被覆盖。 | Partial。[后台设置测试](https://github.com/ora-space/desktop/blob/3276c5a2d09c0676ba238fafb16cdb2baa6b06c3/crates/backend/src/settings/tests.rs#L339-L434)验证两种模式均可从持久化设置读取并保留端点原值。Linux 在隔离的非 GNOME 子进程中设置 `https_proxy`，对同一非回环 HTTPS 目标断言 System 选中指定环境代理、Direct 直连。Windows 验证两种模式的设置读取、原值保留及 Direct 选路。[Windows 后台原生配置测试](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/crates/backend/src/settings/tests.rs#L339)读取本机 WinHTTP，验证损坏端点下的 System 策略保留 WinHTTP 端点，安装包的该场景仍缺实际请求证据。 |
 
 依据 D1。禁止把失败读作缺失，或因切换模式删除已保存的手动配置。
 
@@ -26,9 +26,9 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| Windows System 只使用当前用户 WinHTTP 静态配置，忽略环境代理；系统未配置或目标绕过时直连。 | Partial。[正式签名 NSIS 验收 ①②](https://github.com/ora-space/circus/issues/1642)覆盖默认无静态代理、当前用户静态配置和绕过列表。与非空环境代理冲突的正式包场景缺直接证据。 |
-| Linux 在 GNOME 桌面直接读取静态设置，系统要求直连时不回退；非 GNOME、缺少代理 schema 或仅有内存后端时，按目标协议读取环境代理并遵守 `ALL_PROXY` 回退和 `NO_PROXY` 绕过规则。 | Partial。[Linux 包验收](https://github.com/ora-space/circus/issues/1556#issuecomment-7231962891)覆盖 deb 的 GNOME keyfile 后端与 AppImage 的 memory 后端及环境代理。真实 GNOME/dconf 会话为 Missing。上述包验收未覆盖非 GNOME 和缺少 schema 的入口。绕过规则的选路回归由 [#1638](https://github.com/ora-space/circus/issues/1638) 跟进。 |
-| Windows 默认仅开启自动检测时直连，设置页提示不运行 WPAD；只有显式 PAC 地址时报告不支持。Linux 可用静态后端处于自动模式时报告不支持。解析失败或已选代理无法连接时保留失败。回环始终直连。 | Partial。[正式签名 NSIS 验收 ①②](https://github.com/ora-space/circus/issues/1642)覆盖仅自动检测、显式 PAC、代理不可用和回环。[Linux GSettings 测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/utils/src/http/host_proxy/linux.rs#L128)覆盖自动模式错误。真实 GNOME/dconf 会话和 Windows 设置页 WPAD 文案的直接验收仍缺。 |
+| Windows System 只使用当前用户 WinHTTP 静态配置，忽略环境代理；系统未配置或目标绕过时直连。 | Partial。[正式签名 NSIS 验收 ①②](https://github.com/ora-space/circus/issues/1642)覆盖默认无静态代理、当前用户静态配置和绕过列表。[Windows 后台原生配置测试](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/crates/backend/src/settings/tests.rs#L339)在进程配置了冲突环境代理时，读取到 WinHTTP 端点。与非空环境代理冲突的正式包场景仍缺请求证据。 |
+| Linux 在 GNOME 桌面直接读取静态设置，系统要求直连时不回退；非 GNOME、缺少代理 schema 或仅有内存后端时，按目标协议读取环境代理并遵守 `ALL_PROXY` 回退和 `NO_PROXY` 绕过规则。 | Partial。[Linux 包验收](https://github.com/ora-space/circus/issues/1556#issuecomment-7231962891)覆盖 deb 的 GNOME keyfile 后端与 AppImage 的 memory 后端及环境代理。[deb 的持久化 dconf 验收](https://github.com/ora-space/circus/issues/1699#issuecomment-7274414305)观察到系统要求直连时，更新检查只连接目标，即使环境代理有值。该验收使用 Xvfb 和独立 D-Bus 会话，完整 GNOME 桌面会话仍缺直接证据。[环境回退入口测试](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/crates/utils/src/http/host_proxy/linux.rs#L92)覆盖非 GNOME、缺少 schema 和 memory 后端。[绕过规则选路回归](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/crates/utils/src/http/host_proxy.rs#L314)覆盖命中直连和未命中使用代理。 |
+| Windows 默认仅开启自动检测时直连，设置页提示不运行 WPAD；只有显式 PAC 地址时报告不支持。Linux 可用静态后端处于自动模式时报告不支持。解析失败或已选代理无法连接时保留失败。回环始终直连。 | Partial。[正式签名 NSIS 验收 ①②](https://github.com/ora-space/circus/issues/1642)覆盖仅自动检测、显式 PAC、代理不可用和回环。[Linux GSettings 测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/utils/src/http/host_proxy/linux.rs#L128)覆盖自动模式错误。[Windows 安装包设置页验收](https://github.com/ora-space/circus/issues/1699#issuecomment-7274414305)直接观察到 WPAD 提示。完整 GNOME 桌面会话的自动模式仍缺直接请求证据。 |
 
 依据 D2。使用能观察实际请求的代理和直连端点确认路由；只验证配置字符串不足以证明正式包行为。
 
@@ -39,7 +39,7 @@
 | 验证义务 | 证据 |
 | --- | --- |
 | HTTPS 走直连，连接检查报告 `route: direct`。HTTP 专用端点不应收到 HTTPS 代理请求。 | Partial。[Windows 正式包验收](https://github.com/ora-space/circus/issues/1642)在 `http=…;socks=…` 且缺少 `https=` 和通用条目时观察到 `route: direct`，该场景未单独记录 HTTP 代理端流量。 |
-| 加入通用条目后，HTTPS 走通用代理。再加入 `https=` 后，HTTPS 改走显式条目。 | Partial。[Windows 静态代理测试](https://github.com/ora-space/desktop/blob/097bbaaa522a6bee6f57a7ad1c3c3cfe36972d68/crates/utils/src/http/host_proxy/windows.rs#L79)覆盖从分协议条目选中显式 HTTPS 端点，尚缺这组优先级的组合证据。 |
+| 加入通用条目后，HTTPS 走通用代理。再加入 `https=` 后，HTTPS 改走显式条目。 | Partial。[Windows 静态代理测试](https://github.com/ora-space/desktop/blob/097bbaaa522a6bee6f57a7ad1c3c3cfe36972d68/crates/utils/src/http/host_proxy/windows.rs#L79)覆盖从分协议条目选中显式 HTTPS 端点。[组合优先级测试](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/crates/utils/src/http/host_proxy/windows.rs#L80)验证仅 HTTP 时直连、通用代理生效和显式 HTTPS 优先，并断言无效 HTTPS 端点报错。安装包仍缺该组合的实际请求观测。 |
 
 依据 [D2](../../../decisions/desktop/network-proxy/0-follow-system-proxy-for-desktop-egress.md#d2-跟随系统按目标解析)。
 
@@ -49,10 +49,10 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| HTTPS 使用 HTTP 代理，连接检查报告系统代理。HTTP 和 SOCKS 同时存在时，禁止改用 SOCKS 或直连。 | Partial。[GNOME GSettings 测试](https://github.com/ora-space/desktop/blob/097bbaaa522a6bee6f57a7ad1c3c3cfe36972d68/crates/utils/src/http/host_proxy/linux.rs#L165)断言 HTTPS 主机为空时读取 HTTP 端点。持久后端上 HTTP 与 SOCKS 同时配置时的实际请求仍缺直接证据。 |
-| 填入有效 HTTPS 主机后，HTTPS 优先走该端点。 | Partial。同一 GSettings 测试断言显式 HTTPS 端点优先于 HTTP，尚缺实际请求证据。 |
-| 清空 HTTPS 和 HTTP 主机且保留有效 SOCKS 配置时，HTTPS 走 SOCKS 代理。 | Missing。现有 GSettings 测试未配置 SOCKS，尚缺该分支的直接选路和请求证据。 |
-| 保留有效 HTTPS 端点，将已填写主机的 SOCKS 端口改为 `0` 后，连接检查报告配置错误，不向 HTTPS 代理或目标发出请求。 | Missing。现有 GSettings 测试覆盖无效 HTTPS 端口，但未验证有效 HTTPS 端点与无效 SOCKS 端点同时存在时的行为。 |
+| HTTPS 使用 HTTP 代理，连接检查报告系统代理。HTTP 和 SOCKS 同时存在时，禁止改用 SOCKS 或直连。 | Partial。[GNOME GSettings 测试](https://github.com/ora-space/desktop/blob/097bbaaa522a6bee6f57a7ad1c3c3cfe36972d68/crates/utils/src/http/host_proxy/linux.rs#L165)断言 HTTPS 主机为空时读取 HTTP 端点。[deb 的持久化 dconf 验收](https://github.com/ora-space/circus/issues/1699#issuecomment-7274414305)在 HTTP 与 SOCKS 均配置的场景观察到更新检查仅向 HTTP 代理发 CONNECT。完整 GNOME 会话中的设置页路由显示仍缺直接证据。 |
+| 填入有效 HTTPS 主机后，HTTPS 优先走该端点。 | Partial。同一 GSettings 测试断言显式 HTTPS 端点优先于 HTTP。[deb 的持久化 dconf 验收](https://github.com/ora-space/circus/issues/1699#issuecomment-7274414305)观察到更新检查只向 HTTPS 条目指定的代理发 CONNECT。完整 GNOME 会话中的设置页路由显示仍缺直接证据。 |
+| 清空 HTTPS 和 HTTP 主机且保留有效 SOCKS 配置时，HTTPS 走 SOCKS 代理。 | Partial。[deb 的持久化 dconf 验收](https://github.com/ora-space/circus/issues/1699#issuecomment-7274414305)在清空两个 HTTP 系列主机后观察到更新检查对 SOCKS 代理发起以实际 HTTPS 主机为目标的请求。设置页结果仍缺原生证据。 |
+| 保留有效 HTTPS 端点，将已填写主机的 SOCKS 端口改为 `0` 后，连接检查报告配置错误，不向 HTTPS 代理或目标发出请求。 | Partial。[deb 的持久化 dconf 验收](https://github.com/ora-space/circus/issues/1699#issuecomment-7274414305)观察到更新检查报告无效 SOCKS 端口，且当次检查没有连接任何测试监听器。设置页连接检查仍缺原生证据。 |
 
 依据 [D2](../../../decisions/desktop/network-proxy/0-follow-system-proxy-for-desktop-egress.md#d2-跟随系统按目标解析)。
 
@@ -78,8 +78,8 @@
 | 验证义务 | 证据 |
 | --- | --- |
 | 关闭代理的源不读取或解析宿主代理设置，忽略环境及 Git 代理并直连；同批另一源的代理配置失败不阻塞它。 | Partial。[市场端到端测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/e2e/tests/plugin_marketplace.rs#L961)覆盖同批代理源失败与直连源可用，[Git 直连测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/proxy.rs#L257)覆盖忽略 Git 代理。环境及 Git 代理同时存在时的 Git 与包下载组合仍缺直接证据。 |
-| 开启代理的源跟随宿主模式，系统未配置或绕过时直连，出错时报告失败；Git 和下载都符合源策略。 | Partial。[手动代理验收](https://github.com/ora-space/circus/issues/1635)观察到 Git 与包下载实际经过已保存代理。[Git 测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/proxy.rs#L297)覆盖系统无代理时的初始跳转。包下载与 Git 选路失败均无直连流量的回归由 [#1638](https://github.com/ora-space/circus/issues/1638) 跟进。 |
-| 允许的跳转按新目标选路，不能逐跳选路时报告拒绝，跳转也不能扩大源站凭据的转发范围。 | Partial。[宿主下载逐跳测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/utils/src/http/tests.rs#L342)覆盖重定向时重新选路。市场 pack/S3 入口与源站凭据范围的联合场景缺直接证据。 |
+| 开启代理的源跟随宿主模式，系统未配置或绕过时直连，出错时报告失败；Git 和下载都符合源策略。 | Partial。[手动代理验收](https://github.com/ora-space/circus/issues/1635)观察到 Git 与包下载实际经过已保存代理。[Git 测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/backend/src/proxy.rs#L297)覆盖系统无代理时的初始跳转。[市场端到端回归](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/e2e/tests/plugin_marketplace.rs#L754)断言选路失败时 Git 与下载均报告失败，直连监听器均未收到连接。 |
+| 允许的跳转按新目标选路，不能逐跳选路时报告拒绝，跳转也不能扩大源站凭据的转发范围。 | Partial。[宿主下载逐跳测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/crates/utils/src/http/tests.rs#L342)覆盖重定向时重新选路。[签名下载回归](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/crates/utils/src/http/tests.rs#L690)观察到 S3 原站收到签名，302 目标没有收到连接。市场 pack 入口和 S3 凭据边界的联合场景仍缺直接证据。 |
 
 依据 D2–D3。使用可观察代理和目标区分直连、代理及未发请求。
 
@@ -91,7 +91,7 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 测试报告实际路由且不保存草稿，分别显示系统、环境、手动和直连。 | Partial。[设置验收 ④](https://github.com/ora-space/circus/issues/1556#issuecomment-7209378995)观察到手动代理实际请求、路由报告一致且草稿未落库。[连接检查测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/network_proxy/tests.rs#L187)覆盖跳转后的报告。尚缺设置页四种结果的完整原生证据。 |
-| 测试、更新和市场均将代理 407 报告为代理认证失败；不会误报连通、尝试 Windows 集成代理认证、回退直连或显示凭据。 | Partial。[连接检查](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/network_proxy/tests.rs#L271)、[更新传输](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/update/service.rs#L354)和[市场 Git 同步](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/e2e/tests/plugin_marketplace.rs#L1109)有 407 错误分类证据。[市场包下载](https://github.com/ora-space/desktop/blob/3276c5a2d09c0676ba238fafb16cdb2baa6b06c3/e2e/tests/plugin_marketplace.rs#L1184-L1208)在测试代理返回 407 后等待安装结果，并断言公开错误为 `ProxyAuthenticationFailed`。集成认证、回退直连和凭据脱敏在各路径上的完整断言仍缺。 |
+| 测试报告实际路由且不保存草稿，分别显示系统、环境、手动和直连。 | Partial。[设置验收 ④](https://github.com/ora-space/circus/issues/1556#issuecomment-7209378995)观察到手动代理实际请求、路由报告一致且草稿未落库。[连接检查测试](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/network_proxy/tests.rs#L187)覆盖跳转后的报告。[设置页回归](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/packages/app-shell/src/features/settings/proxy-settings.test.tsx#L862)覆盖四种返回路由的展示及草稿不保存。[Windows 安装包设置命令验收](https://github.com/ora-space/circus/issues/1699#issuecomment-7274414305)覆盖 Manual 和 Direct 的实际请求，System 和 Environment 的设置页原生结果仍缺直接证据。 |
+| 测试、更新和市场均将代理 407 报告为代理认证失败；不会误报连通、尝试 Windows 集成代理认证、回退直连或显示凭据。 | Partial。[连接检查](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/network_proxy/tests.rs#L271)、[更新传输](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/apps/desktop/src-tauri/src/update/service.rs#L354)和[市场 Git 同步](https://github.com/ora-space/desktop/blob/0585acdbdee07c6ff80d62d8bdcddaeac4859cc8/e2e/tests/plugin_marketplace.rs#L1109)有 407 错误分类证据。[市场包下载](https://github.com/ora-space/desktop/blob/3276c5a2d09c0676ba238fafb16cdb2baa6b06c3/e2e/tests/plugin_marketplace.rs#L1184-L1208)在测试代理返回 407 后等待安装结果，并断言公开错误为 `ProxyAuthenticationFailed`。[连接检查](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/apps/desktop/src-tauri/src/network_proxy/tests.rs#L315)、[更新清单](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/apps/desktop/src-tauri/src/update/service.rs#L709)、[更新包](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/apps/desktop/src-tauri/src/update/service.rs#L502)、[市场 Git 与下载](https://github.com/ora-space/desktop/blob/79776ccc8090fe766eadc13aa817924fece29eb2/e2e/tests/plugin_marketplace.rs#L1141) 覆盖代理同时提供 Basic、Negotiate 和 NTLM 的认证挑战。连接检查和清单的直连监听器均未收到请求，更新包发布脱敏诊断，市场两条路径只发送 Basic 且返回不含凭据的公开错误。更新包与市场两条路径仍缺可观测的直连目标对照。 |
 
 依据 D2、D4。应同时观测请求及可见提示。
