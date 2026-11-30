@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 插件来源展示：后端下发 Plugin Origin 与查询时计算的市场标签
@@ -11,14 +11,13 @@ URL 计算：默认取最后一个路径段，与其他来源重名时补上从�
 `PluginOrigin` 随 `Skill`、`InstalledPlugin`、`AvailablePlugin` 一起下发，前端只渲染，不解析 URL，也不
 计算消歧。标签只用于展示，不是身份，新增同名来源后已有标签可能变化；身份始终是 namespace。
 
-本决策为 `approved`：owner 于 2026-11-27 经两轮评审后批准，核心测试用例见
-[插件来源展示用例](../../../../test-cases/desktop/plugin/registry/origin-presentation.md)。实现尚未合入
-desktop 的 main，用例义务如实标为 `Missing`；实现合入并完成验证后，由落地运行按最终实现同步正文并改为
-`implemented`。涉及 desktop 的 `crates/contracts`（`SkillSource`、`InstalledPlugin`、`AvailablePlugin`）、
-`crates/domain`（`PluginOrigin` 与来源分类）、`crates/utils`（市场标签计算）、`crates/backend`（按
-namespace 反查 canonical URL、三个查询的装配）、`crates/db`（只读 `plugin_source_namespace`，不改
-schema）以及 `packages/app-shell`（共用来源标签组件、三处接入、插件详情的来源市场行、市场源变更后的查询
-失效、中英文文案）。
+本决策为 `implemented`：desktop 已按本文实现，并以
+[插件来源展示用例](../../../../test-cases/desktop/plugin/registry/origin-presentation.md)登记直接证据。涉及 desktop 的
+`crates/contracts`（`PluginOrigin`、`SkillSource`、`InstalledPlugin`、`AvailablePlugin`）、`crates/domain`（来源分类、
+标签快照与降级告警）、`crates/utils`（与领域无关的市场标签计算）、`crates/backend`（读取绑定、装配各响应）、
+`crates/plugin-lifecycle`（已安装插件响应）、`crates/application`（Skill 响应）、`crates/db`（只读列出
+`plugin_source_namespace`，不改 schema）以及 `packages/app-shell`（共用来源标签组件、三处接入、插件详情的来源市场行、
+市场源变更后的查询失效、中英文文案）。
 
 - **不改变**：namespace 的派生、绑定与不可变规则，安装目录与 `skills` 表的身份匹配，索引缓存格式，
   `plugin_source_namespace` 的 schema 与只增不删的写入规则。
@@ -87,20 +86,9 @@ namespace 决策让不同来源的同名插件可以并存，同时把消歧责�
 
 ### D2：后端以 `PluginOrigin` 随三个契约下发来源
 
-`PluginOrigin` 是带判别的枚举，语义示意如下（字段名与序列化以实现为准，不构成实现契约）：
-
-```rust
-enum PluginOrigin {
-    LocalArchive,
-    Official,
-    Marketplace { source_url: Option<String>, label: String },
-}
-
-enum SkillSource {
-    Local,
-    Plugin { plugin_id: String, origin: PluginOrigin },
-}
-```
+`PluginOrigin` 是带判别的枚举，有 `LocalArchive`、`Official`、`Marketplace { source_url, label }` 三个变体，
+`source_url` 可为空。线上形状以 `kind` 判别（`local_archive` / `official` / `marketplace`），字段用 camelCase
+（`sourceUrl`、`label`）。`SkillSource::Plugin` 变为 `{ plugin_id, origin }`。
 
 | 契约 | 变化 |
 | --- | --- |
@@ -120,9 +108,15 @@ enum SkillSource {
 4. 按 namespace 反查 URL：后端读取 `plugin_source_namespace` 的 namespace → canonical URL 映射（namespace 列唯一）。
    绑定表只增不删，且插件安装前绑定必定已经写入（Namespace D3），所以已安装插件的派生 namespace 都能查到 URL。
    查不到时属于损坏状态：后端记录告警，不让整个列表查询失败，该条目的来源降级为 `Marketplace`，`source_url`
-   为空，标签取 namespace 的 slug 段（`.` 之前的部分）。读取绑定表本身失败时同样处理：记录告警，按空绑定
-   集合计算（比较集合只剩默认 marketplace 的 canonical URL），所有派生 namespace 都按上述规则降级，响应
-   不因此失败。
+   为空，标签取 namespace 的 slug 段（`.` 之前的部分）。绑定表能读出但为空、仍装有派生 namespace 插件时
+   （例如数据库被重置或从旧备份恢复）同样是损坏状态，每个受影响条目各记录一条告警。
+5. 读取绑定表本身失败时，后端只记录一次读取失败告警，本次查询按“不跟踪绑定”的快照计算：所有派生 namespace
+   按规则 4 降级，但不再逐条重复告警，响应不因此失败。没有绑定存储的宿主（Node 会话，不向用户展示来源）同样
+   使用“不跟踪绑定”的快照，降级是预期行为，不告警。
+
+实现记录的偏离：approved 版本把读取失败写成“按空绑定集合计算”。实现把“不跟踪绑定”做成快照的显式状态，
+而不从空集合推断：如果按空集合推断，能读出的空表（规则 4 的损坏场景）会和读取失败、Node 会话一样静默，
+违背不变量 8。降级后的展示结果与 approved 版本相同，区别只在告警：读取失败告警一次，能读出的空表逐条告警。
 
 为什么由后端下发而不是让前端反查：绑定表在后端，标签计算需要完整的比较集合（D3）。让前端拿到绑定表再自己算，
 等于把一张身份表和一套消歧规则都复制到前端，三个界面还要各自保证算出同一个结果。
@@ -200,8 +194,8 @@ fork 的标签就只是 `marketplace`，和“官方”放在一起看不出它�
 3. 本地包的说明带上插件的显示名，让用户知道卸载哪个插件会移除这个 Skill。
 4. tooltip 只显示来源类型和一句说明，不附加市场标签、URL 或域名。带协议的完整 canonical URL 只在插件详情信息表
    的“来源市场”一行显示，带复制按钮；`source_url` 为空时这一行不显示。官方插件的这一行显示“Ora 官方市场”。
-5. tooltip 限宽并允许换行。标签在窄空间里可以截断，但用户应能在 tooltip 之外查看完整标签（例如悬停标签本身或在
-   插件详情中）。
+5. tooltip 限宽并允许换行。标签在窄空间里可以截断，完整标签作为标签自身的悬停标题（`title`）始终可见，不依赖
+   tooltip。
 6. 文案提供中英文两套，标签和说明都不直接显示 namespace 或 Canonical Plugin ID。标签里为消歧带出的 host 等段是
    标签的一部分，不属于“在 tooltip 中放域名”。
 
@@ -211,7 +205,8 @@ fork 的标签就只是 `marketplace`，和“官方”放在一起看不出它�
 
 ### D5：三处界面的接入
 
-1. **聊天框 `/` 菜单**：Skills 组的每一行在名称右侧显示来源标签，本地 Skill 显示“用户”。
+1. **聊天框 `/` 菜单**：Skills 组的每一行在名称右侧显示来源标签，本地 Skill 显示“用户”。选项的可访问名称
+   仍是 Skill 名，来源标签文字作为该选项的可访问描述，同名 Skill 在辅助技术中也能区分。
 2. **技能页**：每张 Skill 卡片显示来源标签，替换原来显示 plugin ID、会折叠成图标的按钮；插件 Skill 的标签仍可以
    点击跳转到所属插件。
 3. **插件市场卡片**：按 Namespace D6 显示来源标签，与前两处使用同一组件和文案。
@@ -219,6 +214,8 @@ fork 的标签就只是 `marketplace`，和“官方”放在一起看不出它�
    列表和市场源列表的查询失效。新增绑定可能改变其他来源的标签，而多步操作（如先添加、再写入获取配置）在后一步
    失败并回滚配置时，前一步写入的绑定仍会保留。三处界面因此不需要重启就能看到消歧后的标签。插件安装和卸载沿用
    已有的失效规则。
+5. **编辑先校验再绑定**：编辑市场源时，后端先按新 URL 派生的 namespace 校验，校验通过后才写入绑定。绑定表只增不删
+   且参与标签消歧，被拒绝的编辑如果先写了绑定，会留下一个从未成为市场源的 URL，永久改变同名来源的标签。
 
 ## 为什么不是这些替代方案
 
@@ -245,7 +242,9 @@ fork 的标签就只是 `marketplace`，和“官方”放在一起看不出它�
 6. 用户可见的标签和 tooltip 不显示 namespace 或 Canonical Plugin ID；tooltip 不显示标签、URL 或域名。带协议的完整
    canonical URL 只出现在插件详情；标签里为消歧带出的段（含 host）或回落时的完整地址属于标签本身。
 7. 第三方市场的 tooltip 体现“首次从该市场引入”。
-8. 绑定缺失或绑定表读取失败时响应不失败，受影响的条目降级显示，并记录告警。
+8. 绑定缺失或绑定表读取失败时响应不失败，受影响的条目降级显示，并记录告警：能读出的绑定（含空表）缺失时逐条
+   告警，读取失败时告警一次；只有不跟踪绑定的宿主降级不告警。
+9. 被拒绝的市场源编辑不写入绑定，不改变任何来源的标签。
 
 ## 风险
 
@@ -260,22 +259,15 @@ fork 的标签就只是 `marketplace`，和“官方”放在一起看不出它�
   字段与界面，并决定重名时如何处理；本期不做，需要时另写增量 ADR。
 - **工作流编辑器中的来源展示**：工作流 Skill 选择器是否复用同一来源标签，由工作流 Skill 绑定的决策链负责，不在本文。
 
-## 落地顺序
+## 落地
 
-1. **契约与后端**：增加 `PluginOrigin`，`SkillSource::Plugin`、`InstalledPlugin`、`AvailablePlugin` 带上 `origin`；
-   实现 namespace 反查与标签计算，所有返回这些类型的响应装配 `origin`。完成条件：标签计算对 D3 表中的例子给出表中
-   结果，各响应对同一来源返回相同标签，绑定缺失或读取失败时降级而不失败。
-2. **前端**：共用来源标签组件接入 `/` 菜单、技能页和插件市场卡片，插件详情增加来源市场行，市场源变更结束后（含失败）失效相关查询，
-   补中英文文案。完成条件：四类来源在三处都显示正确标签和 tooltip；新增同名市场源后不重启即可看到消歧标签。
-
-两步在同一个 desktop 版本发布，前后端契约同时变化。从这个版本开始，三处界面显示来源标签，技能页不再显示 plugin ID；
-插件身份、安装目录、Skill 匹配与市场源配置的行为不变。
+契约与后端、前端在同一个 desktop 版本发布，前后端契约同时变化。从这个版本开始，三处界面显示来源标签，技能页不再
+显示 plugin ID，插件详情显示来源市场行；插件身份、安装目录、Skill 匹配与市场源配置的行为不变。
 
 ## 核心测试用例
 
 见[插件来源展示用例](../../../../test-cases/desktop/plugin/registry/origin-presentation.md)：来源按
-namespace 分为四类且是插件级属性、所有带 `origin` 的响应装配同一套判定，D3 例表全部行（含默认源 fork 行与
-规则 5 整组回落行）的标签计算，绑定缺失或绑定表读取失败时降级而不失败，同一份比较集合下各响应标签一致，
-以及新增同名来源后标签变化而身份不变。实现尚未合入 desktop 的 main，义务如实标为 `Missing`；
+namespace 分为四类且是插件级属性，所有带 `origin` 的响应装配同一套判定，D3 例表的标签计算，绑定缺失、空表或
+读取失败时降级而不失败，同一份比较集合下各响应标签一致，以及新增同名来源后标签变化而身份不变。
 [身份与 namespace 用例](../../../../test-cases/desktop/plugin/registry/identity-and-namespace.md)的证据保持
 各自范围，不推导本文新义务。

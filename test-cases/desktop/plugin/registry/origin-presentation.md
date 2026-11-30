@@ -1,8 +1,8 @@
 # 插件来源展示与市场标签
 
-依据[已批准的插件来源展示决策](../../../../decisions/desktop/plugin/registry/20261127-plugin-origin-presentation.md)。
-实现尚未合入 desktop 的 main，下表义务的证据状态一律如实标为 `Missing`，证据列一律为“尚无”；
-具体测试留到落地运行按合并后的提交填写，ADR 转为 `implemented` 时按合入后的最终测试逐项核对并回填状态。
+依据[已实现的插件来源展示决策](../../../../decisions/desktop/plugin/registry/20261127-plugin-origin-presentation.md)。
+证据取自 desktop main 合入实现后的提交 `9aa152f3`；Rust 证据写作 `crate::module::tests::函数名`，前端证据写作
+测试文件路径加用例名。
 [身份与 namespace 用例](identity-and-namespace.md)的证据保持各自范围，不推导本文新义务。
 
 ## Plugin Origin Is a Plugin-Level Attribute Carried by Every Origin-Bearing Response
@@ -45,11 +45,12 @@
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| 保留与绑定的 namespace 按四类判定，第三方带 URL 与标签 | 尚无 | Missing |
-| 插件 Skill 继承所属插件的来源 | 尚无 | Missing |
-| 市场条目装配 origin，顶层 `source_url` 保留 | 尚无 | Missing |
-| origin 的前后端序列化形状固定（kind 判别、camelCase 字段） | 尚无 | Missing |
-| 扫描、激活/停止、索引同步等其余响应同样装配 origin | 尚无 | Missing |
+| 保留与绑定的 namespace 按四类判定，第三方带 URL 与标签 | `ora_domain::plugin_origin::tests::classifies_reserved_and_bound_namespaces`；已安装列表同时含官方、已绑定派生与未绑定派生插件：`ora_plugin_lifecycle::tests::lists_installed_plugins_with_their_origins` | `Covered` |
+| 插件 Skill 继承所属插件的来源 | `ora_application::skill::tests::listed_plugin_skills_inherit_their_plugins_marketplace_origin`；Skill 详情：`ora_backend::plugin_origins::tests::skill_details_carry_the_plugin_origin` | `Covered` |
+| 市场条目装配 origin，顶层 `source_url` 保留 | `ora_backend::plugin::listing::tests::labels_a_third_party_listing_against_its_namesakes` 同时断言 `source_url` 与 `origin` | `Covered` |
+| origin 的前后端序列化形状固定（kind 判别、camelCase 字段） | `ora_contracts::plugin::origin::tests::serializes_with_a_kind_tag_and_camel_case_fields`；`ora_contracts::skill::tests::serializes_plugin_skill_source_with_origin` | `Covered` |
+| 扫描、激活/停止、索引同步等其余响应同样装配 origin | 激活与停止：`ora_plugin_lifecycle::tests::activate_and_stop_carry_the_derived_namespace_origin`；索引同步：`ora_backend::plugin_origins::tests::sync_available_projects_the_derived_namespace_origin`；扫描响应与列表共用投影，`ora_plugin_lifecycle::tests::package_discovered_after_startup_is_available` 按完整对象断言含 `origin` 的扫描响应 | `Covered` |
+| 前端只渲染后端 origin，三处界面不显示 namespace | `/` 菜单：`packages/app-shell/src/features/chat/chat-view.test.tsx` `tells namesake Skills apart by their origin tags in the slash menu`；技能页：`packages/app-shell/src/features/settings/atoms-settings.test.tsx` `labels every Skill with its origin and opens a plugin Skill's plugin from the tag`（断言页面无摘要后缀）；市场卡片：`packages/app-shell/src/features/settings/plugins-settings.test.tsx` `labels each marketplace card with its source and tells a fork apart` | `Covered` |
 
 ### 决策依据
 
@@ -101,15 +102,15 @@ D1、D2 规则 1–3；不变量 1、2。来源语义继承来源派生 Namespac
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| 唯一仓库名取最后一段 | 尚无 | Missing |
-| 同名 fork 按相邻段区分 | 尚无 | Missing |
-| 默认源 fork 行：fork 显示 `obsismc/marketplace`，默认源自身“官方” | 尚无 | Missing |
-| 同路径不同 host 带出 host | 尚无 | Missing |
-| 非默认端口保留在标签中 | 尚无 | Missing |
-| 无单个区分段回落完整 URL（规则 4） | 尚无 | Missing |
-| 显示文本撞名整组回落（规则 5） | 尚无 | Missing |
-| 平台字面量按普通段比较、照样显示 | 尚无 | Missing |
-| 不同深度按末尾对齐，本来源缺段的位置跳过 | 尚无 | Missing |
+| 唯一仓库名取最后一段 | `ora_utils::url::repository_label::tests::a_unique_name_is_the_whole_label` | `Covered` |
+| 同名 fork 按相邻段区分 | `ora_utils::url::repository_label::tests::forks_are_told_apart_by_the_adjacent_segment` | `Covered` |
+| 默认源 fork 行：fork 显示 `obsismc/marketplace`，默认源自身“官方” | 计算：`ora_utils::url::repository_label::tests::the_default_marketplace_disambiguates_its_lone_fork`；默认源只补入比较集合、自身仍为官方：`ora_domain::plugin_origin::tests::a_lone_official_fork_is_labelled_against_the_default_marketplace`；市场列表：`ora_backend::plugin::listing::tests::labels_a_lone_official_fork_against_the_default_marketplace` | `Covered` |
+| 同路径不同 host 带出 host | `ora_utils::url::repository_label::tests::the_same_path_on_two_hosts_shows_the_host` | `Covered` |
+| 非默认端口保留在标签中 | `ora_utils::url::repository_label::tests::a_self_hosted_port_is_kept_in_the_label` | `Covered` |
+| 无单个区分段回落完整 URL（规则 4） | `ora_utils::url::repository_label::tests::crossing_differences_fall_back_to_the_full_url` | `Covered` |
+| 显示文本撞名整组回落（规则 5） | `ora_utils::url::repository_label::tests::colliding_labels_send_the_whole_group_to_full_urls` 用例表中的反例，且不影响其他名称组 | `Covered` |
+| 平台字面量按普通段比较、照样显示 | `ora_utils::url::repository_label::tests::azure_projects_are_told_apart_without_parsing_git_literals`：`_git` 作为第一个不同段时原样显示 | `Covered` |
+| 不同深度按末尾对齐，本来源缺段的位置跳过 | `ora_utils::url::repository_label::tests::gitlab_subgroups_of_different_depths_are_aligned_from_the_end`；`ora_utils::url::repository_label::tests::a_rival_missing_a_segment_is_different_from_one_that_has_it`（对手缺段视为不同；本来源缺段时跳过，最终回落完整 URL） | `Covered` |
 
 ### 决策依据
 
@@ -146,8 +147,8 @@ D3 分段、比较集合、计算规则 1–5 与例表；不变量 3、5。段�
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| 各响应对同一来源装配相同标签 | 尚无 | Missing |
-| 标签不持久化，新增绑定后下一次查询即生效 | 尚无 | Missing |
+| 各响应对同一来源装配相同标签 | `ora_backend::plugin_origins::tests::one_binding_set_labels_all_three_lists_alike`：同一份绑定下市场列表、已安装列表与 Skill 列表给出相同 origin | `Covered` |
+| 标签不持久化，新增绑定后下一次查询即生效 | `ora_backend::plugin_origins::tests::a_new_namesake_relabels_the_next_query_without_moving_identity`：新增同名源后同一进程的下一次市场与已安装查询即返回新标签 | `Covered` |
 
 ### 决策依据
 
@@ -163,7 +164,7 @@ D3 时机与身份边界；不变量 3。
 
 ### 前置状态
 
-一个派生 namespace 在绑定表中查不到；或读取绑定表本身失败。`official` 与 `local` 的插件不依赖绑定表。
+一个派生 namespace 在绑定表中查不到；或绑定表能读出但为空；或读取绑定表本身失败。`official` 与 `local` 的插件不依赖绑定表。
 
 ### 触发
 
@@ -173,25 +174,30 @@ D3 时机与身份边界；不变量 3。
 
 - 绑定缺失：记录告警，该条目降级为第三方市场，`source_url` 为空，标签取 namespace 的 slug 段（`.` 之前
   的部分）；其余条目不受影响，列表查询不失败。
-- 绑定表读取失败：记录告警，按空绑定集合计算（比较集合只剩默认 marketplace 的 canonical URL），所有派生
-  namespace 都按上述规则降级，响应不因此失败。
+- 绑定表能读出但为空、仍装有派生 namespace 插件时，同样按绑定缺失处理，每个受影响条目各记录一条告警。
+- 绑定表读取失败：只记录一次读取失败告警，本次查询按“不跟踪绑定”的快照计算，所有派生 namespace 都按上述
+  规则降级，不再逐条告警，响应不因此失败。
+- 没有绑定存储的宿主（Node 会话）使用“不跟踪绑定”的快照，降级不告警。
 - `official` 与 `local` 的判定不受绑定缺失或读取失败影响。
 
 ### 禁止结果
 
 - 因一条损坏绑定或一次绑定表读取失败而让整个列表查询失败。
 - 降级标签显示含摘要后缀的完整 namespace。
+- 能读出的空绑定表让派生插件静默降级、不留告警。
 
 ### 验证义务与证据
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| 绑定缺失降级为 slug 标签、`source_url` 为空 | 尚无 | Missing |
-| 绑定表读取失败时全部派生 namespace 降级、记录告警、响应不失败 | 尚无 | Missing |
+| 绑定缺失降级为 slug 标签、`source_url` 为空 | `ora_domain::plugin_origin::tests::an_unbound_namespace_degrades_to_its_slug`；`ora_domain::plugin_origin::tests::resolve_or_degrade_warns_when_a_bound_catalog_misses_a_namespace`；已安装列表中未绑定插件与其他条目并存：`ora_plugin_lifecycle::tests::lists_installed_plugins_with_their_origins` | `Covered` |
+| 能读出的空绑定表对每个派生插件告警 | `ora_domain::plugin_origin::tests::resolve_or_degrade_warns_for_a_tracked_but_empty_catalog`；`ora_backend::plugin_origins::tests::an_empty_readable_binding_table_warns_for_each_derived_plugin`（三个列表各告警一次） | `Covered` |
+| 绑定表读取失败时全部派生 namespace 降级、告警一次、响应不失败 | `ora_backend::plugin_origins::tests::a_binding_read_failure_degrades_every_list_and_warns` | `Covered` |
+| 不跟踪绑定的宿主降级不告警 | `ora_domain::plugin_origin::tests::resolve_or_degrade_is_quiet_for_an_untracked_catalog` | `Covered` |
 
 ### 决策依据
 
-D2 规则 4；不变量 8。
+D2 规则 4、5；不变量 8。
 
 ## Adding a Same-Name Source Changes Labels but Never Plugin Identity
 
@@ -214,6 +220,7 @@ D2 规则 4；不变量 8。
 - 新增同名来源后，已有来源的标签从 `marketplace` 变为 `acme/marketplace` 一类的消歧形式；namespace、
   Canonical Plugin ID、安装目录与 `skills` 行不变。
 - 删除市场源不让标签变回去，因为绑定还在。
+- 被拒绝的市场源编辑不写入绑定，不改变任何来源的标签。
 - 市场源操作结束后无论成功还是失败，前端都让 Skill 列表、已安装插件列表、市场列表和市场源列表的查询失效；
   不重启即可看到消歧后的标签。
 - 任何匹配、存储和日志继续用 namespace 或 Canonical Plugin ID，不用标签。
@@ -228,9 +235,11 @@ D2 规则 4；不变量 8。
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| 新增同名来源后标签变化而 namespace 与 Canonical Plugin ID 不变 | 尚无 | Missing |
-| 市场源变更（含失败）后查询失效、不重启看到新标签 | 尚无 | Missing |
+| 新增同名来源后标签变化而 namespace 与 Canonical Plugin ID 不变 | `ora_backend::plugin_origins::tests::a_new_namesake_relabels_the_next_query_without_moving_identity` | `Covered` |
+| 删除市场源后标签不回退 | 删除后绑定保留并被重新添加复用：`ora_backend::marketplace_sources::tests::reuses_one_binding_across_equivalent_urls_and_re_adds`；列出全部绑定：`ora_db::repository::source_namespace::tests::lists_every_binding_once_in_url_order`。尚无在删除源后再次查询标签的直接用例 | `Partial` |
+| 被拒绝的编辑不留下绑定、标签不变 | `ora_backend::marketplace_sources::tests::a_failed_edit_leaves_bindings_and_labels_unchanged` | `Covered` |
+| 市场源变更（含失败）后查询失效、不重启看到新标签 | `packages/app-shell/src/state/data/plugin-lifecycle.test.ts` `relabels every origin-bearing list after a marketplace source change`；`packages/app-shell/src/state/hooks/use-marketplace-sources.test.tsx` `invalidates origin queries when the add's credential step fails`、`invalidates origin queries when an update fails` | `Covered` |
 
 ### 决策依据
 
-D3 时机与身份边界、D5 规则 4；不变量 3、4。来源语义继承来源派生 Namespace 决策 D3。
+D3 时机与身份边界、D5 规则 4、5；不变量 3、4、9。来源语义继承来源派生 Namespace 决策 D3。
