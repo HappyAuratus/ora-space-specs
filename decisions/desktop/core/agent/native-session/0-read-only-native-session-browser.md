@@ -1,17 +1,19 @@
 ---
-status: proposed
+status: approved
 ---
 
 # Desktop 以独立只读边界浏览本机多 Agent 原生会话
 
 Desktop 在不修改外部文件、不启动外部 Agent 进程、不收编为 Ora 会话的前提下，直接只读扫描本机已安装的
-AI 编程 Agent（如 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 等）原生存储目录，提供统一的会话列表、
-格式化对话阅读与「复制原 Agent CLI 继续会话命令」能力。
+AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对话阅读与「复制原 Agent CLI 继续会话命令」能力。
+首批纳入已在真机完成只读扫描验证的 `claude_code`、`opencode`、`pi` 三个 harness；CodeAgentCLI 的存储格式
+与恢复命令尚未真机核验，核实后按 D2 的开放契约追加（承接任务 circus#1726），不改变本决策的边界。
 
-本根决策处于 `proposed`，待决策评审通过后转为 `approved` 并补充核心测试用例。本决策与
+本根决策已经评审通过（`approved`），核心测试用例随实现落地维护证据。本决策与
 [Ora 会话身份与诊断根决策](../session/0-session-identity-bindings-and-diagnostics.md) 正交：
 前者管理 Ora 自身创建和维护的 `Ora Session` 与 ACP 绑定历史，本决策仅覆盖本机第三方 Agent 私有存储的
-只读浏览，不改变 Ora 会话身份、历史存储、ACP 生命周期或 Workspace 归属。
+只读浏览，不改变 Ora 会话身份、历史存储、ACP 生命周期或 Workspace 归属；D5 单向消费绑定历史作为
+归属事实，不反向写入。
 
 ## 问题与约束
 
@@ -25,10 +27,15 @@ AI 编程 Agent（如 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 等）原
    读取 SQLite 时数据库可能处于 WAL 模式并正被外部进程持有写锁。
 2. **格式与目录演进不可控**：外部 Agent 升级可能引入新表结构或未知块类型；Desktop 必须隔离单项格式不兼容
    或读取失败，不能影响其他 Agent 的展示或导致应用崩溃。
-3. **Agent 种类持续增长**：除现有 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 外，后续还可能扩展
+3. **Agent 种类持续增长**：除首批的 Claude Code、OpenCode、Pi Agent 外，后续还可能扩展 CodeAgentCLI、
    Codex 等更多本地 Agent；协议与 UI 不能靠硬编码固定枚举或顶栏平铺标签扩展。
 4. **敏感信息边界**：外部 Agent 配置目录下可能并存凭据文件（如 `.credentials.json`）或无关系统状态；
    只读扫描范围必须限定在会话数据文件本身，不采集凭据文件。
+5. **Ora 自建会话混入同一存储**：Desktop 本机启动 Claude Code、OpenCode 时不隔离它们的配置与数据目录，
+   Ora Session 底下的原生会话同样写进 `~/.claude` 等目录。若把这些会话当成第三方会话提供恢复命令，
+   用户会在 CLI 里与 Ora 双写同一会话，正是收编方案被否决的那个风险（见 D5）。
+6. **本机历史规模不可控**：单个存储可能积累上千会话或百兆级 JSONL / SQLite；浏览能力必须有明确的
+   资源硬上限与超限降级，而不是无界读取（见 D6）。
 
 术语沿用[共享词汇表](../../../../../domain/glossary.md#agent-conversation) 中对 `Ora Session` 与
 `Agent Session` 的界定；本模块处理的外部历史统一称为 `Native Session`（原生会话）。
@@ -37,7 +44,7 @@ AI 编程 Agent（如 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 等）原
 
 | 依据 | 继承或新增边界 |
 |---|---|
-| [Ora 会话身份与诊断根决策](../session/0-session-identity-bindings-and-diagnostics.md) | 保持 `Ora Session` 的稳定身份、历史路径与公开 `Session` 载荷不变；原生会话使用独立命名空间与视图，不混入 Ora 会话列表，也不自动导入/收编为 Ora 会话 |
+| [Ora 会话身份与诊断根决策](../session/0-session-identity-bindings-and-diagnostics.md) | 保持 `Ora Session` 的稳定身份、历史路径与公开 `Session` 载荷不变；原生会话使用独立命名空间与视图，不混入 Ora 会话列表，也不自动导入/收编为 Ora 会话。D5 只读消费其绑定历史（当前绑定与历史段）作为归属事实 |
 | [Client-Controller 契约根决策](../../../protocol/0-client-controller-contract.md) | 原生会话查询与恢复命令生成通过 typed contracts 与宿主后端提供；前端不直接访问本地文件系统，也不在渲染进程拼接原生路径 |
 
 ## D1：严格只读、零进程副作用与零收编边界
@@ -56,19 +63,24 @@ AI 编程 Agent（如 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 等）原
 
 每条原生会话以 `(harness, nativeSessionId)` 唯一标识：
 
-- `harness` 为开放稳定字符串标识（例如 `"claude_code"`、`"opencode"`、`"pi"`、`"codeagentcli"`），
+- `harness` 为开放稳定字符串标识（首批 `"claude_code"`、`"opencode"`、`"pi"`），
   不作为封闭前端枚举硬编码。
-- 列表查询同步返回动态 `harnesses[]` 描述符数组，每项包含 `id`、展示名称 `displayName`、本次发现的
-  `sessionCount` 及可用状态 `status`（`available`、`not_installed`、`unsupported_layout`、`read_failed`）。
+- 列表查询同步返回动态 `harnesses[]` 描述符数组，每项包含 `id`、展示名称 `displayName`、本次返回的
+  `sessionCount`、可用状态 `status`（`available`、`not_installed`、`unsupported_layout`、`read_failed`）
+  及列表截断标记 `truncated`（见 D6）。
 - 任一存储的布局不受支持或读取失败只反映在其自身描述符状态中，不阻断其他已发现存储的列表与阅读。
 - 前端筛选器与来源徽章基于 `harnesses[]` 数据驱动渲染，使后续新增 Agent 只需在后端存储层注册适配器即可
   自动进入列表与筛选菜单。
+- **首批范围以真机验证为准**：只纳入已在真实机器上完成只读扫描验证的 `claude_code`、`opencode`、`pi`。
+  `codeagentcli` 的存储布局与 `cac --resume <id>` 恢复命令尚未在装有 CodeAgentCLI 的环境实测，
+  不进入首批；真机核验后由后续任务（circus#1726）按本契约追加，前端与协议无需改动。
+  基于规格文档与合成 fixture 的验证不构成真机验证，不得据此提前纳入。
 
 ## D3：不打扰外部 Agent 的只读解析策略
 
 每个适配器按对应 Agent CLI 自身优先级解析数据目录（环境变量优先于默认主目录路径），并隔离外部并发写入：
 
-- **追加写 JSONL（Claude Code、CodeAgentCLI 等）**：逐行读取；末尾未换行或解析失败的半行视为写入中状态并跳过。
+- **追加写 JSONL（Claude Code 等）**：逐行读取；末尾未换行或解析失败的半行视为写入中状态并跳过。
   流式拆分为多行的同一 `message.id` 按消息归并内容块并对 token usage 去重；区分真实用户输入与工具结果回填；
   混合时区时间戳统一归一化为 UTC；附属子代理转录按来源合并展示，并跳过压缩/记忆类内部旁路产物。
 - **树状 JSONL（Pi Agent v3）**：解析 `id` / `parentId` 树结构，列表扫描跳过大块工具输出以控制扫描耗时；
@@ -76,7 +88,7 @@ AI 编程 Agent（如 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 等）原
 - **WAL SQLite（OpenCode 1.x / 2.x）**：自动探测表结构（兼容 1.x `session`/`message`/`part` 与
   2.x `session_v2`/`session_message`），未知库结构返回 `unsupported_layout` 而非空列表；以 `immutable=1`
   无锁打开，检测到非空 WAL 时将主库与 WAL 文件复制到宿主私有临时目录快照后只读查询，读完即清理快照，不在
-  原目录留痕。
+  原目录留痕；快照复制受 D6 的大小上限约束。
 - **路径与凭据安全**：工作目录还原以会话记录内部 `cwd` 字段为准，不反解有损编码目录名；不读取外部配置目录
   中的凭据文件。
 
@@ -88,9 +100,48 @@ AI 编程 Agent（如 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 等）原
   （如 `<available_skills>`、`<system-reminder>`）默认折叠为可展开提示条；连续思考与已配对工具调用归并为
   默认折叠的中性色活动时间线（历史工具非零退出仅以温和状态标记提示，不用整段告警红线覆盖同组思考过程），
   编辑类工具渲染行级 Diff，命令类工具以终端块呈现，内联图片支持点击预览。
-- **继续对话边界**：继续会话动作由后端校验 `harness` 与 `nativeSessionId` 合法性后，按目标 Shell（PowerShell
-  或 POSIX sh/bash/zsh）转义路径与参数生成单行恢复命令（如 `claude --resume <id>`、`opencode --session <id>`、
-  `pi --session <id>`、`cac --resume <id>`），供用户预览并一键复制；宿主不直接拉起外部终端或注入按键。
+- **继续对话边界**：继续会话动作由后端校验 `harness` 与 `nativeSessionId` 合法性、并按 D5 确认该会话
+  不属于 Ora 后，按目标 Shell（PowerShell 或 POSIX sh/bash/zsh）转义路径与参数生成单行恢复命令
+  （如 `claude --resume <id>`、`opencode --session <id>`、`pi --session <id>`），供用户预览并一键复制；
+  宿主不直接拉起外部终端或注入按键。
+
+## D5：Ora 自建原生会话的识别与续聊保护
+
+Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Session 底下的原生会话与用户终端会话
+写进同一存储。浏览器必须把两者区分开，且区分以 Ora 已有的绑定事实为准：
+
+- **归属事实来源**：会话域持久化的当前绑定（`agent_ref` + `agent_session_id`）与绑定历史段（含 Agent
+  切换、会话轮换后被替换的旧 id）。一条原生会话属于 Ora，当且仅当存在某个 Ora 会话的当前绑定或历史段，
+  其 `agent_session_id` 等于该原生会话的 `nativeSessionId`，且其 `agent_ref` 映射到同一 harness。
+  `agent_ref` 到 harness 的映射由宿主后端维护（当前 `ora-space.claude` → `claude_code`、
+  `ora-space.opencode` → `opencode`；Pi Agent 尚无 Ora 适配插件，映射为空，接入时登记），
+  匹配时忽略 `agent_ref` 的市场来源前缀。**不使用工作目录启发式**：目录形状既会把用户恰好在 Ora
+  worktree 里开的终端会话误判为 Ora 会话，也会漏掉在普通目录里创建的 Ora 会话。
+- **列表呈现**：Ora 自建的原生会话标注 `origin: "ora"` 并显示 Ora 徽章，**保留在列表中不隐藏**。
+  隐藏会让用户以为历史丢失；保留并标注既解释了「为什么这条不能复制恢复命令」，也让用户能回到对应
+  Ora 会话继续对话。其余会话标注 `origin: "external"`。
+- **续聊保护**：`origin: "ora"` 的会话不提供恢复命令：后端拒绝为其生成恢复命令（invalid request），
+  前端不渲染复制入口，改为提示该会话由 Ora 管理、请在 Ora 会话中继续。校验在后端执行，不信任前端
+  传入的归属标记。
+- **失败关闭**：归属投影（会话仓库与绑定历史）读取失败时，列表仍可展示但无法标注归属；此时恢复命令
+  生成一律拒绝，直到归属可核验。宁可少一条可复制命令，不可放行一条可能双写的命令。
+- **只读消费**：识别过程只读取会话仓库与绑定历史文件，沿用会话域已有的每份历史 8 MiB 读取上限，
+  不写入、不启动插件、不改变任何绑定事实。
+
+## D6：资源硬上限与超限降级
+
+浏览本机历史必须有界。以下上限是系统承诺，实现按上限测试：
+
+| 资源 | 上限 | 超限降级 |
+|---|---|---|
+| 单 harness 列表条数 | 2000 条，按最近活动倒序保留最新 | 丢弃更旧条目；描述符 `truncated: true`，`sessionCount` 为实际返回条数；界面提示列表已截断、可用搜索缩小范围 |
+| 单个 JSONL 文件的转录读取字节数 | 64 MiB，取文件末尾窗口（从窗口内第一个完整行起读） | 响应 `truncated: true`，更早的条目不提供；界面提示仅显示最近部分历史 |
+| SQLite 快照复制大小 | 主库 + WAL 合计 256 MiB | 不复制、不打开原库；该 harness 列表状态 `read_failed`，转录读取报同类错误；其余 harness 不受影响 |
+| 单页转录条数 | 500 条（默认 200） | 请求超过上限直接拒绝（invalid request） |
+
+- 列表扫描保持逐行流式、无整文件大块分配；字节上限约束的是为渲染转录而进行的文件读取与快照复制。
+- 截断是显式状态，不是静默丢弃：列表截断反映在描述符上，转录截断反映在响应上，两者都有界面提示。
+- 上限数值属于本决策的契约；调整上限需要修订本 ADR，不允许实现私自放宽。
 
 ## 不变量
 
@@ -100,6 +151,10 @@ AI 编程 Agent（如 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 等）原
 4. 列表与详情查询不要求前端传递本地绝对文件路径；所有路径解析与边界校验全部收敛在宿主后端。
 5. 恢复命令生成拒绝非法/含控制字符的 `nativeSessionId` 及未知 `harness`，并对目标 Shell 路径做完整转义。
 6. 扫描过程不读取外部 Agent 配置目录中的凭据文件。
+7. Ora 绑定历史（当前绑定或历史段）能证明归属的原生会话，永远不生成恢复命令；归属无法核验时恢复命令
+   生成失败关闭。
+8. 列表条数、转录读取字节数、快照复制大小与单页条数不超过 D6 上限；超限按 D6 声明的方式显式降级，
+   不无界读取。
 
 ## 为什么不是这些替代方案
 
@@ -108,17 +163,20 @@ AI 编程 Agent（如 Claude Code、OpenCode、Pi Agent、CodeAgentCLI 等）原
 | 将外部原生会话导入/收编为 Ora Session | 可复用现有会话树与续聊入口，但打破外部工具与 Ora 的存储所有权边界，引发双写冲突与同步漂移 |
 | 直接调用外部 Agent CLI 子进程查询历史 | 少写本地格式解析代码，但启动慢、易触发外部 CLI 副作用/鉴权/自动更新，且多数 CLI 未提供稳定机器可读导出接口 |
 | 前端直接读取本地 `~/.claude` 等路径 | 省去后端契约与命令层，但违背宿主边界，无法统一处理 SQLite WAL 快照与路径安全校验 |
-| 使用封闭枚举固定支持 2–3 个 Agent | 短期实现简单，但每次新增 Agent 都要改前端枚举与顶栏布局，无法优雅扩展到 Pi Agent / CodeAgentCLI / Codex |
+| 使用封闭枚举固定支持 2–3 个 Agent | 短期实现简单，但每次新增 Agent 都要改前端枚举与顶栏布局，无法优雅扩展到 CodeAgentCLI / Codex |
 | 点击「继续会话」直接在 Desktop 拉起外部终端 | 少一步粘贴，但跨平台终端选择、环境变量继承与企业受控 CLI 启动语义差异大，首期仅提供可预览、可切换 Shell 的一键复制命令 |
+| 用工作目录形状（如 `.ora/worktrees`）启发式识别 Ora 自建会话 | 无需读绑定历史，但既误判用户恰好在 Ora worktree 里开的终端会话，也漏掉普通目录里的 Ora 会话；归属必须以绑定事实为准（D5） |
+| 在列表中隐藏 Ora 自建的原生会话 | 列表更「干净」，但用户会以为历史丢失，且无法解释这些会话去了哪里；保留并标注 Ora 徽章、禁用恢复命令更可解释（D5） |
+| 为隔离 Ora 自建会话而给本机 Agent 设置独立数据目录 | 一劳永逸区分存储，但改变既有 Ora 会话的数据位置与升级兼容边界，超出本只读决策范围；如要做由会话域另行决策 |
 
 ## 风险和未解决的问题
 
 1. **外部格式演进风险**：第三方 Agent 的 JSONL / SQLite Schema 无向后兼容承诺。需要通过 golden fixture
    锁定关键版本行为，并在遇到未知表结构时稳定返回 `unsupported_layout`。
-2. **CodeAgentCLI 真机核验缺口**：`codeagentcli` 适配器当前基于实测格式说明与 golden fixture 编写，尚未在
-   安装有真实 CodeAgentCLI 与 `~/.cac` 的机器上完成端到端真机扫描验证，其恢复命令片段 `cac --resume <id>`
-   需在决策评审或落地前于真实环境核实。
-3. **超大历史库扫描性能**：当单个存储包含上千会话或百兆级 JSONL 时，需要保持无大块分配的轻量列表扫描与
-   多线程并行读取，并在后续实现中持续关注冷启动延迟上限。
+2. **CodeAgentCLI 真机核验缺口**：`codeagentcli` 不在首批（D2）；其存储布局与 `cac --resume <id>`
+   恢复命令由 circus#1726 在装有 CodeAgentCLI 的环境核实后按开放契约追加。
+3. **超大历史库的可读性损失**：D6 的硬上限意味着极老或极大的历史在浏览器中不完整（列表截断、转录只有
+   末尾窗口、超大 SQLite 拒读）。这是有意的取舍：完整历史仍归外部 Agent 所有，用户可用其原生 CLI 查阅；
+   浏览器承诺的是有界、显式降级的浏览，不是全量镜像。
 4. **本期明确不做**：跨 Agent 会话迁移/导入、在 Ora 内直接续聊外部会话、删除/重命名外部原生会话、Cloud
    远端同步本机原生会话，以及对 Pi Agent 非主分支的树形可视化切换。
