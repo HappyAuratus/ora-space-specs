@@ -1,6 +1,6 @@
 # 发现进程的等待、清理与隔离
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。“各种结局下进程都已结束”一行取自 desktop `52b04e8f`、OpenCode 插件 `2e250b9` 与 CodeAgent 插件 `32f6b75`。
 
 ## Waiting For Commands Must Stay Within The Cap And The Cleanup Reserve
 
@@ -79,7 +79,7 @@
 | --- | --- | --- |
 | 按声明决定是否删除 | [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `the probe declares the capability that reveals a model selector`（未声明时不发 `session/delete`）与 `a probe session whose delete ${outcome} is still answered for, and the process ended`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 的 `OpenCode's probe session is deleted; when the delete ${outcome} the answer is still in time and the process ended once`。OpenCode 缺未声明时不发删除的用例 | `Partial` |
 | 删除失败、超时都仍返回已读到的结果 | [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a probe session whose delete ${outcome} is still answered for, and the process ended`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 的 `OpenCode's probe session is deleted; when the delete ${outcome} the answer is still in time and the process ended once`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a quick models-only probe whose delete hangs answers within the cleanup reserve` | `Covered` |
-| 各种结局下进程都已结束 | 上一行的删除用例都断言进程恰好结束一次。缺：握手超时、`session/new` 失败、未声明删除能力、应答没有 `sessionId` 这些结局下的结束断言，以及进程不响应结束时的用例 | `Partial` |
+| 各种结局下进程都已结束 | 删除成功、报错、超时见上一行的用例（断言进程恰好结束一次）。[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/2e250b9/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/32f6b75/tests/main_test.ts) 的 `when %s, discovery fails and the probe process is ended once`（`initialize`、`session/new` 超时，`session/new` 报错）、`when %s, nothing is deleted and the probe process is ended once`（未声明删除、应答没有 `sessionId`）、`a probe process that does not exit is still told to end once, and the answer does not wait for it`。进程不响应时由宿主强制结束整个进程树：[`childprocess_tests.rs`](https://github.com/ora-space/desktop/blob/52b04e8f/crates/plugin-lifecycle/src/childprocess_tests.rs) 的 `kill_terminates_the_process_which_then_stops_being_tracked`、[`process.rs`](https://github.com/ora-space/desktop/blob/52b04e8f/crates/process/tests/process.rs) 的 `kill_terminates_descendants_started_by_the_child`。宿主的结束请求本身挂起的情况没有用例 | `Covered` |
 
 ### 决策依据
 

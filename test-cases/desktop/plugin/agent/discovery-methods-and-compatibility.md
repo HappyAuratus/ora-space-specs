@@ -1,6 +1,6 @@
 # 发现方法与新旧版本兼容
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。“发现失败不使 Agent 不可用”一行取自 desktop `52b04e8f`。
 
 ## Discovery Must Call Exactly One Of The Two Methods
 
@@ -35,7 +35,7 @@ Desktop 完成各插件的契约检查，再各发起一次需要命令的发现
 | --- | --- | --- |
 | 四种注册组合的契约检查结论 | [`tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/plugin_agent/tests.rs) 的 `accepts_either_discovery_method`、`rejects_a_registration_missing_control_methods`（两者都没有时错误点名 `agent/discover`）；[`connection.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/connection.rs) 的 `gives_up_on_a_plugin_that_cannot_serve_the_contract`（契约不完整是不重试的启动失败） | `Covered` |
 | 每次发现只调用一个方法，失败不退回 | [`discovery_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery_tests.rs) 的 `the_new_method_is_called_alone_when_registered`、`an_older_plugin_is_asked_by_the_models_only_name`、`a_failure_does_not_fall_back_to_the_old_method` | `Covered` |
-| 发现失败不使 Agent 不可用 | 没有用例在发现失败后断言 Agent 仍可用、下一次发现成功；只有错误映射的低层用例 | `Missing` |
+| 发现失败不使 Agent 不可用 | [`discovery_lifecycle.rs`](https://github.com/ora-space/desktop/blob/52b04e8f/crates/agent-runtime/src/skill_catalog_runtime_tests/discovery_lifecycle.rs) 的 `a_failed_discovery_leaves_the_agent_usable_for_the_next`（发现报错后 Agent 仍就绪且没有重新启动，下一次发现成功，还能进行对话） | `Covered` |
 | Node 使用同一份契约检查 | 没有 Node 层用例；Node 经 `AgentRuntimeManager` 走同一个契约检查，这一点只来自阅读代码。缺：Node 加载只有新方法、两者都有、两者都没有的插件，结论与 Desktop 相同，且不发发现请求 | `Partial` |
 
 ### 决策依据
