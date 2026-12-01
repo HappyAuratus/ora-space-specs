@@ -33,16 +33,42 @@
 
 ## Ora-owned native sessions are identified from binding history
 
-- 风险：Ora 自建的原生会话被当成第三方会话，或归属靠目录启发式误判。
-- 前置状态：Ora 会话当前绑定指向原生会话 X；另一 Ora 会话历史段含轮换前的旧 id Y（当前绑定已不是 Y）；用户终端会话 Z 恰好运行在 Ora worktree 目录内；Ora 会话 W 运行在普通目录。
+- 风险：Ora 自建的原生会话被当成第三方会话，或归属靠目录启发式误判；同名不同源插件的绑定被误归给首批 harness。
+- 前置状态：Ora 会话当前绑定指向原生会话 X；另一 Ora 会话历史段含轮换前的旧 id Y（当前绑定已不是 Y）；用户终端会话 Z 恰好运行在 Ora worktree 目录内；Ora 会话 W 运行在普通目录；另有一条来自其他 Marketplace 来源的同名插件绑定（identifier 相同、namespace 不同，未登记），其 `agent_session_id` 恰等于某条外部原生会话 V 的 id。
 - 触发：列表查询。
-- 必须成立：X 与 Y 均标注 `origin: "ora"` 并显示 Ora 徽章，保留在列表中不隐藏；Z 标注 `origin: "external"`（目录形状不构成归属）；W 的原生会话标注 `origin: "ora"`；归属匹配按 `agent_ref` 到 harness 的登记映射（忽略市场来源前缀），跨 harness 同 id 不误判。
-- 禁止结果：用工作目录启发式判定归属；轮换后的旧 id 漏标；隐藏 Ora 自建会话；识别过程写入绑定历史或启动插件。
+- 必须成立：X 与 Y 均标注 `origin: "ora"` 并显示 Ora 徽章，保留在列表中不隐藏；Z 标注 `origin: "external"`（目录形状不构成归属）；W 的原生会话标注 `origin: "ora"`；归属匹配按完整 `agent_ref`（含来源派生 namespace）到 harness 的登记映射，跨 harness 同 id 不误判；同名不同源的未登记绑定不构成归属，其 id 碰撞不把 V 误标为 `origin: "ora"`（未登记 `agent_ref` 触发的是下方失败关闭用例，而不是归属匹配）。
+- 禁止结果：用工作目录启发式判定归属；剥离来源段按裸 identifier 匹配；轮换后的旧 id 漏标；隐藏 Ora 自建会话；识别过程写入绑定历史或启动插件。
 - 决策依据：根决策 D5。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 当前绑定、历史段旧 id、worktree 内终端会话、普通目录 Ora 会话四种情形分别断言 origin 取值；断言识别前后会话仓库与历史文件不变。 | Missing | 待落地运行回填 |
+| 当前绑定、历史段旧 id、worktree 内终端会话、普通目录 Ora 会话四种情形分别断言 origin 取值；同名不同源绑定做反例，断言不被误归；断言识别前后会话仓库与历史文件不变。 | Missing | 待落地运行回填 |
+
+## Binding ids equal native store ids for every registered harness
+
+- 风险：D5 的匹配前提（ACP 插件记下的 id 即 CLI 存储会话 id）不成立时，所有 Ora 自建会话被标成 external 并放行恢复命令，造成双写。
+- 前置状态：真实安装官方来源的 Claude Code 与 OpenCode 插件及对应 CLI（非夹具环境）。
+- 触发：用真实插件经 Ora 创建会话并至少完成一轮对话，随后只读检查原生存储与浏览器列表。
+- 必须成立：每个登记映射的 harness，原生存储里存在 id 等于绑定 `agent_session_id` 的会话（Claude Code 为 JSONL 转录文件名，OpenCode 为会话表主键）；浏览器把该会话标注 `origin: "ora"`。适配器升级后重跑本核验。
+- 禁止结果：只用夹具构造的绑定证明该前提；前提不成立时仍登记映射并放行恢复命令（此时须登记经核验的 id 映射，或该 harness 一律拒绝恢复命令）。
+- 决策依据：根决策 D5「匹配前提」与「前提不成立时失败关闭」。
+
+| 验证义务 | 状态 | 代表性证据 |
+| --- | --- | --- |
+| 每个登记映射的 harness 各一份真机证据：真实插件经 Ora 创建会话后，原生存储中 id 等于绑定 `agent_session_id` 的会话存在且列表标注 ora；前提不成立的 harness 断言恢复命令一律拒绝。 | Missing | 待落地运行回填 |
+
+## Incomplete or unknown attribution projections fail closed
+
+- 风险：绑定历史读到 8 MiB 上限返回 `Incomplete`，或出现未登记 `agent_ref` 时，「读取成功但没匹配」把 Ora 自建会话标成 external 并放行恢复命令。
+- 前置状态：情形一：某 Ora 会话的旧绑定只存在于绑定历史 8 MiB 截断位置之后，当前绑定已变更，原生会话 id 等于该旧绑定；情形二：绑定历史含未登记的 `agent_ref`；另一外部会话归属可核验作对照。
+- 触发：列表查询，并对截断情形中的会话与未登记情形下的任意会话请求生成恢复命令（含绕过前端直接调用后端）。
+- 必须成立：历史读取返回 `Incomplete` 或存在未登记 `agent_ref` 时，未匹配会话不得标 `origin: "external"`（标 `origin: "unknown"`，前端不渲染复制入口）；恢复命令生成一律拒绝，直到归属可核验；归属可核验的对照环境不受影响。
+- 禁止结果：把「成功读取但没匹配」当作已证明不属于 Ora；截断或未知 `agent_ref` 时放行生成；把未知归属会话标成 external。
+- 决策依据：根决策 D5「失败关闭」，不变量 7。
+
+| 验证义务 | 状态 | 代表性证据 |
+| --- | --- | --- |
+| 旧绑定只存在于截断位置之后的夹具断言 origin 为 unknown 且后端拒绝恢复命令；未登记 `agent_ref` 夹具断言同样失败关闭；归属可核验的对照断言正常放行。 | Missing | 待落地运行回填 |
 
 ## Resume commands are never issued for Ora-owned or unverifiable sessions
 
@@ -59,16 +85,29 @@
 
 ## Oversized stores degrade at declared hard limits
 
-- 风险：上千会话或百兆级存储导致无界读取、冷启动卡死或内存耗尽。
-- 前置状态：单 harness 超过 2000 条会话；单个 JSONL 转录文件超过 64 MiB；OpenCode 主库 + WAL 合计超过 256 MiB；客户端请求单页超过 500 条。
+- 风险：上千会话或百兆级存储导致无界读取、冷启动卡死或内存耗尽；列表扫描随历史总量无界增长。
+- 前置状态：单 harness 超过 2000 条会话；单个 JSONL 转录文件超过 64 MiB；单个 JSONL 会话文件的列表元数据扫描超过 8 MiB 头尾窗口（中段含大量消息）；单 harness 列表扫描总量超过 256 MiB；OpenCode 主库 + WAL 合计超过 256 MiB；客户端请求单页超过 500 条。
 - 触发：列表查询、转录读取、快照复制路径与超页请求。
-- 必须成立：列表按最近活动倒序保留最新 2000 条，描述符 `truncated: true` 且 `sessionCount` 为实际返回条数，界面提示截断；超限 JSONL 只读末尾 64 MiB 窗口（从窗口内第一个完整行起读），响应 `truncated: true` 且界面提示仅显示最近部分；超限 SQLite 不复制不打开，该 harness 状态 `read_failed`，其余 harness 正常；超页请求被拒绝（invalid request）。
-- 禁止结果：无界读取或整文件大块分配；静默丢弃不标截断；超限快照仍复制；实现私自放宽上限。
+- 必须成立：列表按最近活动倒序保留最新 2000 条，描述符 `truncated: true` 且 `sessionCount` 为实际返回条数，界面提示截断；列表元数据只从头、尾各 4 MiB 窗口读取（均从完整行边界起），跨窗口的计数与用量标为下界（如 `statsTruncated: true`）且界面显示「至少」；总扫描预算耗尽即停止扫描剩余文件，描述符 `truncated: true`；超限 JSONL 转录只读末尾 64 MiB 窗口（从窗口内第一个完整行起读），响应 `truncated: true` 且界面提示仅显示最近部分；超限 SQLite 不复制不打开，该 harness 状态 `read_failed`，其余 harness 正常；超页请求被拒绝（invalid request）。
+- 禁止结果：无界读取或整文件大块分配；为列表元数据整文件流式读完；静默丢弃不标截断；把下界计数报成精确总数；超限快照仍复制；实现私自放宽上限。
 - 决策依据：根决策 D6，不变量 8。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 四个上限各以超限夹具断言截断/降级取值与其余存储可用性；断言截断标记进入契约与界面提示；断言窗口起点为完整行边界。 | Missing | 待落地运行回填 |
+| 六个上限各以超限夹具断言截断/降级取值与其余存储可用性；断言截断与下界标记进入契约与界面提示；断言转录窗口与列表头尾窗口起点均为完整行边界；总预算夹具断言停止扫描且描述符标截断。 | Missing | 待落地运行回填 |
+
+## Transcript rendering never requests external images
+
+- 风险：Desktop 主 WebView 未配置 CSP，转录里的外部 Markdown 图片在打开会话时就向第三方发请求，泄露浏览行为与 IP。
+- 前置状态：转录含外部 URL 的 Markdown 图片、指向任意本地路径的图片，以及会话记录内嵌的图片数据。
+- 触发：打开会话阅读（不点击任何预览）。
+- 必须成立：打开会话不产生任何第三方网络请求；外部 URL 与任意本地路径图片仅显示占位；内嵌图片数据或经宿主校验交付的会话附件可渲染与预览。
+- 禁止结果：自动请求外部 URL；按转录指定的任意本地路径加载图片；依赖不存在的 CSP 拦截。
+- 决策依据：根决策 D4。
+
+| 验证义务 | 状态 | 代表性证据 |
+| --- | --- | --- |
+| 含外部 URL / 本地路径 / 内嵌数据三类图片的转录夹具，断言打开时无外部请求、占位渲染与内嵌预览可用。 | Missing | 待落地运行回填 |
 
 ## Resume commands are shell-safe and validated
 
