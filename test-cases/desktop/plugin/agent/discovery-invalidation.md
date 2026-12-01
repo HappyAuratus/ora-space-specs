@@ -1,6 +1,6 @@
 # 发现结果的缓存与失效
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。“失效不重启 Agent、不影响进行中的 turn”“变化前的请求后完成时不展示、不缓存”“后到的旧结果不覆盖新结果”三行取自 desktop `52b04e8f`。
 
 ## Skill Catalog Changes Must Invalidate Discovered Commands
 
@@ -46,7 +46,7 @@ Effect 退役后没有进程替换来清缓存。失效漏掉一处，用户会�
 | 事件流重连后，所有 Agent 需要命令的结果失效一次，只取模型的不失效 | [`use-app-events.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/state/hooks/use-app-events.test.ts) 的 `refreshes discovered commands when Skills change, or may have while disconnected` | `Covered` |
 | 插件缓存不落盘 | 两个插件的缓存只在进程内存（阅读代码），没有用例在缓存被写入宿主存储或文件时失败 | `Missing` |
 | 卸载后装回同名不同内容的 Skill，不返回卸载前的结果 | 逐层覆盖：[`tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/backend/src/skill_revision/tests.rs) 的 `a_skill_plugin_advances_the_revision`、`each_committed_change_advances_the_revision`（卸载、装回、删除、再建都推进修订号）；[`skill_catalog_runtime_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/skill_catalog_runtime_tests.rs) 的 `discovery_is_given_the_skills_a_session_set_up_now_would_get`（变化后发现带新的修订号）；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `an answer is reused only for the same input, Skills revision included`（修订号变化重新探测）。没有以不同内容装回的端到端用例 | `Partial` |
-| 失效不重启 Agent、不影响进行中的 turn | 尚无直接证据 | `Missing` |
+| 失效不重启 Agent、不影响进行中的 turn | [`discovery_lifecycle.rs`](https://github.com/ora-space/desktop/blob/52b04e8f/crates/agent-runtime/src/skill_catalog_runtime_tests/discovery_lifecycle.rs) 的 `invalidating_discoveries_neither_restarts_the_agent_nor_disturbs_a_running_turn`（turn 进行中修订号推进并发布失效：Agent 不停止、不重启，turn 正常结束，失效本身不发起发现） | `Covered` |
 
 Available 集合依赖 Skill 插件的启用状态时，启用或禁用同样推进修订号并发布事件。目前 Available 集合不依赖启用状态，Desktop 也不轮询，这条义务目前不适用，不列入证据表。
 
@@ -84,8 +84,8 @@ Available 集合依赖 Skill 插件的启用状态时，启用或禁用同样推
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 变化前的请求后完成时不展示、不缓存 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `drops a first discovery that answers after the Skills changed while %s`（旧请求在变化后成功完成，最后的缓存里没有它）、`shows no commands from before a Skill change that interrupts a running refresh`、`shows no commands from before a Skill change, while refreshing or after a failed refresh`。用例只在最后检查缓存，缺：断言中间从未展示旧命令 | `Partial` |
-| 后到的旧结果不覆盖新结果 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `drops a first discovery that answers after the Skills changed while %s` 证明被取消的旧结果不写入；但旧结果总在新结果之前完成，没有覆盖“旧结果晚于新结果完成”的顺序 | `Partial` |
+| 变化前的请求后完成时不展示、不缓存 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/52b04e8f/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `drops a first discovery that answers after the Skills changed while %s`（旧请求在变化后成功完成，它的结果从未写入缓存，也从未展示）、`shows no commands from before a Skill change that interrupts a running refresh`、`shows no commands from before a Skill change, while refreshing or after a failed refresh` | `Covered` |
+| 后到的旧结果不覆盖新结果 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/52b04e8f/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `keeps the newer commands when the older discovery answers last while %s`（新结果先到、旧结果后到，缓存和展示始终是新结果） | `Covered` |
 | 没有界面需要时不启动发现 | [`plugin-lifecycle.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/state/data/plugin-lifecycle.test.ts) 的 `drops a first discovery that answers after the Skills changed while %s`（没有界面展示时不再起发现，展示时只起一次） | `Covered` |
 
 ### 决策依据
