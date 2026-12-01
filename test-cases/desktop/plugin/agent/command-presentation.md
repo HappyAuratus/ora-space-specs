@@ -1,6 +1,6 @@
 # 命令的来源、优先级与展示
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。“非法条目逐条丢弃”一行另引 desktop `ff679b77`；“`info` 及以上级别不含完整列表”一行另引 OpenCode 插件 `ecef51d` 与 CodeAgent 插件 `89f0734`。
 
 ## Session Reported Commands Must Win Over Discovered Ones
 
@@ -118,7 +118,7 @@
 | --- | --- | --- |
 | 纯文本展示，选择只填入输入框 | [`chat-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/chat-view.test.tsx) 的 `filters available commands and inserts the keyboard selection without executing it`（选择只填入输入框、不发送）与 `shows discovered commands without judging typed ones by them`（标明来自 Agent）。缺：名称、描述、提示中含标记、链接、控制字符时按原文展示的用例；选择发现结果中的命令的用例 | `Partial` |
 | 条数、名称、描述、输入提示的上限，以及多字节边界 | [`agent-commands.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/agent-commands.test.ts) 的 `keeps the agent's order and stops at the limit`、`drops an unusable name alone`、`cuts descriptions and hints on a character boundary`、`leaves text at the limit alone, including characters outside the BMP`；[`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `a_report_beyond_the_limit_warns_with_counts_only`、`a_discovery_beyond_the_limit_is_recorded_and_not_cut`（超限的 `warn` 只记数量和 Agent） | `Covered` |
-| 非法条目逐条丢弃，带插件前缀的名称保留 | [`agent-commands.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/agent-commands.test.ts) 的 `drops an unusable name alone`（保留 `developer-test-agent:generate-dt-files`、`a_b.c`、`命令`，逐条丢弃空名称、空白、控制字符、U+202E、U+200B 与超长名称）；[`agent.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/plugin-protocol/src/agent.rs) 的 `malformed_commands_are_dropped_one_by_one`（坏条目不影响模型和其余命令）。缺 ZWNJ、ZWJ 的用例 | `Partial` |
+| 非法条目逐条丢弃，带插件前缀的名称保留 | [`agent-commands.test.ts`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/agent-commands.test.ts) 的 `drops an unusable name alone`（保留 `developer-test-agent:generate-dt-files`、`a_b.c`、`命令`，逐条丢弃空名称、空白、控制字符、U+202E、U+200B 与超长名称）；[`agent.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/plugin-protocol/src/agent.rs) 的 `malformed_commands_are_dropped_one_by_one`（坏条目不影响模型和其余命令）；[`agent-commands.test.ts`](https://github.com/ora-space/desktop/blob/ff679b77/packages/app-shell/src/features/chat/agent-commands.test.ts) 的 `drops an unusable name alone` 含 ZWNJ、ZWJ | `Covered` |
 | 两种来源展示规则相同，会话交付不变 | [`chat-view.test.tsx`](https://github.com/ora-space/desktop/blob/39268e7e/packages/app-shell/src/features/chat/chat-view.test.tsx) 的 `calls no reported command unsupported because the menu leaves it out`（会话上报的 501 条只在展示时截断，判断仍用完整列表）；[`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `a_discovery_beyond_the_limit_is_recorded_and_not_cut`；[`command_limit_tests.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/restored_sessions/command_limit_tests.rs) 的 `a_session_records_each_excess_once`、`a_rebuilt_session_records_each_excess_of_its_replacement_once`。名称和文本的限制只在 `presentableCommands` 上测过，两种来源共用它，但没有用例让发现结果带坏名称或超长文本经过输入框 | `Partial` |
 
 ### 决策依据
@@ -153,7 +153,7 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| `info` 及以上级别不含完整列表 | 插件侧没有检查发现日志内容的用例；Desktop 一侧的 `warn` 见 [`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `a_report_beyond_the_limit_warns_with_counts_only`，只证明 Desktop 日志的一半 | `Missing` |
+| `info` 及以上级别不含完整列表 | 插件侧：[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/ecef51d/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/89f0734/tests/main_test.ts) 的 `logs at info and above carry neither the command list nor the Skill directories`。Desktop 侧超限的 `warn` 只记数量和 Agent：[`discovery.rs`](https://github.com/ora-space/desktop/blob/39268e7e/crates/agent-runtime/src/discovery.rs) 的 `a_report_beyond_the_limit_warns_with_counts_only` | `Covered` |
 
 ### 决策依据
 

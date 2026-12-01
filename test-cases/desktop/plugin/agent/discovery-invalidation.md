@@ -1,6 +1,6 @@
 # 发现结果的缓存与失效
 
-决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。“失效不重启 Agent、不影响进行中的 turn”“变化前的请求后完成时不展示、不缓存”“后到的旧结果不覆盖新结果”三行取自 desktop `52b04e8f`。
+决策依据：[Agent 插件发现契约](../../../../decisions/desktop/plugin/agent/0-discovery-contract.md)（`implemented`）。证据取自 desktop `39268e7e`、OpenCode 插件 `25b8468` 与 CodeAgent 插件 `42a797e`；插件用例跑在假 ACP 对端上，真实 Agent 的实测只用于确定等待上限，不作为证据。“`None` 在有效期内不再启动进程”一行另引 OpenCode 插件 `ecef51d` 与 CodeAgent 插件 `89f0734`。“失效不重启 Agent、不影响进行中的 turn”“变化前的请求后完成时不展示、不缓存”“后到的旧结果不覆盖新结果”三行取自 desktop `52b04e8f`。
 
 ## Skill Catalog Changes Must Invalidate Discovered Commands
 
@@ -161,7 +161,7 @@ Available 集合依赖 Skill 插件的启用状态时，启用或禁用同样推
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| `None` 在有效期内不再启动进程，过期后重新发现 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a failed discovery is not reused, while unknown commands are`（命令未知的结果被复用）与 `an answer expires after five minutes`。过期用例用的是只取模型的结果，没有断言 `None` 结果过期 | `Partial` |
+| `None` 在有效期内不再启动进程，过期后重新发现 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a failed discovery is not reused, while unknown commands are`（命令未知的结果被复用）与 `an answer expires after five minutes`；[OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/ecef51d/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/89f0734/tests/main_test.ts) 的 `unknown commands are reused until they expire, then asked for again`（`None` 结果在有效期内复用，过期后重新探测） | `Covered` |
 | 失败后下一次请求重新发现 | [OpenCode `discovery_test.ts`](https://github.com/ora-space/opencode-agent/blob/25b8468/tests/discovery_test.ts) 与 [CodeAgent `main_test.ts`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/42a797e/tests/main_test.ts) 的 `a failed discovery is not reused, while unknown commands are`（`session/new` 失败后下一次请求重新探测） | `Covered` |
 
 ### 决策依据
