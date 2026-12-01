@@ -46,7 +46,7 @@ AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对�
 |---|---|
 | [Ora 会话身份与诊断根决策](../session/0-session-identity-bindings-and-diagnostics.md) | 保持 `Ora Session` 的稳定身份、历史路径与公开 `Session` 载荷不变；原生会话使用独立命名空间与视图，不混入 Ora 会话列表，也不自动导入/收编为 Ora 会话。D5 只读消费其绑定历史（当前绑定与历史段）作为归属事实 |
 | 本 ADR 新增的 Desktop 宿主边界 | 原生会话查询与恢复命令生成通过 Desktop 的 typed contracts 由本机宿主提供，不经 Controller 或 Cloud；前端不直接访问本地文件系统，也不在渲染进程拼接原生路径 |
-| [来源派生 Namespace](../../../plugin/registry/20260831-source-derived-namespace.md) | 插件身份为完整 `<namespace>/<identifier>`，namespace 段由 Marketplace 来源派生，不同来源的同名插件是不同插件；D5 的 harness 映射按完整 `agent_ref` 登记，不剥离来源段 |
+| [来源派生 Namespace](../../../plugin/registry/20260831-source-derived-namespace.md) | 插件身份为完整 `<namespace>/<identifier>`，namespace 段按 Marketplace 来源确定（默认 Marketplace 短路使用保留的 `official`，其余来源由 URL 派生），不同来源的同名插件是不同插件；D5 的 harness 映射按完整 `agent_ref` 登记，不剥离来源段 |
 
 ## D1：严格只读、零进程副作用与零收编边界
 
@@ -117,12 +117,15 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
   其 `agent_session_id` 等于该原生会话的 `nativeSessionId`，且其完整 `agent_ref` 登记映射到同一 harness。
   **不使用工作目录启发式**：目录形状既会把用户恰好在 Ora worktree 里开的终端会话误判为 Ora 会话，
   也会漏掉在普通目录里创建的 Ora 会话。
-- **映射按完整 `agent_ref` 登记**：登记表的键是完整 `<namespace>/<identifier>`，namespace 段由
-  Marketplace 来源派生（见[来源派生 Namespace](../../../plugin/registry/20260831-source-derived-namespace.md)）。
+- **映射按完整 `agent_ref` 登记**：登记表的键是完整 `<namespace>/<identifier>`，namespace 段按
+  Marketplace 来源确定：一般来源由来源 URL 派生，**默认 Marketplace 短路使用保留的 `official`
+  namespace，不走派生**（见[来源派生 Namespace](../../../plugin/registry/20260831-source-derived-namespace.md)
+  的 D4 保留 namespace）。
   不同来源的同名插件是不同插件，**不得剥离来源段按裸 identifier 匹配**：另一个来源的同名插件即使写不同的
-  存储，其会话也会被误归给 Claude Code 或 OpenCode。确需兼容的来源逐个核验后登记。当前登记官方来源的
-  `ora-space.claude` → `claude_code`、`ora-space.opencode` → `opencode`（namespace 段取官方来源 URL
-  的派生值，登记表逐条列出完整 `agent_ref`）；Pi Agent 尚无 Ora 适配插件，映射为空，接入时登记。
+  存储，其会话也会被误归给 Claude Code 或 OpenCode。确需兼容的来源逐个核验后登记。当前登记的两个完整键：
+  `official/ora-space.claude` → `claude_code`、`official/ora-space.opencode` → `opencode`
+  （官方插件出自默认 Marketplace，namespace 段是保留的 `official`，不是来源 URL 的派生值）；
+  Pi Agent 尚无 Ora 适配插件，映射为空，接入时登记。
   登记表还须能显式登记「不映射任何 harness」（核验其存储与首批 harness 无关）；未登记的 `agent_ref`
   按下方「按 id 收窄的失败关闭」处理。
 - **匹配前提（逐 harness 写明并核验）**：上述匹配的前提是 Ora 从 ACP 插件记下的会话 id，就是该 CLI
