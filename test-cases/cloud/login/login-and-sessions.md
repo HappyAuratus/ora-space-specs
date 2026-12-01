@@ -58,7 +58,7 @@ desktop 令牌的三个用例（ora-space/circus#1084）读取的是合并后的
 - 验证义务与证据：**Partial** — `internal/server/members_test.go` 的 `TestEmailLoginAndOwnerInvite`；
   `internal/store/invite_test.go` 的 `TestInviteMemberRequiresOwnerAndCreatesTheAccount`。已覆盖：开发版未邀请的邮箱被拒绝且
   不建账号，只有管理员能邀请，被邀请的邮箱登录后看到团队。仍缺：部署版登录后没有团队成员身份。
-- 决策依据：D4，不变量 4。
+- 决策依据：D4，不变量 4。开放自助建团队时，没有团队的人可以自己建团队，见[自助建团队](self-serve-team-creation.md)；本用例只约束登录本身。
 
 ## An Invite Link Admits One Account Once
 
@@ -82,7 +82,7 @@ desktop 令牌的三个用例（ora-space/circus#1084）读取的是合并后的
   没有任何 HTTP 接口能生成管理员链接。
 - 禁止结果：经网页或 API 生成管理员链接；同一条管理员链接让两个人成为管理员。
 - 验证义务与证据：**Missing** — 已由 I2 ora-space/circus#1052 实现，证据由 ora-space/circus#1292 登记。
-- 决策依据：D4，不变量 4、5。
+- 决策依据：D4，不变量 4、5。开关打开时第一个管理员来自自助建团队，管理员链接主要用于找回并允许现有成员接任，见[自助建团队](self-serve-team-creation.md)。
 
 ## Removing A Member Ends Access But Keeps History
 
