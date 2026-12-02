@@ -16,17 +16,20 @@
   不返回该团队信息；中途失败什么都不留下，之后同键重试能建出；空白名称被拒绝；重名照常建出。
 - 禁止结果：没有管理员或缺初始内容的团队；同键重试建出第二个团队；退出后重试重新加入或看到该团队；重名导致失败或透露已有团队；
   同一账号第二次领 starter skill。
-- 验证义务与证据：**Covered**
+- 验证义务与证据：**Partial**
   - 创建即管理员、初始内容、starter skill 按账号一次、重名与多团队：`v2-server/internal/store/teams_test.go` 的
-    `TestCreateTeamMakesTheCreatorItsOwner`、`TestConcurrentTeamCreationSeedsStarterSkillsOnce`；HTTP 层
+    `TestCreateTeamMakesTheCreatorItsOwner`、`TestConcurrentTeamCreationSeedsStarterSkillsOnce`；HTTP 层见
     `v2-server/internal/server/teams_test.go` 的 `TestCreateTeamOverHTTP`（含空白名称 `400 invalid_name`）。
-  - 幂等：`TestCreateTeamIsIdempotentPerKey`、`TestConcurrentRetriesOfOneKeyCreateOneTeam`；退出后重试：
-    `TestReplayAfterLeavingTheCreatedTeam`、`TestReplayAfterLeavingIsTeamLeft`。
-  - 中途失败不留痕：`TestCreateTeamLeavesNothingWhenInitializationFails`（提交时才失败，断言团队、成员关系、空间、Agent、
-    幂等记录都不存在，之后同键重试建出一次）。
+  - 幂等：`v2-server/internal/store/teams_test.go` 的 `TestCreateTeamIsIdempotentPerKey`（含同键换名称返回 `ErrKeyReused`、键按人区分）、
+    `TestConcurrentRetriesOfOneKeyCreateOneTeam`。
+  - 退出后重试：`v2-server/internal/store/teams_test.go` 的 `TestReplayAfterLeavingTheCreatedTeam`；HTTP 层 `409 team_left` 见 `v2-server/internal/server/teams_test.go` 的
+    `TestReplayAfterLeavingIsTeamLeft`。
+  - 中途失败不留痕：`v2-server/internal/store/teams_test.go` 的 `TestCreateTeamLeavesNothingWhenInitializationFails`（提交时才失败，断言团队、成员关系、
+    空间、Agent、幂等记录都不存在，之后同键重试建出一次）。
   - 前端带幂等键、结果未知时用原键重试：`frontend-v2/src/app/teams/teams.test.tsx` 的
     `retries an unanswered creation with the same name and key, and a refused one with a new key`、
     `keeps the name and key for a retry when creation times out`。
+  - 缺口：同键换名称只在 store 层断言 `ErrKeyReused`，没有 HTTP 用例断言它映射为 `409 idempotency_conflict`。
 - 决策依据：D1、D6、D7，不变量 1、2、6。
 
 ## The Self-Serve Switch Closes Every Team-Creation Route
@@ -60,9 +63,9 @@
 - 禁止结果：任何时刻团队没有有效管理员。
 - 验证义务与证据：**Covered**
   - 最后一个管理员不能降级、退出或被移出，互相降级至多一个成功：`v2-server/internal/store/teams_test.go` 的
-    `TestTeamAlwaysKeepsAnOwner`；并发的退出、降级互相等待：`TestOwnerChangesWaitForEachOther`（第二个连接持有未提交的
-    变更，确认对方在等锁后再提交）。
-  - 只计有效管理员、没有有效管理员时谁都不能退出：`TestRecoveredOwnerKeepsTheTeamManaged`、
+    `TestTeamAlwaysKeepsAnOwner`；并发的退出、降级互相等待：同一文件的 `TestOwnerChangesWaitForEachOther`（第二个连接持有
+    未提交的变更，确认对方在等锁后再提交）。
+  - 只计有效管理员、没有有效管理员时谁都不能退出：`v2-server/internal/store/teams_test.go` 的 `TestRecoveredOwnerKeepsTheTeamManaged`、
     `TestNobodyLeavesATeamWithoutAnActiveOwner`。
   - 退出后账号仍能登录、历史保留：`v2-server/internal/store/invite_links_test.go` 的
     `TestRemoveMemberKeepsTheAccountAndTheLastOwner`，`v2-server/internal/server/invite_links_test.go` 的
@@ -83,8 +86,8 @@
 - 禁止结果：打开链接（不确认）就升权或消耗链接；一条管理员链接让两个账号成为管理员；无效链接改变角色；普通成员链接被已是成员的人消耗。
 - 验证义务与证据：**Partial**
   - 只打开不消费、确认后接任、用过和过期的链接被拒绝、普通成员链接不被成员消耗：`v2-server/internal/store/teams_test.go` 的
-    `TestOwnerLinkLetsAMemberTakeOver`，HTTP 层 `v2-server/internal/server/teams_test.go` 的 `TestOwnerLinkTakeOverOverHTTP`。
-  - 接任撞上并发退出仍以管理员身份加入且只消费一次：`TestOwnerLinkTakeoverSurvivesAConcurrentLeave`。
+    `TestOwnerLinkLetsAMemberTakeOver`；HTTP 层见 `v2-server/internal/server/teams_test.go` 的 `TestOwnerLinkTakeOverOverHTTP`。
+  - 接任撞上并发退出仍以管理员身份加入且只消费一次：`v2-server/internal/store/teams_test.go` 的 `TestOwnerLinkTakeoverSurvivesAConcurrentLeave`。
   - 按 id 指定、`-list`、重名按名称被拒绝并列出候选：`v2-server/admin_invite_test.go` 的 `TestAdminInviteNamesATeamByID`。
   - 前端先确认再接任：`frontend-v2/src/app/teams/teams.test.tsx` 的 `lets a member take over through an owner link after confirming`。
   - 缺口：两人并发确认同一条管理员链接只按顺序断言，没有并发用例；“没有 HTTP 接口能生成管理员链接”没有直接断言。
@@ -105,6 +108,6 @@
     `TestPresetSeatsAnAccountOnlyOnce`。
   - 旧库升级：`v2-server/internal/store/migrate_test.go` 的 `TestSelfServeTeamsMigrationUpgradesExistingData`（开发版、部署版、
     未标记三种库，按团队核对名称、角色和演示标识）。
-  - 首个预设管理员交接退出后照常重启：`TestDemoBootstrapMemberOutlivesTheFirstPreset`、`v2-server/demo_test.go` 的
+  - 首个预设管理员交接退出后照常重启：`v2-server/internal/store/teams_test.go` 的 `TestDemoBootstrapMemberOutlivesTheFirstPreset`、`v2-server/demo_test.go` 的
     `TestPrepareDemoKeepsOneRealProjectAcrossRestarts`。
 - 决策依据：D3、D7，不变量 8。
