@@ -59,8 +59,9 @@
 - 前置状态：团队有两个管理员 A、B 和一个成员 C。
 - 触发：A 把 C 提为管理员再降回；B 自己退出；A 试图降级自己、退出或被移出；A、B 同时互相降级或同时退出；非管理员调整角色。
 - 必须成立：只剩 A 时，A 的退出、降级和被移出都返回 `409 last_owner` 且不生效；B 退出后成员关系和小队编组结束，历史保留，
-  账号仍能登录；并发时至多一个操作成功；非管理员不能调整角色。
-- 禁止结果：任何时刻团队没有有效管理员。
+  账号仍能登录；两个有效管理员同时互相降级或同时退出时，至多一个操作成功；非管理员不能调整角色。唯一的管理员被停用后，
+  普通成员退出返回 `409 last_owner` 且保留成员关系；经找回有了有效管理员后可以退出。
+- 禁止结果：退出、降级或移出让团队失去最后一个有效管理员；团队没有有效管理员时仍允许成员退出。
 - 验证义务与证据：**Covered**
   - 最后一个管理员不能降级、退出或被移出，互相降级至多一个成功：`v2-server/internal/store/teams_test.go` 的
     `TestTeamAlwaysKeepsAnOwner`；并发的退出、降级互相等待：同一文件的 `TestOwnerChangesWaitForEachOther`（第二个连接持有
@@ -103,11 +104,12 @@
 - 必须成立：首次启动 P、Q、R 按预设入队。重启后 Q 仍不在团队，P 仍是成员且显示名随预设更新，S 只加入原演示团队。旧库升级后照常
   启动，原演示团队补上稳定标识，已有成员和角色不变。
 - 禁止结果：重启撤销退出或角色调整；预设按名称落到别的团队；升级后启动失败。
-- 验证义务与证据：**Covered**
-  - 预设只在首次写入时入队，重启保留退出与角色调整，按稳定标识定位改名后的演示团队：`v2-server/internal/store/teams_test.go` 的
+- 验证义务与证据：**Partial**
+  - 预设只在首次写入时入队，再次加载预设时保留退出与角色调整，按稳定标识定位改名后的演示团队：`v2-server/internal/store/teams_test.go` 的
     `TestPresetSeatsAnAccountOnlyOnce`。
-  - 旧库升级：`v2-server/internal/store/migrate_test.go` 的 `TestSelfServeTeamsMigrationUpgradesExistingData`（开发版、部署版、
+  - 旧库迁移：`v2-server/internal/store/migrate_test.go` 的 `TestSelfServeTeamsMigrationUpgradesExistingData`（开发版、部署版、
     未标记三种库，按团队核对名称、角色和演示标识）。
-  - 首个预设管理员交接退出后照常重启：`v2-server/internal/store/teams_test.go` 的 `TestDemoBootstrapMemberOutlivesTheFirstPreset`、`v2-server/demo_test.go` 的
+  - 首个预设管理员交接退出后仍能选出接任者并初始化演示项目（新库）：`v2-server/internal/store/teams_test.go` 的 `TestDemoBootstrapMemberOutlivesTheFirstPreset`、`v2-server/demo_test.go` 的
     `TestPrepareDemoKeepsOneRealProjectAcrossRestarts`。
+  - 缺口：旧开发库升级后，从服务启动入口加载 `users.json` 并完成演示初始化，尚无直接证据；迁移用例只核对迁移后的数据。
 - 决策依据：D3、D7，不变量 8。
