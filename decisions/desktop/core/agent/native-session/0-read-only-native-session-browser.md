@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 以独立只读边界浏览本机多 Agent 原生会话
@@ -9,7 +9,8 @@ AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对�
 首批纳入已在真机完成只读扫描验证的 `claude_code`、`opencode`、`pi` 三个 harness；CodeAgentCLI 的存储格式
 与恢复命令尚未真机核验，核实后按 D2 的开放契约追加（承接任务 circus#1726），不改变本决策的边界。
 
-本根决策已经评审通过（`approved`），核心测试用例随实现落地维护证据。本决策与
+本根决策处于 `implemented`：实现由 [desktop#895](https://github.com/ora-space/desktop/pull/895) 交付（合并提交 `f2e660d3`），
+核心测试用例按最终实现登记证据。本决策与
 [Ora 会话身份与诊断根决策](../session/0-session-identity-bindings-and-diagnostics.md) 正交：
 前者管理 Ora 自身创建和维护的 `Ora Session` 与 ACP 绑定历史，本决策仅覆盖本机第三方 Agent 私有存储的
 只读浏览，不改变 Ora 会话身份、历史存储、ACP 生命周期或 Workspace 归属；D5 单向消费绑定历史作为
@@ -85,11 +86,16 @@ AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对�
   流式拆分为多行的同一 `message.id` 按消息归并内容块并对 token usage 去重；区分真实用户输入与工具结果回填；
   混合时区时间戳统一归一化为 UTC；附属子代理转录按来源合并展示，并跳过压缩/记忆类内部旁路产物。
 - **树状 JSONL（Pi Agent v3）**：解析 `id` / `parentId` 树结构，列表扫描跳过大块工具输出以控制扫描耗时；
-  阅读时默认从最新活跃对话叶子回溯主分支，并向界面报告总分支数。
+  阅读时默认从最新活跃对话叶子回溯主分支，并向界面报告总分支数。转录文件超过 D6 的 64 MiB 窗口时，树只从
+  窗口内重建：`parentId` 指向窗口外节点的节点视为其所在分支的根，活动分支从窗口内最新叶子回溯到该根为止，
+  不读取窗口外的祖先，响应标 `truncated: true`。
 - **WAL SQLite（OpenCode 1.x / 2.x）**：自动探测表结构（兼容 1.x `session`/`message`/`part` 与
   2.x `session_v2`/`session_message`），未知库结构返回 `unsupported_layout` 而非空列表；以 `immutable=1`
   无锁打开，检测到非空 WAL 时将主库与 WAL 文件复制到宿主私有临时目录快照后只读查询，读完即清理快照，不在
-  原目录留痕；快照复制受 D6 的大小上限约束。
+  原目录留痕；快照复制受 D6 的大小上限约束。复制分主库、WAL 两个文件先后进行，期间外部进程可能 checkpoint
+  或继续写入：复制前后各取一次源文件指纹（主库尺寸、SQLite header 的 change counter、WAL 尺寸），两次指纹
+  不一致即判定快照不一致（`SnapshotInconsistent`），该次读取按 `read_failed` 失败关闭，不返回可能混合两代数据
+  的快照。
 - **路径与凭据安全**：工作目录还原以会话记录内部 `cwd` 字段为准，不反解有损编码目录名；不读取外部配置目录
   中的凭据文件。
 
@@ -126,8 +132,9 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
   `official/ora-space.claude` → `claude_code`、`official/ora-space.opencode` → `opencode`
   （官方插件出自默认 Marketplace，namespace 段是保留的 `official`，不是来源 URL 的派生值）；
   Pi Agent 尚无 Ora 适配插件，映射为空，接入时登记。
-  登记表还须能显式登记「不映射任何 harness」（核验其存储与首批 harness 无关）；未登记的 `agent_ref`
-  按下方「按 id 收窄的失败关闭」处理。
+  「不映射任何 harness」也是一种登记，但必须附核验证据（证明其存储与首批任一 harness 无关）；没有证据的
+  `agent_ref` 不登记，按未登记处理。当前登记表只有上述两个映射，没有「不映射任何 harness」的条目；未登记的
+  `agent_ref` 按下方「按 id 收窄的失败关闭」处理。
 - **匹配前提（逐 harness 写明并核验）**：上述匹配的前提是 Ora 从 ACP 插件记下的会话 id，就是该 CLI
   自己存储里的会话 id。这不是 ACP 协议保证，而是适配器行为，必须逐 harness 写明并用真实插件核验：
   - `claude_code`：官方插件捆绑 `@agentclientprotocol/claude-agent-acp`（当前 0.113.0），其
@@ -136,8 +143,9 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
   - `opencode`：官方插件把 ACP 帧原样转发给捆绑的 OpenCode CLI（当前 2.0.32），ACP 端即 CLI 自身
     实现，`sessionId` 就是其存储里的 `ses_…` id；前提按构造成立，同样须真机核验。
   - `pi`：尚无 Ora 适配插件，不存在写入其存储的绑定，映射为空，会话均按 external 处理。
-  核验义务：用真实插件经 Ora 创建会话，核对原生存储里存在 id 等于绑定 `agent_session_id` 的会话
-  （见核心用例）；只用夹具构造的绑定证明不了这一前提。
+  核验义务：用真实插件经 Ora 创建会话并完成一轮对话，再经 Desktop 重启 → load/resume → 再对话一轮，核对
+  原生存储里始终是 id 等于绑定 `agent_session_id` 的同一会话（续聊不另开新会话），并记录插件、适配器与 CLI
+  版本（见核心用例）；只用夹具构造的绑定证明不了这一前提。
 - **前提不成立时失败关闭**：已有 Ora 适配插件的 harness，其 id 等价前提未核验或不成立（如适配器升级
   引入 id 改写）时，要么为该完整 `agent_ref` 登记经核验的 id 映射，要么该 harness 一律拒绝生成恢复
   命令（失败关闭）；不得按「没匹配到」当作「不属于 Ora」放行。适配器升级后须重跑真插件核验。
@@ -219,11 +227,13 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 3. **超大历史库的可读性损失**：D6 的硬上限意味着极老或极大的历史在浏览器中不完整（列表截断、转录只有
    末尾窗口、超大 SQLite 拒读）。这是有意的取舍：完整历史仍归外部 Agent 所有，用户可用其原生 CLI 查阅；
    浏览器承诺的是有界、显式降级的浏览，不是全量镜像。
-4. **适配器 id 行为漂移**：D5 的匹配前提依赖适配器版本行为（当前 claude-agent-acp 0.113.0、
+4. **适配器 id 行为漂移**：D5 的匹配前提依赖适配器版本行为（已核验版本：`official/ora-space.claude` 0.4.18 捆绑
+   claude-agent-acp 0.113.0 / Claude Code CLI 2.1.331，`official/ora-space.opencode` 0.7.0-opencode2.1 捆绑
    OpenCode CLI 2.0.32）。适配器升级须重跑核心用例的真插件核验；前提不成立时按 D5 失败关闭，
    不得静默放行恢复命令。
-5. **两项实现细节由实现运行敲定**：SQLite 主库与 WAL 逐文件复制可能跨越外部 checkpoint、快照不一致
-   时如何保证一致性或返回 `read_failed`；Pi 最新叶子的父节点落在 64 MiB 窗口外时的分支回溯与分支计数
-   语义。由实现运行 circus#1725 敲定，ADR 转 `implemented` 时写入正文。
+5. **读取层后续加固不改本决策边界**：快照指纹尚不含 WAL salt、Pi 分支下界在窗口边缘可能多算、混合时区
+   时间戳尚未归一化为 UTC（D3）、存储根下的符号链接尚未跳过等读取细节由 circus#1736 承接；截断文案、
+   恢复命令拒绝原因的可见性等界面项由 circus#1737 承接。这些加固在 D1–D6 的边界内进行，不改变本决策的
+   上限与失败关闭语义。
 6. **本期明确不做**：跨 Agent 会话迁移/导入、在 Ora 内直接续聊外部会话、删除/重命名外部原生会话、Cloud
    远端同步本机原生会话，以及对 Pi Agent 非主分支的树形可视化切换。
