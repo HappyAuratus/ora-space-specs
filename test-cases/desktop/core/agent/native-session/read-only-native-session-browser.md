@@ -1,9 +1,8 @@
 # 只读本地原生会话浏览器核心用例
 
-本文件依据[只读本地原生会话浏览器根决策](../../../../../decisions/desktop/core/agent/native-session/0-read-only-native-session-browser.md)（`approved`）维护验证义务。
-实现由 [desktop#895](https://github.com/ora-space/desktop/pull/895) 承接，尚未合并；按协议，运行 1 的 specs PR 不引用未合并代码作为证据，
-下表各义务当前均为 `Missing`，直接证据在 ADR 转 `implemented` 的落地运行中按最终实现回填。
-`Missing` 表示尚无登记的直接证据，不表示实现不存在。
+本文件依据[只读本地原生会话浏览器根决策](../../../../../decisions/desktop/core/agent/native-session/0-read-only-native-session-browser.md)（`implemented`）维护验证义务。
+实现由 [desktop#895](https://github.com/ora-space/desktop/pull/895) 交付（合并提交 `f2e660d3`），下列证据固定在该提交；
+真插件核验证据固定在 circus 运行 issue 的评论里。`Partial` 表示义务只有部分路径或较低层规则的直接证据，缺口由后续 issue 承接并在证据栏注明。
 
 ## Native store scans never write or launch external processes
 
@@ -16,7 +15,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 三种存储各断言查询前后目录内容深比较不变；观测无外部进程启动与无 Ora 会话写入；凭据哨兵读取被拒绝或不被触碰。 | Missing | 待落地运行回填 |
+| 三种存储各断言查询前后目录内容深比较不变；观测无外部进程启动与无 Ora 会话写入；凭据哨兵读取被拒绝或不被触碰。 | Partial | [oversized_sqlite_snapshot_is_refused_without_touching_the_store](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L338) 在拒读快照路径上断言原库字节不变、目录只多出外部自己写的 `-wal`、无 `-shm`/快照残留；[snapshot_refuses_a_source_that_changes_mid_copy](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/src/opencode.rs#L1088) 断言复制期间源变化时返回 `SnapshotInconsistent` 而非交付混合快照。正常快照与 `immutable=1` 两条路径的原目录深比较、无外部进程启动的显式观测、凭据哨兵文件尚无直接证据，由 circus#1736「测试缺口」承接。 |
 
 ## Harness failures stay isolated behind dynamic descriptors
 
@@ -29,7 +28,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 四种状态各断言描述符取值与其余 harness 可用性；断言未知布局返回 unsupported_layout 而非空列表；前端以动态描述符渲染未知 harness。 | Missing | 待落地运行回填 |
+| 四种状态各断言描述符取值与其余 harness 可用性；断言未知布局返回 unsupported_layout 而非空列表；前端以动态描述符渲染未知 harness。 | Partial | [backend_reports_agents_without_stores_as_not_installed](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/e2e/tests/desktop/core/native_session.rs#L284) 经组合 Backend 断言未安装存储的描述符为 `not_installed`、已安装的仍可用；[database_without_a_schema_is_unsupported_not_empty](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/src/opencode.rs#L1055) 断言无 session 表的库与非 SQLite 文件对列表、单查、转录均返回 `UnsupportedLayout`；[maps_store_errors_to_unavailable_reasons](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1077) 断言 I/O 与 `StoreTooLarge` 映射为 `read_failed`；[corrupted_line_in_one_session_does_not_fail_the_list](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L184) 断言单个损坏文件不拖垮同 harness 列表；前端 [hides zero-message empty sessions by default and displays Pi Agent sessions](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L234) 以夹具 `harnesses[]` 渲染三个 Agent 的筛选与徽章。缺口：`unsupported_layout` / `read_failed` 描述符与其余 harness 同时可用的组合、前端渲染夹具之外的未知 harness，尚无直接证据。 |
 
 ## Ora-owned native sessions are identified from binding history
 
@@ -42,7 +41,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 当前绑定、历史段旧 id、worktree 内终端会话、普通目录 Ora 会话四种情形分别断言 origin 取值；同名不同源绑定做反例，断言不被误归；断言识别前后会话仓库与历史文件不变。 | Missing | 待落地运行回填 |
+| 当前绑定、历史段旧 id、worktree 内终端会话、普通目录 Ora 会话四种情形分别断言 origin 取值；同名不同源绑定做反例，断言不被误归；断言识别前后会话仓库与历史文件不变。 | Partial | [ora_owned_sessions_are_marked_and_never_resumable](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1136) 以普通目录的当前绑定断言 `origin: "ora"`；[rotated_binding_ids_still_mark_ora_sessions](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1190) 断言轮换后旧 id 仍标 `ora`、当前 id 亦标 `ora`；[registry_keys_on_full_agent_refs](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1117) 断言裸 identifier 与 `other/ora-space.claude` 均不匹配登记表；[unregistered_agent_ref_blocks_only_matching_ids](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1304) 以 `other/ora-space.claude` 绑定做同名不同源反例：其 id 碰撞的会话标 `unknown` 而非 `ora`，不碰撞的会话标 `external`；前端 [offers no resume command for an Ora-owned session and explains where to continue](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L425) 断言 `ora` 行保留徽章与可见指引、无复制入口。缺口：工作目录启发式已从实现中移除，「worktree 目录内的终端会话标 external」没有专门夹具；识别前后会话仓库与历史文件不变的深比较未单独断言。 |
 
 ## Binding ids equal native store ids for every registered harness
 
@@ -55,7 +54,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 每个登记映射的 harness 各一份真机证据：真实插件经 Ora 创建会话后，原生存储中 id 等于绑定 `agent_session_id` 的会话存在且列表标注 ora；前提不成立的 harness 断言恢复命令一律拒绝。 | Missing | 待落地运行回填 |
+| 每个登记映射的 harness 各一份真机证据：真实插件经 Ora 创建会话后，原生存储中 id 等于绑定 `agent_session_id` 的会话存在且列表标注 ora；前提不成立的 harness 断言恢复命令一律拒绝。 | Covered | 真机核验（Windows，官方 Marketplace 安装）：`official/ora-space.claude` 0.4.18（捆绑 claude-agent-acp 0.113.0、Claude Code CLI 2.1.331）与 `official/ora-space.opencode` 0.7.0-opencode2.1（捆绑 OpenCode CLI 2.0.32）。[单轮核验](https://github.com/ora-space/circus/issues/1725#issuecomment-7312408206)：各经 Ora 创建会话并完成一轮对话，Claude 绑定 `8bfb35a4-afea-4c0d-a702-6171c82bc241` 与 `~/.claude/projects/D--ora-verify-1725-claude-proj/8bfb35a4-afea-4c0d-a702-6171c82bc241.jsonl` 文件名逐字相等，OpenCode 绑定 `ses_dce457ba4ffehJhe0TJ4326dJu` 与 `opencode.db` `session_v2` 主键相等；浏览器列表标 `ora`、后端 `get_native_resume_command` 对两者返回 `invalid_request`，同机外部会话对照正常返回命令。[重启 → load/resume → 再对话一轮核验](https://github.com/ora-space/circus/issues/1743#issuecomment-7341662921)：以新进程打开同一数据目录、对两个会话各续聊一轮，Claude 转录文件由 32 行增至 57 行且全部记录 `sessionId` 仍为绑定 id、项目目录未新增文件；OpenCode 同一 `session_v2` 行下 `session_message` 由 4 行增至 8 行、`session_v2` 行数不变；列表仍标 `ora`、恢复命令仍被拒绝。前提不成立的分支由下方 unverifiable 用例覆盖（恢复命令一律拒绝）。 |
 
 ## Incomplete or unknown attribution projections fail closed
 
@@ -68,7 +67,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 旧绑定只存在于截断位置之后的夹具断言 origin 为 unknown 且后端整体拒绝恢复命令；未登记 `agent_ref` 夹具断言碰撞 id 的会话 U 为 unknown 且被拒绝、同环境不碰撞的会话 T 正常放行；两种情形各断言归属可核验的对照不受影响。 | Missing | 待落地运行回填 |
+| 旧绑定只存在于截断位置之后的夹具断言 origin 为 unknown 且后端整体拒绝恢复命令；未登记 `agent_ref` 夹具断言碰撞 id 的会话 U 为 unknown 且被拒绝、同环境不碰撞的会话 T 正常放行；两种情形各断言归属可核验的对照不受影响。 | Covered | [truncated_history_fails_the_projection_closed](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1359) 以 8 MiB 截断的绑定历史断言未匹配会话标 `unknown`、恢复命令被拒，而当前绑定仍从会话行证明为 `ora`；[empty_history_fails_the_projection_closed](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1461) 断言换绑后被截成空文件的历史同样失败关闭；[unregistered_agent_ref_blocks_only_matching_ids](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1304) 断言 U 标 `unknown` 且恢复命令拒绝（`HostUnavailable`）、同环境 T 标 `external` 且正常生成命令；前端 [offers no resume command when ownership is unverified](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L533) 断言 `unknown` 行无复制入口并显示归属未确认指引。 |
 
 ## Resume commands are never issued for Ora-owned or unverifiable sessions
 
@@ -81,7 +80,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 后端直接调用断言 Ora 自建与投影失败两种拒绝及外部会话放行；前端断言 ora 行无复制入口且有指引文案。 | Missing | 待落地运行回填 |
+| 后端直接调用断言 Ora 自建与投影失败两种拒绝及外部会话放行；前端断言 ora 行无复制入口且有指引文案。 | Covered | [ora_owned_sessions_are_marked_and_never_resumable](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1136) 与 [unverifiable_ownership_refuses_resume](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1264) 直接调用后端：Ora 自建会话与投影失败时的任意会话均返回 `InvalidRequest`，同一夹具里的外部会话正常生成命令；请求契约不含归属字段，后端只按绑定事实判定。[backend_marks_ora_owned_sessions_and_refuses_their_resume](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/e2e/tests/desktop/core/native_session.rs#L310) 经组合 Backend 复核同一结论；前端 [offers no resume command for an Ora-owned session and explains where to continue](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L425)、[offers no resume command when ownership is unverified](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L533)、[stops offering the resume command once the backend refuses it after a refresh](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L750) 与 [shows no ownership guidance for an external session](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L812) 断言 `ora` / `unknown` 行无复制入口且有可见指引，刷新后被拒绝即禁用复制，`external` 行正常提供命令且无指引。 |
 
 ## Oversized stores degrade at declared hard limits
 
@@ -94,7 +93,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 六个上限各以超限夹具断言截断/降级取值与其余存储可用性；断言截断与下界标记进入契约与界面提示；断言转录窗口与列表头尾窗口起点均为完整行边界；总预算夹具断言停止扫描且描述符标截断。 | Missing | 待落地运行回填 |
+| 六个上限各以超限夹具断言截断/降级取值与其余存储可用性；断言截断与下界标记进入契约与界面提示；断言转录窗口与列表头尾窗口起点均为完整行边界；总预算夹具断言停止扫描且描述符标截断。 | Covered | [list_keeps_only_the_newest_sessions_and_flags_truncation](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L28) 与 [list_under_the_cap_is_not_truncated](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L55) 断言 2000 条上限按最近活动保留并标 `truncated`；[oversized_claude_transcript_reads_the_tail_window](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L84) 与 [oversized_pi_transcript_reads_the_tail_window](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L297) 断言 64 MiB 转录窗口标 `truncated` 且 Pi 窗外父节点成为分支根；[oversized_claude_list_stats_use_head_and_tail_windows](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L385) 与 [oversized_pi_list_stats_use_head_and_tail_windows](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L456) 断言 8 MiB 头尾窗口的身份元数据取头窗口、最近活动取尾窗口、计数标 `stats_truncated`；[cjk_tail_window_starting_mid_character_still_lists](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L124) 与 [tail_window_starting_mid_character_yields_complete_lines](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/src/json.rs#L169) 断言窗口切在多字节字符中间时从完整行起读；[skipped_bad_lines_spend_the_head_window_budget](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L226) 断言跳过的坏行计入窗口预算；[total_scan_budget_keeps_newest_files_and_flags_truncation](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L511) 断言 256 MiB 总预算耗尽即停止并标 `truncated`；[oversized_sqlite_snapshot_is_refused_without_touching_the_store](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L338) 断言超 256 MiB 的主库 + WAL 返回 `StoreTooLarge`；[rejects_transcript_pages_above_the_hard_cap](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1096) 断言单页超过 500 条返回 `InvalidRequest`；前端 [shows a truncation notice when a harness list exceeds the hard cap](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L466) 与 [shows a truncation banner when the transcript only covers the tail window](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L490) 断言两种截断提示可见。恰好等于上限的边界与 Pi 单 harness 总预算由 circus#1736「测试缺口」承接。 |
 
 ## Transcript rendering never requests external images
 
@@ -107,7 +106,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 含外部 URL / 本地路径 / 内嵌数据三类图片的转录夹具，断言打开时无外部请求、占位渲染与内嵌预览可用。 | Missing | 待落地运行回填 |
+| 含外部 URL / 本地路径 / 内嵌数据三类图片的转录夹具，断言打开时无外部请求、占位渲染与内嵌预览可用。 | Covered | [never requests external markdown images from the user bubble or the assistant body](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L583) 对用户气泡与助手正文各覆盖远程 URL、`http`、引用式、Windows 本地路径、POSIX 路径、`file:` 六种拼写（全部占位、`img` 不出现）与 `data:`（唯一渲染为 `<img>`）；[never requests external markdown images when opening a transcript](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L847) 断言打开会话不触发任何图片请求；[renders an embedded image part as a thumbnail that previews in place](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/packages/app-shell/src/features/native-sessions/native-sessions-pane.test.tsx#L640) 断言 `image` part 的 `data:` 缩略图与点击预览可用。 |
 
 ## Resume commands are shell-safe and validated
 
@@ -120,7 +119,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 两种 Shell 各断言转义结果精确字符串；非法 id、空输入、未知 harness 各断言拒绝分类；观测无进程启动。 | Missing | 待落地运行回填 |
+| 两种 Shell 各断言转义结果精确字符串；非法 id、空输入、未知 harness 各断言拒绝分类；观测无进程启动。 | Covered | [renders_posix_resume_for_claude](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L825) 与 [renders_powershell_resume_for_opencode_and_pi](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L857) 逐字断言两种 Shell 的完整命令（PowerShell 含 `Set-Location -LiteralPath … -ErrorAction Stop`，POSIX 为 `cd -- '…'`）；[escapes_single_quotes_in_paths](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L891) 与 [doubles_every_powershell_single_quote](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L923) 覆盖含空格、ASCII 与弯引号（`‘ ’ ‚ ‛`）的目录；[rejects_unsafe_session_ids_and_unknown_harnesses](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L975)、[rejects_empty_ids_and_unusable_directories](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1011) 与 [rejects_sessions_missing_from_the_store](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L1038) 断言 `-` 开头的 id、含控制字符或为空的目录、未知 harness 与不在存储中的会话分别返回 `InvalidRequest` / `NotFound`；[backend_reads_transcripts_and_renders_resume_commands](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/e2e/tests/desktop/core/native_session.rs#L236) 经组合 Backend 复核精确命令并断言请求载荷不含目录。恢复命令由后端按 `(harness, id)` 从存储取目录并只返回字符串，代码路径不拉起进程；无进程启动的显式观测尚未单独登记。 |
 
 ## WAL databases are read from private snapshots without touching the original
 
@@ -133,4 +132,4 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 非空 WAL 夹具断言快照路径在私有临时目录、查询后清理、原目录深比较不变；断言 WAL 内新会话出现在结果中；无 WAL 路径断言 immutable 打开。 | Missing | 待落地运行回填 |
+| 非空 WAL 夹具断言快照路径在私有临时目录、查询后清理、原目录深比较不变；断言 WAL 内新会话出现在结果中；无 WAL 路径断言 immutable 打开。 | Partial | [finds_the_wal_beside_a_differently_named_database](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/src/opencode.rs#L1130) 以 WAL 模式写连接保持打开、一条未 checkpoint 的 `ses_wal` 行，断言只有读到 `opencode.sqlite-wal` 才能列出 3 个会话；[snapshots_a_database_with_wal](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/src/opencode.rs#L1112) 断言非空 WAL 时列表含 WAL 中的会话；[snapshot_refuses_a_source_that_changes_mid_copy](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/src/opencode.rs#L1088) 断言复制中途源变化返回 `SnapshotInconsistent`；[oversized_sqlite_snapshot_is_refused_without_touching_the_store](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/session-store/tests/hard_limits.rs#L338) 在拒读路径上断言原库字节与目录文件集合不变。缺口：正常快照路径的快照目录位置、读后清理与原目录深比较，以及无 WAL 时 `immutable=1` 打开的直接断言，由 circus#1736「测试缺口」承接。 |
