@@ -266,7 +266,8 @@ cloud#76（`ceb39bc`）与 cluster#27（`033a4ea`）合入 main 并改为 `imple
 [登录与会话根决策](../../decisions/cloud/login/0-idaas-or-email-login-with-shared-web-and-desktop-sessions.md)为 `approved`，
 IDaaS 登录、邀请链接、移出成员和 desktop 令牌尚待实现。证据按 cloud `0ca0a9a0` 的 `v2-server/` 登记（“Exactly One Login Method Is Open” 的 `V2_LOGIN` 必填部分按 `85bc9a5f` / cloud#362 补充），10 项汇总为
 0 Covered / 3 Partial / 7 Missing。
-[自助建团队](../../decisions/cloud/login/20261201-self-serve-team-creation.md)为 `approved`、尚待实现，5 项均为 Missing。
+[自助建团队](../../decisions/cloud/login/20261201-self-serve-team-creation.md)为 `implemented`，证据按 cloud `4ef8d11d` 登记，5 项汇总为
+1 Covered / 4 Partial / 0 Missing。
 
 | 领域 | 核心用例 | 重点风险 |
 | --- | --- | --- |
