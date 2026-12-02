@@ -156,6 +156,40 @@ Running 的 P 中 Start 已提交 hello。“已就绪、尚无行”是瞬时�
 
 [按选中的执行继续，D1、D2、D5、D6](../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md)
 
+## Debug history must survive a database downgrade round trip
+
+### 风险
+
+旧版跨过 `0026` 会移除调试数据。若仍有无法证明已停稳的尝试，放行会解除保护共享工作区的栅栏。重升时混用两个阶段的配置，会改变历史输入的解释或使有效尝试无法再预览。
+
+### 前置状态与触发
+
+用达到 `0030` 的文件库记录调试修订、回执和输入，向 `0025` 降级后重升。分别覆盖降级拒绝、可证明安全的停稳清单、中间版本留下新记录或受理待续办确认，以及 `0025` 切换发布快照。
+
+### 必须成立
+
+降级按已保存的停稳证据放行。重升后能查询两个阶段的历史，后续派发使用正确的生效配置，仍有效的尝试可重新预览。
+
+### 禁止结果
+
+证据不足时丢失栅栏，旧预览重新获得确认资格，跨界中断的调试操作重新派发，或未生效的确认覆盖有效配置。
+
+### 验证义务与证据
+
+证据使用真实文件库、生产迁移目录及恢复入口。停稳路径以持久证据验收，未启动外部 Agent。
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 空清单与未派发的持久化退避可放行。证据不足时拒绝跨界，原操作、栅栏和输入可读。新版处理并释放后旧版可重试。 | [无待停稳尝试的往返](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/db/src/workflow_debug/archive_tests.rs#L46)和[退避、拒绝及重试](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/db/src/workflow_debug/archive_tests.rs#L391)。 | Covered |
+| 降级在 `0026` 被拒后，新版重开时保留仍有效的终态调试续派范围和原结算依据。 | [拒绝后的终态续派验证](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/db/src/workflow_debug/archive_recovery_tests.rs#L254)。 | Covered |
+| 两次往返后，回执、尝试配置和记录输入仍可读，旧预览及跨界中断操作失效。中间版本重建调试数据后，须经 `0030` 才能再次跨界。复用请求 ID 或内容 ID 时，两代记录及其输入仍可区分。 | [重复往返](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/db/src/workflow_debug/archive_tests.rs#L46)和[中间版本写入](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/db/src/workflow_debug/archive_tests.rs#L242)。 | Covered |
+| 中间版本生效的修订决定其后续配置。`0025` 即使切回原快照且无归档修订，也建立新基线，旧尝试可查历史。 | [中间版本生效修订](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/db/src/workflow_debug/archive_tests.rs#L242)和[无归档修订的快照往返](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/db/src/workflow_debug/archive_recovery_tests.rs#L407)。 | Covered |
+| 中间版本已受理的首次确认按原预览续办。Foreach 成功续办时保留前缀的预览资格和独立重试输入。停稳失败、取消或投影拒绝时保留归档配置。 | [生产 Foreach 投影](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/backend/src/workflow/run/debug_tests/foreach/archive.rs#L58)、[前缀和输入来源](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/backend/src/workflow/run/debug_tests/foreach/archive.rs#L183)及[未生效的续办](https://github.com/ora-space/desktop/blob/e2b48fff37286ccfa5444a9848dfdcd21781938a/crates/db/src/workflow_debug/archive_recovery_tests.rs#L150)。 | Covered |
+
+### 决策依据
+
+[按选中的执行继续，D1、D5、D6、D7](../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md)
+
 ## A top level edit must be private to its run and preserve history
 
 ### 风险
