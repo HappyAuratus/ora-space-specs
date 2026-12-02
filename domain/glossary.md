@@ -90,6 +90,13 @@ _Avoid_: 与 Plugin Manifest、Release Manifest（插件的清单）混用
 身份与诊断读取边界见 [Session 根 ADR](../decisions/desktop/core/agent/session/0-session-identity-bindings-and-diagnostics.md)
 （`implemented`）。
 
+`Native Session`（原生会话）是外部 Agent CLI 在本机私有存储（JSONL / SQLite）里留下的一条历史会话，
+以 `(harness, nativeSessionId)` 标识，数据完全归外部 Agent 所有。Ora 只读浏览它，不收编为 `Ora Session`；
+Ora 本机启动的 Agent 留下的原生会话由绑定历史识别归属。它不同于 Cloud 部署语境里的 Gateway 原生会话
+（暂停的 desktop 令牌会话）。边界见
+[只读本地原生会话浏览器根 ADR](../decisions/desktop/core/agent/native-session/0-read-only-native-session-browser.md)
+（`approved`）。
+
 `Session Options`（会话选项）是有 provider 的会话由 Agent 报告的全部可配置项和当前值（模型、推理强度等），每次报告都是
 完整集合。它属于当前 `Agent Binding`，不写入会话历史；没有 provider 时用户选择的模型只是下次附着的意图，不是会话选项，推理强度不记意图。规则见
 [会话选项的唯一来源](../decisions/desktop/core/agent/session/20261125-session-options-single-source.md)（`implemented`）。
