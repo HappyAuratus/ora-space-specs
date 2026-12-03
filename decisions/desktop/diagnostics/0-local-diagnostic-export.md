@@ -110,7 +110,7 @@ session/<会话 id>.jsonl                         只在会话诊断包里
 | `kind` | `logs` 或 `session` |
 | `exportedAt` | 本地时间，RFC 3339，带时区偏移 |
 | `ora` | 版本号、构建类型（release / debug）、操作系统、CPU 架构、当前 Ora 运行时日志级别 |
-| `plugins` | 每个已安装插件的 canonical ID、版本、插件日志级别 |
+| `plugins` | 每个元数据可读的已安装插件的 canonical ID、版本、插件日志级别；元数据读不到的插件不在此列，只以 `plugins/<插件 id>` 记入 `skipped`（D4） |
 | `session` | 仅会话诊断包：Ora 会话 id、当前绑定的插件、Agent Session ID、该会话实际使用的 prompt 无活动策略 `promptInactivity`（取值 `timeout`、`wait`、`unbounded` 或 `unknown`） |
 | `files` | 每个打包文件的包内路径、来源类别（ora / plugin / session）、写入的字节数，以及是否在换行处截断 |
 | `skipped` | 每个跳过的来源及原因，见 D4 |
@@ -277,6 +277,8 @@ manifest 说明了缺什么；无效的会话 id 是程序错误，掩盖它只�
 - **保存位置的别名**：受保护位置的比较基于解析后的规范路径。Windows 的管理共享和 UNC 路径可以从另一个名字到达数据目录，
   能否被识别没有验证；macOS 在大小写不敏感的文件系统上的比较也没有验证。Windows 上对 junction 和 reparse point 的拒绝
   由代码实现，自动化测试里的链接用例只在 Unix 上运行。
+- **同名文件在写包期间出现**：用户选的是尚不存在的文件名时，保存对话框没有覆盖确认；写包期间如果另一个程序创建了同名文件，
+  它会在没有确认的情况下被替换。这与上一条同属与 Ora 同一用户运行的进程的威胁模型，Desktop 这次不改。
 - **导出失败只告诉用户失败**：前端提示"导出失败"，原因不写进日志，也不展示给用户，排查要靠用户描述。
 - **包很大**：在 TRACE 级别或插件输出很多时，包可能达到 GB 级。manifest 的字节数可以帮助排查方判断包是否完整；
   磁盘不足按写入失败处理。
