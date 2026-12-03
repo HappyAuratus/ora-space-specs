@@ -16,7 +16,8 @@
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | definition CRUD 和软删除从列表隐藏但保留数据库行语义 | `ora_db::repository::scheduled_task::tests::definitions_round_trip_update_and_soft_delete` | `Partial` |
-| run/missed 事实在禁用、删除和重启后保持 | `ora_db::repository::scheduled_run::tests::history_reads_newest_first_after_definition_delete_and_repository_restart` 证明软删除后重新构造 repository 可读取原 run/missed；测试复用同一 pool，未证明真实数据库重开或禁用路径 | `Partial` |
+| 停用任务或软删除启用中的任务后，关闭连接池并重开同一磁盘 SQLite，run/missed 事实及顺序保持 | [history_survives_disable_and_delete_across_database_reopens](https://github.com/ora-space/desktop/blob/0e74c3257a873009dd69c964e4f66ccb7da19fa2/crates/db/src/repository/scheduled_run.rs#L1283-L1368) 在两次重开后比对完整历史，同时核对停用定义和软删除后的查询结果 | `Covered` |
+| Desktop 进程重启后，仍可读取停用或软删除任务的 run/missed 历史 | 尚缺跨 Desktop 进程的直接验证 | `Missing` |
 | 第 101 条历史写入后只清理最旧记录，保留最新 100 条 | `ora_db::repository::scheduled_run::tests::one_hundred_and_first_history_entry_prunes_only_the_oldest_fact` | `Covered` |
 | 仍带保留 worktree 链接的运行不被裁剪；链接清除后恢复可裁剪 | `ora_db::repository::scheduled_run::tests::history_pruning_keeps_runs_that_still_reference_a_retained_worktree`、`ora_backend::scheduled_task::worktree::tests::retention_sweep_unlinks_a_run_whose_worktree_task_was_deleted` | `Partial` |
 
