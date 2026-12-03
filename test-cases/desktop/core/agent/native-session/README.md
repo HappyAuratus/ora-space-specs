@@ -9,3 +9,10 @@
 
 实现由 [desktop#895](https://github.com/ora-space/desktop/pull/895) 交付（合并提交 `f2e660d3`），证据固定在该提交；
 真插件 id 前提核验（含重启 → load/resume → 再对话一轮）的真机证据固定在 circus 运行 issue 的评论里。
+
+## 证据状态汇总
+
+10 个核心用例、12 项验证义务：4 项 `Covered`、7 项 `Partial`、1 项 `Missing`。
+`Partial` 的缺口由 circus#1736（读取层加固与测试缺口）与 circus#1737（前端项）承接；
+`Missing` 的义务是「适配器改写 id 且没有经核验的映射时，该 harness 一律拒绝恢复命令」，
+属登记流程承诺，由适配器升级后重跑真插件核验履行，尚无直接测试证据。
