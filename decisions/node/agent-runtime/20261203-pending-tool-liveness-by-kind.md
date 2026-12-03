@@ -157,16 +157,17 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 
 1. **时长**：2 秒，测试可注入。收到下面第 3 条的阻止重发的帧时立即结束等待，不必等满。
 2. **停止优先**：等待期间用户停止或回合取消到达时，以停止为准，不重发（沿用现有“写出前最后检查回合取消”的规则）。
-3. **哪些帧阻止重发**：只有归属于被取消那次尝试的回合帧。它们说明 Agent 回应 `Cancelled` 后仍在执行原尝试：
-   - 父帧：没有有效子来源（含显式清除来源）的 `session/update`，即正文、思考、`plan` 与父工具的 `tool_call` /
-     `tool_call_update`；
+3. **哪些帧阻止重发**：只有归属于被取消那次尝试的回合帧，归属沿用 `20261118` D3 的来源规则（与 `PromptLiveness` 同一函数），
+   不逐帧另判。它们说明 Agent 回应 `Cancelled` 后仍在执行原尝试：
+   - 父帧：按来源规则归属父流的回合更新，即正文、思考、`plan` 与父工具的 `tool_call` / `tool_call_update`。工具增量省略
+     子来源命名空间时继承该工具的既有归属，显式清除、无效或冲突的来源退回父流；
    - 授权请求：一律按父帧处理（CodeAgent 子代理的授权请求不带子来源，见 `20261118` 的已知限制）；
-   - 带有效子来源、且外层委托的 `toolCallId` 在被取消的尝试里仍是 `pending` 或 `in_progress` 的投影帧：委托仍在这次
+   - 按同一规则归属子投影、且外层委托的 `toolCallId` 在被取消的尝试里仍是 `pending` 或 `in_progress` 的帧：委托仍在这次
      尝试中运行。
 
-   不阻止重发的帧：会话级通知（现状，不算回合帧）；带有效子来源、但外层委托在被取消的尝试里已 `completed` / `failed`
-   的投影帧，即已经返回回执的后台委托随后发来的更新（`20261118` D6.2：与父尝试的进展无关，照常投递）；外层
-   `toolCallId` 缺失、不认识或来源无效的投影帧，因为无法归属。判定用被取消尝试的工具观察，重发写出之前不清除它，写出后随
+   不阻止重发的帧：会话级通知（现状，不算回合帧）；外层委托在被取消的尝试里已 `completed` / `failed` 的子投影帧，即已经
+   返回回执的后台委托随后发来的更新（`20261118` D6.2：与父尝试的进展无关，照常投递）；归属子投影但缺少外层
+   `toolCallId`、或该 ID 不属于被取消尝试的帧，因为无法归属。判定用被取消尝试的工具观察，重发写出之前不清除它，写出后随
    新尝试清除（D1）。
 4. **等待期间的帧与授权**：收到的 `session/update` 照常作为本轮内容记录与展示，不论是否阻止重发。对迟到的授权请求回复
    `Cancelled`，与取消收敛现有做法一致，不创建待用户处理的授权项；授权请求本身仍算阻止重发的父帧。
@@ -175,13 +176,22 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 6. **有阻止重发的帧**：不重发，本轮以失败结束，`failure` 为独立的原因 `agent_not_stopped`（下文），并记一条告警，
    记录等待内收到的帧的数量与类型（不记内容）。
 
+**`agent_not_stopped` 之后的 provider 会话**：这一轮结束时 Agent 按定义仍在执行原尝试，所以运行时不复用这条 provider
+会话的通道。`agent_not_stopped` 与其他看门狗放弃一轮的失败走同一条路径：隔离通道（Agent 声明 `session/close` 时先关闭
+provider 会话），会话记为已停止，用户的下一次发送经 `session/load` 或交接重新附着，不在原通道上继续。这是 desktop 运行时
+的现有行为（`actor_prompt.rs` 对 `StalledPrompt::Failed` 的处理，`a6b98e3b`），本文只把它登记为 `agent_not_stopped` 必须
+满足的规则，实现不得为这个失败改成保留通道。Node 一侧：CodeAgent 不在已验证“轮次边界”的清单里，按
+[取消决策](../protocol/20261116-cancel-turn-and-keep-session-after-turn-ends.md) D2 不保留会话，静止条件也会拦住，所以
+Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余风险见“风险”：隔离通道不能让原尝试停下，若 Agent 不声明
+`session/close`、`session/load` 又复用同一个 provider 会话，原尝试的迟到帧仍可能到达重新附着的通道。
+
 **失败原因与界面表现**（选“独立的失败原因”，不选“只换终态 detail”或 `no_progress` 加字段）：
 
 - `TurnEnded.failure` 为 `{code: agent_not_stopped, attempts, answer: cancelled}`，`attempts` 是这一轮已写给 Agent 的
   `session/prompt` 次数，`answer` 恒为 `cancelled`。`stop_reason` 仍是 `cancelled`。它不是 `no_progress`：`no_progress`
   说的是看门狗放弃一轮停滞的尝试，而这里 Agent 并没有停滞，是没有停下。
 - 运行时的失败错误带新的公共错误 `agent_not_stopped`（分类 `Unprocessable`，与 `agent_timed_out` 相同），标记 Agent 已
-  回应，所以会话是否保留仍按 `20261124` D2 与轮次进程栅栏判定，本文不改变。没有选择失败后保留的会话，终态 detail 仍是
+  回应，所以 Node 是否保留会话仍按 `20261124` D2 与轮次进程栅栏判定，本文不改变；运行时侧的通道处理见上一段。没有选择失败后保留的会话，终态 detail 仍是
   `agent_turn_failed`。
 - 桌面聊天：这一轮显示为失败，沿用现有失败行（警告图标加公共错误对应的文案），文案与超时区分开，不显示“重试已耗尽”
   样式（该样式只对 `agent_timed_out` 出现）。文案由 `errors.agent_not_stopped` 提供。建议文字：中文“Agent 在取消后仍在
@@ -224,8 +234,9 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
    时起算。
 7. 收敛等待内收到阻止重发的帧时，本轮以 `agent_not_stopped` 结束，不记为 `no_progress`，不显示为超时；等待期间的授权请求
    一律回复 `Cancelled`，不产生待用户处理的授权项。
-8. 有限 `wait` 与 `unbounded` 的行为不受本决策影响。
-9. 诊断不记录模型内容、工具标题或工具参数。
+8. 以 `agent_not_stopped` 结束的一轮之后，desktop 运行时不在原通道上继续：下一次发送经 `session/load` 或交接重新附着。
+9. 有限 `wait` 与 `unbounded` 的行为不受本决策影响。
+10. 诊断不记录模型内容、工具标题或工具参数。
 
 ## 为什么不是这些替代方案
 
@@ -259,9 +270,13 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
   后 CodeAgent 描述了一份它声称已写完的文件，而 Ora 历史中取消之后没有任何帧（空闲期回合帧按设计被丢弃）。**是否真的发生
   待取证**：批准前在真实 CodeAgent 上测 `Cancelled` 之后原尝试是否仍在执行、是否还有帧或副作用，结果登记在本节；若成立，
   需要 CodeAgent 侧在真正停下后才回应 `Cancelled`，或后续决策升级停止手段。
-- **`agent_not_stopped` 之后的会话**：这一轮结束时 Agent 可能仍在执行，会话按 `20261124` 与栅栏的判定保留，用户手动再发
-  新消息时，原尝试可能仍在运行；栅栏只管这一轮新起且仍存活的进程，不管 Agent 自己的模型流。展示文案要求用户先检查再发。
-  之后原尝试迟到的回合帧属于空闲期帧，按设计丢弃，不会出现在界面上。
+- **`agent_not_stopped` 之后迟到帧可能混进下一轮**：隔离通道（D3）不能让 Agent 停下。Agent 不声明 `session/close`，或
+  `session/load` 复用同一个 provider 会话时，原尝试仍在发的帧可能到达重新附着的通道，混进用户的下一轮；这与取消未确认后
+  迟到更新进入新发送是同一类问题，本决策不能消除，只靠展示文案要求用户先检查再发来降低后果。B 组取证顺带观察 `Cancelled`
+  之后重新 `session/load` 同一会话时迟到帧是否到达，结果登记在本节。
+- **Node 的保留判定看不到收敛等待内消费的帧**：CodeAgent 不在已验证“轮次边界”的清单里，Node 不保留会话，不受影响。但一个
+  已在清单里的 Agent 若回应 `Cancelled` 后只补发一条正文，D3 在本轮结束前消费并展示了它，Node 事后检查的空闲期流量可能为空，
+  会话可能被错误保留。这在清单现状下不会发生，留给后续决策：把 D3 已观察到的回应后回合帧传入静止判定。
 - **旧 Controller 的展示**：不认识 `agent_not_stopped` 的 Controller 把它当作 `internal` 展示，文案不准确但行为不变；cloud
   的 Thread 展示与文案需要随后补齐。
 - **CodeAgent 的错误以正文返回**：`[Session Error] Request was aborted.` 作为 `agent_message_chunk` 发出，并以
@@ -291,7 +306,9 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
    - 收敛等待后没有帧时正常重发，下一次窗口从写出时起算，等待不占用它；
    - 等待内收到父帧、授权请求、委托仍未结束的子帧时不重发，本轮以 `agent_not_stopped` 结束，授权请求得到 `Cancelled`、不产生
      授权项；已返回回执的后台委托的更新与会话级通知不阻止重发；
-   - 聊天界面显示专用文案，不显示“重试已耗尽”样式。
+   - 聊天界面显示专用文案，不显示“重试已耗尽”样式；
+   - 以 `agent_not_stopped` 结束后通道被隔离、会话记为已停止，下一次发送走 `session/load` 或交接，不复用原通道；
+   - 工具增量省略子来源时继承既有归属：后台子工具的增量不被当作父帧；显式清除或冲突的来源按父帧处理。
 3. **落地（`implemented`）**：按最终实现同步本文与核心用例证据。
 
 从实现合入起，`timeout` 策略下长时间的参数生成（10 分钟内）与任意时长的 `execute` 工具不再被静默取消；没有未决工具、
