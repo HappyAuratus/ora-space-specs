@@ -88,6 +88,6 @@
 | --- | --- | --- |
 | application 拒绝 Cloud definition | `ora_application::scheduled_task::tests::cloud_definitions_are_rejected_while_cloud_is_unavailable` | `Covered` |
 | Desktop Cloud 管理扩展获批前，显示说明但所有保存/激活入口不可用 | 尚无直接证据 | `Missing` |
-| 通用 Workflow 链路就绪不自动开放定时 Workflow | 尚缺直接拒绝未批准 Workflow 定时目标的测试；Prompt 真实栈证据不能代替该边界验证 | `Missing` |
+| 通用 Workflow 链路就绪不自动开放定时 Workflow | [Cloud `TestScheduledTaskRejectsWorkflowTarget`](https://github.com/ora-space/cloud/blob/9b9cd104d1d0d15abc51e622df024655542acde2/integration/scheduled_task_management_boundaries_test.go#L309-L376) 通过真实 HTTP 和 PostgreSQL 验证 `POST`、`PATCH` 遇到 Workflow 目标均返回 `400 unknown_field`，没有新增定时任务或 occurrence，且原任务状态和版本保持原值。去掉 `target` 后，同样的 Prompt 请求可创建和更新。 | `Covered` |
 | Cloud 启用前具备真实 issue-bound IssueRun/Thread、资格复查和 60 分钟取消写入者 | [Cloud 核心用例](../../../cloud/scheduled-task/admission-and-session-bounds.md) 的直接 integration 与 cluster Compose 真实栈证据；只证明 Cloud Web 首期，不能证明 Desktop 入口已交付 | `Covered` |
 
