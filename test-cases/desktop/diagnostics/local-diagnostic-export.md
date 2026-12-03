@@ -2,7 +2,8 @@
 
 决策依据：[诊断导出 ADR](../../../decisions/desktop/diagnostics/0-local-diagnostic-export.md)。
 本文记录长期验证义务及代表性直接测试。`Missing` 表示尚无对应直接证据，不能以相邻测试替代。
-ADR 尚未实现，下文的证据都是待实现的测试描述；实现合并后，由落地运行把它们替换为固定到源码的测试链接并改写状态。
+ADR 已实现。证据链接固定到 desktop 的具体提交：诊断导出本体固定在 PR 的最终提交 `35568c32`，Ora 日志泄露的修复固定在已合并的 `69ea6f9f`。
+本文不登记所有测试，只列直接证明验证义务的代表性测试，缺口如实标出。
 
 ## Export Must Package Only Allowlisted Regular Files
 
@@ -15,9 +16,9 @@ ADR 尚未实现，下文的证据都是待实现的测试描述；实现合并�
 
 | 验证义务 | 代表性证据 | 状态 |
 |---|---|---|
-| 目录里的无关文件、lock 和已卸载插件的日志不入包，包内路径与 D2 一致 | 待实现（构造含干扰文件的数据目录，解压后逐项比对包内文件集） | Missing |
-| 符号链接、junction 和其他 reparse point 被拒绝并记入 `skipped`，枚举后被替换的路径也一样 | 待实现（枚举后、打开前把日志文件换成指向数据根外文件的链接，包内不含其内容） | Missing |
-| 会话 JSONL 只由后端按会话 id 定位，前端不能传路径 | 待实现（导出命令的入参只有会话 id 和目标路径，传入越界的会话 id 被拒绝） | Missing |
+| 目录里的无关文件、lock 和已卸载插件的日志不入包，包内路径与 D2 一致 | Partial | [the_logs_package_holds_only_allowlisted_files_and_lists_what_was_skipped](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L99) 在含 `other.txt`、`plugin.lock`、`notes.txt` 和日期非法的 `ora.log.tomorrow` 的目录上断言包内文件集恰好是 D2 的白名单，并逐字比对 manifest（含 `files` 字节数和 `skipped`）。缺口：已卸载插件的日志目录不在夹具里，"只遍历已安装插件"由代码结构保证，没有直接断言。 |
+| 符号链接、junction 和其他 reparse point 被拒绝并记入 `skipped`，枚举后被替换的路径也一样 | Partial | [links_are_refused_at_the_file_and_on_the_way](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L291) 断言文件级和路径中间的符号链接都被拒绝且包里没有内容；[a_linked_source_directory_is_refused_but_a_linked_base_is_not](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L337) 断言可信根本身是链接时放行、其下的链接目录被拒；[a_directory_chain_is_checked_before_listing](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L416) 与 [a_linked_log_directory_is_never_packaged](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L264) 断言被换成链接的日志目录不被枚举，外部文件名不进 manifest，并以 `ora` 和 `plugins/ora/claude/plugin.log` 记入 `skipped`（变异验证：去掉枚举前的目录链检查，该测试变红）；[a_linked_plugin_log_is_skipped_and_its_target_is_never_packaged](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L237)、[a_linked_data_directory_is_still_exported](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L307) 和 [a_linked_plugin_home_still_exports_plugin_logs](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L326) 覆盖链接的插件日志、被重定位的数据目录和插件根；[a_fifo_source_is_skipped_instead_of_blocking](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L378) 断言 FIFO 被跳过而不阻塞。缺口：链接用例只在 Unix 上运行，Windows 的 junction 和 reparse point 没有自动化证据；"枚举之后、打开之前被替换"的竞态没有模拟，属于 ADR 风险一节记录的残留窗口。 |
+| 会话 JSONL 只由后端按会话 id 定位，前端不能传路径 | Covered | [exports a session diagnostic package naming only the session to the host](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/web/tauri-platform-adapter.test.ts#L352) 断言前端只把会话 id 和保存路径交给宿主；[export_context_resolves_a_chat_and_refuses_bad_or_unknown_ids](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/backend/src/session/tests.rs#L182) 断言后端按会话 id 解析历史路径，非法或不存在的 id 返回 `InvalidRequest`；[the_session_package_adds_whole_history_lines_and_session_facts](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L158) 断言包内会话文件的路径由会话 id 决定。 |
 
 - **决策依据：** D2、D6，不变量 2。
 
@@ -32,10 +33,10 @@ ADR 尚未实现，下文的证据都是待实现的测试描述；实现合并�
 
 | 验证义务 | 代表性证据 | 状态 |
 |---|---|---|
-| 写入失败、磁盘写满、源文件读错后目标保持原状且不残留临时文件 | 待实现（`ora-utils::archive` 注入写入失败，断言目标内容和目录列表不变） | Missing |
-| 覆盖已有目标：成功时替换，失败时旧文件逐字节不变 | 待实现 | Missing |
-| 目标落在内部数据目录或经目录别名到达该目录时导出失败，不产生文件 | 待实现（目标指向会话 JSONL 的别名路径，断言 JSONL 不变） | Missing |
-| 并发请求被拒绝，不排队也不影响正在进行的导出；取消保存对话框不产生任何文件和错误 | 待实现（后端并发请求测试，前端取消对话框测试） | Missing |
+| 写入失败、磁盘写满、源文件读错后目标保持原状且不残留临时文件 | Partial | [an_unfinished_export_never_touches_the_destination](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L90) 断言未完成的导出被丢弃后旧目标不变、目录里没有临时文件；[a_failed_export_leaves_the_existing_destination_alone](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L395) 在第一个条目写完之后让导出失败（重复条目），断言返回条目错误、旧目标内容不变且目录项数量不变；[a_source_that_ends_early_poisons_the_writer](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L218) 断言文件短于记下的长度时 `write_entry` 返回 `UnexpectedEof`，写入器无法完成且目标处没有 zip。缺口：磁盘写满和读到一半的 I/O 错误没有注入，该测试和 [a_failed_entry_blocks_everything_after_it](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L239) 是手动把写入器置为失败状态后断言其后果，"写入出错自动置为失败"只由上面的重复条目用例经 `AddEntryError::Failed` 间接带过。 |
+| 覆盖已有目标：成功时替换，失败时旧文件逐字节不变 | Covered | [an_unfinished_export_never_touches_the_destination](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L90) 在同一个用例里先断言放弃时旧文件不变，再断言完成时被新内容替换；[a_failed_export_leaves_the_existing_destination_alone](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L395) 与 [a_rejected_pre_publish_check_leaves_the_existing_destination_alone](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L419) 分别断言写入失败和发布前复检失败时旧文件不变；[a_failed_pre_publish_check_leaves_the_destination_alone](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L394) 在通用写入层断言同一点。 |
+| 目标落在内部数据目录或经目录别名到达该目录时导出失败，不产生文件 | Covered | [destinations_inside_the_data_directory_are_refused](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export.rs#L319) 断言数据目录内的目标、指向会话 JSONL 的路径、经目录别名到达的目标、指向数据目录内文件的链接，以及数据目录内指向外部的链接都被拒绝，保存目录不存在也被拒绝；[the_ora_home_protects_plugins_and_cache_but_not_worktrees](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export.rs#L351) 断言 `~/.ora/plugins`、`plugins/logs`、`~/.ora/cache` 被拒绝，`~/.ora/worktrees` 与 `~/.ora` 根放行；[a_rejected_pre_publish_check_leaves_the_existing_destination_alone](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L419) 断言替换前的复检失败时旧目标保持原状。缺口：Windows 管理共享和 UNC 别名、macOS 大小写行为没有验证，见 ADR 风险。 |
+| 并发请求被拒绝，不排队也不影响正在进行的导出；取消保存对话框不产生任何文件和错误 | Covered | [only_one_export_runs_at_a_time](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export.rs#L306) 断言第二个请求被拒绝、第一个结束后槽位释放；[exports all logs through the shared host capability and confirms](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/diagnostic-logs-settings.test.tsx#L25) 断言导出期间按钮不可用、结束后恢复；[stays quiet when the save dialog is dismissed](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/diagnostic-logs-settings.test.tsx#L78) 与 [does not invoke the host when diagnostic log saving is cancelled](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/web/tauri-platform-adapter.test.ts#L401) 断言取消保存对话框不调用宿主、不提示成功或失败。 |
 
 - **决策依据：** D4，不变量 1、3。
 
@@ -50,9 +51,9 @@ ADR 尚未实现，下文的证据都是待实现的测试描述；实现合并�
 
 | 验证义务 | 代表性证据 | 状态 |
 |---|---|---|
-| 复制期间追加的内容不入包，写入的字节数等于快照长度（日志）或截断后的长度（JSONL） | 待实现（`ora-utils::archive` 在读取中追加数据，解压后比对） | Missing |
-| JSONL 截到最后一个换行并标出已截断；其中原本完好的行都能解析，原本损坏的行原样保留；插件恢复文件不截断 | 待实现（构造半行尾和带换行的坏行，解压后逐行解析并比对） | Missing |
-| 会话正在响应时导出，源文件内容不变，writer 的追加不被阻塞 | 待实现（导出与历史追加并发的测试） | Missing |
+| 复制期间追加的内容不入包，写入的字节数等于快照长度（日志）或截断后的长度（JSONL） | Covered | [copy_stops_at_the_recorded_length](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L188) 用比记下的长度更长的文件模拟追加，断言只复制记下的长度，源文件短于记下的长度时如实返回读到的字节数而不补齐；[written_entries_round_trip_and_no_temporary_file_remains](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L38) 与 [the_logs_package_holds_only_allowlisted_files_and_lists_what_was_skipped](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L99) 断言写入的字节数等于包内实际内容。没有与真实 writer 并发追加的测试。 |
+| JSONL 截到最后一个换行并标出已截断；其中原本完好的行都能解析，原本损坏的行原样保留；插件恢复文件不截断 | Covered | [whole_line_entries_end_at_the_last_newline_and_keep_broken_lines](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L113) 断言整行模式去掉半行尾、保留带换行的坏行、不把无换行的文件变成半行；[the_last_newline_is_found_across_buffer_boundaries](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L203) 覆盖换行跨缓冲区边界；[the_session_package_adds_whole_history_lines_and_session_facts](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L158) 在会话包里断言坏行原样保留、尾行被截掉且 manifest 标出 `truncated`；插件日志以 `AsIs` 写入，[the_logs_package_holds_only_allowlisted_files_and_lists_what_was_skipped](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L99) 里的未换行恢复文件原样入包。 |
+| 会话正在响应时导出，源文件内容不变，writer 的追加不被阻塞 | Partial | [copy_stops_at_the_recorded_length](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L188) 证明复制期间源文件追加不影响包内容；导出只以只读方式打开源文件，不改动、不加锁。缺口：没有与真实历史 writer 并发的测试，"writer 不被阻塞"由只读打开保证，尚无直接断言。 |
 
 - **决策依据：** D4，不变量 4、5。
 
@@ -67,16 +68,16 @@ ADR 尚未实现，下文的证据都是待实现的测试描述；实现合并�
 
 | 验证义务 | 代表性证据 | 状态 |
 |---|---|---|
-| 条目开始前缺失或不可读的来源进入 `skipped` 并写明原因，其余内容照常入包 | 待实现（后端导出集成测试：缺文件、无权限、无 JSONL 的会话） | Missing |
-| 复制中途读错或提前 EOF 使整个导出失败，目标不变且无残留临时文件 | 待实现（`ora-utils::archive` 注入中途读错和文件缩短） | Missing |
-| 会话 id 非法或不属于任何会话时整个导出失败，不产生文件 | 待实现 | Missing |
+| 条目开始前缺失或不可读的来源进入 `skipped` 并写明原因，其余内容照常入包 | Covered | [a_session_without_history_is_skipped_and_the_package_still_publishes](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L197) 断言没有 JSONL 的会话记入 `skipped` 且包照常发布；[a_missing_log_directory_is_skipped](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L218) 断言缺失的日志目录记为 `ora`；[a_plugin_with_only_a_recovered_log_records_the_missing_active_log](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L342) 与 [the_logs_package_holds_only_allowlisted_files_and_lists_what_was_skipped](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L99) 断言活动日志缺失和插件尚未写过日志各自带不同原因；[an_unreadable_plugin_is_skipped_and_the_export_continues](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L368) 断言元数据读不到的插件以 `plugins/<id>` 记入 `skipped`，其余内容照常入包；[unavailable_sources_are_skippable_before_the_entry_starts](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L256) 在通用写入层断言条目开始前的失败不在包里留痕。缺口：没有读权限的文件没有单独用例（权限失败与缺失走同一个 `Unavailable` 分支）。 |
+| 复制中途读错或提前 EOF 使整个导出失败，目标不变且无残留临时文件 | Partial | [a_source_that_ends_early_poisons_the_writer](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L218) 断言文件被缩短时 `write_entry` 返回 `UnexpectedEof`、导出无法完成且目标处没有 zip；[a_failed_entry_blocks_everything_after_it](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L239) 断言写入器失败后既不能再加条目也不能完成；[a_failed_export_leaves_the_existing_destination_alone](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L395) 断言条目失败后整包失败、旧目标不变、无残留临时文件。缺口：这两个通用层用例是手动把写入器置为失败状态，读错到整包失败的完整链路没有端到端注入。 |
+| 会话 id 非法或不属于任何会话时整个导出失败，不产生文件 | Partial | [export_context_resolves_a_chat_and_refuses_bad_or_unknown_ids](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/backend/src/session/tests.rs#L182) 断言 `../escape`、`a/b`、空串和不存在的会话 id 都返回 `InvalidRequest`。缺口：宿主在这个错误上直接返回、不进入写包，这一步由代码结构保证，没有命令级测试。 |
 
 - **决策依据：** D4，不变量 6、7。
 
 ## Session Diagnostics Must Record the Prompt Inactivity Policy the Session Actually Ran Under
 
 - **风险：** 排查方把工作流节点会话的静默都按普通聊天的超时解释，得出错误的结论；确认不了策略时用默认值顶替，掩盖了不确定性。
-- **前置状态：** 当前会话分别是：普通聊天；冻结了 `wait` 或 `unbounded` 的工作流节点会话；节点配置缺失或为 `null` 的工作流节点会话；拿不到运行快照而确认不了配置的节点会话。
+- **前置状态：** 当前会话分别是：普通聊天；冻结了 `wait` 或 `unbounded` 的工作流节点会话；节点的 `promptInactivity` 缺失或为 `null` 的工作流节点会话；拿不到运行快照而确认不了配置的节点会话。
 - **触发：** 用户在会话信息面板导出诊断包。
 - **必须成立：** manifest 的 `session.promptInactivity` 依次记为 `timeout`、冻结值、`timeout`、`unknown`；日志包的 manifest 没有 `session` 字段。
 - **禁止结果：** 工作流节点会话按版本默认记为 `timeout`（配置明确为 `wait` 或 `unbounded` 时）；确认不了时记成 `timeout` 而不是 `unknown`。
@@ -84,23 +85,25 @@ ADR 尚未实现，下文的证据都是待实现的测试描述；实现合并�
 
 | 验证义务 | 代表性证据 | 状态 |
 |---|---|---|
-| 四种会话各自得到正确的 `promptInactivity`，确认不了的为 `unknown` | 待实现（后端按会话绑定与运行快照生成 manifest 的测试） | Missing |
+| 四种会话各自得到正确的 `promptInactivity`，确认不了的为 `unknown` | Covered | [an_ordinary_chat_records_timeout](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/backend/src/session/export_context_tests.rs#L38) 断言普通聊天为 `timeout`；[a_frozen_policy_is_recorded_as_it_was_frozen](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/backend/src/session/export_context_tests.rs#L49) 断言冻结的 `wait`、`unbounded`、`timeout` 原样记录；[a_missing_or_null_node_policy_records_timeout](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/backend/src/session/export_context_tests.rs#L68) 断言节点的 `promptInactivity` 缺失或为 `null` 时记为 `timeout`；[an_unreadable_run_snapshot_records_unknown](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/backend/src/session/export_context_tests.rs#L83) 断言损坏的运行快照记为 `unknown`；[the_manifest_names_each_policy_distinctly](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/backend/src/session/export_context_tests.rs#L99) 断言四种取值在 manifest 中互不相同；[the_session_package_adds_whole_history_lines_and_session_facts](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L158) 断言该值写进会话包的 manifest，[the_logs_package_holds_only_allowlisted_files_and_lists_what_was_skipped](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L99) 断言日志包的 manifest 没有 `session` 字段。 |
 
 - **决策依据：** D2，不变量 10。
 
 ## Known Ora Log Leaks Must Be Closed Before Export Reaches Users
 
-- **风险：** 导出把用户的代理密码、带 code 或签名的 URL 查询串从日志里交了出去。
-- **前置状态：** `ProxySettings` 带密码；surface 页面的导航、弹窗、下载 URL，以及插件市场下载 URL 带 userinfo、查询串或片段。
+- **风险：** 导出把用户的代理密码、带 code 或签名的 URL 查询串从日志里交了出去，包括市场下载失败时错误链带出的 URL。
+- **前置状态：** `ProxySettings` 带密码；surface 页面的导航、弹窗、下载 URL，以及插件市场下载 URL 带 userinfo、查询串或片段；市场下载失败，错误链里带着（可能经重定向的）签名 URL。
 - **触发：** 这些值被格式化进日志，随后用户导出日志包。
-- **必须成立：** `ProxySettings` 的 `Debug` 输出不含 `password`；surface 和插件市场的 URL 日志字段只含 scheme、host 和 path，不含 userinfo、查询串和片段。
+- **必须成立：** `ProxySettings` 的 `Debug` 输出不含 `password`；surface 和插件市场的 URL 日志字段只含 scheme、host 和 path，不含 userinfo、查询串和片段；市场下载失败的日志（`DownloadError` 的 `Display` 和展平后的网络错误链）同样不含。
 - **禁止结果：** 任一输出或日志字段里出现密码、userinfo、查询串或片段。
 - **验证义务与证据：**
 
 | 验证义务 | 代表性证据 | 状态 |
 |---|---|---|
-| `ProxySettings` 的 `Debug` 隐去 `password` | 待实现（`ora-contracts` 的单元测试） | Missing |
-| surface 导航、弹窗、下载和插件市场 URL 的日志字段不含 userinfo、查询串和片段 | 待实现（各日志调用点的单元测试，用带秘密的 URL 作 sentinel） | Missing |
+| `ProxySettings` 的 `Debug` 隐去 `password` | Covered | [debug_output_never_contains_the_password](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/contracts/src/proxy.rs#L295) 断言带密码的 `ProxySettings` 的 `Debug` 输出不含密码；[debug_output_shows_that_no_password_is_set](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/contracts/src/proxy.rs#L312) 断言没有密码时如实显示未设置。 |
+| surface 导航、弹窗、下载和插件市场 URL 的日志字段不含 userinfo、查询串和片段 | Covered | [drops_userinfo_query_and_fragment](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/utils/src/http/log_url.rs#L45)、[keeps_only_the_scheme_of_opaque_urls](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/utils/src/http/log_url.rs#L63)、[redacts_the_origin_wrapped_by_a_blob_url](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/utils/src/http/log_url.rs#L72) 与 [a_nested_blob_url_is_opaque_and_costs_one_parse](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/utils/src/http/log_url.rs#L80) 固定脱敏函数的规则；调用点用带秘密的 URL 作 sentinel 采集日志：[popup_log_lines_never_contain_userinfo_query_or_fragment](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/apps/desktop/src-tauri/src/surface/hooks.rs#L323)、[navigation_log_lines_never_contain_userinfo_query_or_fragment](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/apps/desktop/src-tauri/src/surface/hooks.rs#L412)、[download_log_lines_never_contain_userinfo_query_or_fragment](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/apps/desktop/src-tauri/src/surface/tests.rs#L606) 与 [remote_package_urls_are_logged_without_userinfo_query_or_fragment](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/backend/src/plugin/marketplace.rs#L546)。评审时做过变异验证：把日志字段改回原始 URL 会让对应测试变红。 |
+| 市场下载失败的日志（`DownloadError` 的 `Display`、展平后的网络错误链）不含 userinfo、查询串和片段 | Covered | [error_messages_show_urls_without_userinfo_query_or_fragment](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/utils/src/http/tests.rs#L276) 断言四种 `DownloadError` 的消息；[a_refused_connection_does_not_repeat_the_request_url_secrets](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/utils/src/http/tests.rs#L556) 对一次被拒绝的真实连接断言 reqwest 写进消息的 URL 也被去掉（变异验证：去掉 `without_url()` 后该测试变红）；[download_failures_log_the_package_url_without_userinfo_query_or_fragment](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/backend/src/plugin/marketplace_failure_log_tests.rs#L29) 与 [a_failed_status_keeps_the_redacted_url_in_the_chain](https://github.com/ora-space/desktop/blob/69ea6f9ff8bd6a32c5ade079e3aac6ad3c80d031/crates/backend/src/plugin/marketplace_failure_log_tests.rs#L69) 断言安装失败经请求生命周期写出的 `request completed` 行。 |
+| 其他派生了带密码或原始 URL 的 `Debug` 的类型（`NetworkProxySettings`、`NetworkProxyPreferences`、`ProxyAuth`、`Proxy`、`ProxyConfig`、`DownloadError`）不被格式化进日志；插件注册表同步不把带查询串的源地址和 git stderr 写进日志 | Missing | 未修复，没有直接证据。目前没有日志调用点格式化这些类型，注册表同步仍记录保留查询串的源地址和 git 的 stderr；ADR 在风险一节记录了这两项。 |
 
 - **决策依据：** D3，不变量 11。
 
@@ -115,9 +118,9 @@ ADR 尚未实现，下文的证据都是待实现的测试描述；实现合并�
 
 | 验证义务 | 代表性证据 | 状态 |
 |---|---|---|
-| 写入时内存占用与文件大小无关 | 待实现（`ora-utils::archive` 用多倍于缓冲区的输入验证缓冲不随输入增长） | Missing |
-| 超过 4 GiB 的条目和整包写出有效的 ZIP64，解压后内容一致 | 待实现（`archive` 的 ZIP64 测试，可用稀疏文件或可配置阈值触发） | Missing |
-| manifest 记录的字节数与解压后每个文件一致 | 待实现 | Missing |
+| 写入时内存占用与文件大小无关 | Partial | [the_last_newline_is_found_across_buffer_boundaries](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L203) 用远大于缓冲区的输入证明跨缓冲区的处理正确，复制走固定大小的缓冲区；没有直接断言内存占用不随输入增长。 |
+| 超过 4 GiB 的条目和整包写出有效的 ZIP64，解压后内容一致 | Partial | [entries_are_written_with_zip64_headers](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L320) 断言每个条目都带 ZIP64 头，即使条目很小，因此大小未知的条目不会在 4 GiB 边界上出错。缺口：没有真正写出超过 4 GiB 的条目或整包再解压的测试。 |
+| manifest 记录的字节数与解压后每个文件一致 | Covered | [written_entries_round_trip_and_no_temporary_file_remains](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/crates/utils/src/archive/zip_export_tests.rs#L38) 断言返回的字节数与解压后的内容一致；[the_logs_package_holds_only_allowlisted_files_and_lists_what_was_skipped](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L99) 逐字比对 manifest 的 `files` 字节数；[the_session_package_adds_whole_history_lines_and_session_facts](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/apps/desktop/src-tauri/src/diagnostic_export/package_tests.rs#L158) 断言截断后的会话文件字节数和 `truncated` 标记。 |
 
 - **决策依据：** D5，不变量 8。
 
@@ -126,14 +129,14 @@ ADR 尚未实现，下文的证据都是待实现的测试描述；实现合并�
 - **风险：** 遇到问题的普通用户找不到入口；说明文字依赖导出结果，用户点击之前不知道包里有什么；旧的"下载当天日志"入口、命令和文案残留；web 端出现无效按钮。
 - **前置状态：** 开发者模式关闭；Desktop 与 web 两种平台；升级后保留期内仍有此前版本写下的日志。
 - **触发：** 用户打开设置页或会话信息面板。
-- **必须成立：** 在 Desktop 上开发者模式关闭时，设置里的"导出全部日志"和会话信息面板里的"导出诊断包"都可见；web 端两者都不显示；两个按钮旁的说明在点击前可见，写明会话内容、日志可能包含的内容，以及历史日志仍可能含有未脱敏的凭据；`download_today_log` 命令、`diagnosticLogs.downloadToday` 平台方法、文案和测试已删除，报错提示里的日志入口改为导出日志包，`download_plugin_log` 保留。
+- **必须成立：** 在 Desktop 上开发者模式关闭时，设置里的"导出全部日志"和会话信息面板里的"导出诊断包"都可见；web 端两者都不显示；两个按钮旁的说明在点击前可见，写明会话内容、日志可能包含的内容，以及历史日志仍可能含有未脱敏的凭据；`download_today_log` 命令、`diagnosticLogs.downloadToday` 平台方法、文案和测试已删除，报错提示里的日志入口改为"前往导出日志"，只打开设置 → 数据与隐私、不直接导出，`download_plugin_log` 保留。
 - **禁止结果：** 入口依赖开发者模式；说明文字只在导出之后出现；旧入口或旧命令残留。
 - **验证义务与证据：**
 
 | 验证义务 | 代表性证据 | 状态 |
 |---|---|---|
-| 开发者模式关闭时 Desktop 两个入口可见，web 端都隐藏 | 待实现（`packages/app-shell` 的组件测试） | Missing |
-| 两个入口旁的说明在点击前可见，并包含历史日志可能含未脱敏凭据的提示 | 待实现（组件测试） | Missing |
-| 旧命令、平台方法和文案已删除，报错提示指向导出日志包，单个插件日志下载保留 | 待实现（命令注册与 `use-contract-error-toast` 的测试） | Missing |
+| 开发者模式关闭时 Desktop 两个入口可见，web 端都隐藏 | Covered | [offers the log export under data & privacy without developer mode](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/settings-dialog.test.tsx#L163) 断言开发者模式关闭时设置的数据与隐私里有导出入口；[exports a diagnostic package for exactly the open session and warns about its contents](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/chat/session-information.test.tsx#L196) 断言会话信息面板里有导出诊断包的按钮；[hides the log export when the host cannot export logs](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/settings-dialog.test.tsx#L187)、[renders nothing when the host cannot export diagnostic logs](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/diagnostic-logs-settings.test.tsx#L19) 与 [offers no export when the host cannot export diagnostics](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/chat/session-information.test.tsx#L236) 断言宿主没有导出能力（web 端）时两个入口都不出现。 |
+| 两个入口旁的说明在点击前可见，并包含历史日志可能含未脱敏凭据的提示 | Covered | [tells the user what the package may contain before they export](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/diagnostic-logs-settings.test.tsx#L58) 在点击前断言设置里的说明，并要求中英文都含"未脱敏的凭据、访问令牌或签名"；[exports a diagnostic package for exactly the open session and warns about its contents](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/chat/session-information.test.tsx#L196) 在点击导出之前断言会话说明含完整对话、代码和工具输出、代理地址、内网 IP 与同一条凭据提示（中英文）。 |
+| 旧命令、平台方法和文案已删除，报错提示指向导出日志包，单个插件日志下载保留 | Partial | [points an internal-error toast action at the log export settings](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/i18n/use-contract-error-toast.test.tsx#L21) 断言报错提示的按钮打开设置 → 数据与隐私且不触发导出；[downloads the plugin log through the platform save flow when the host offers it](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/plugin-log-menu.test.tsx#L185) 与 [omits the download item when the host cannot export logs](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/plugin-log-menu.test.tsx#L212) 断言单个插件日志下载保留。缺口：`download_today_log` 命令、`diagnosticLogs.downloadToday` 方法和旧文案的删除没有断言测试，由命令绑定、平台类型和文案同时删除后仍能编译与通过全部测试保证。 |
 
 - **决策依据：** D1、D3、D6，不变量 9。
