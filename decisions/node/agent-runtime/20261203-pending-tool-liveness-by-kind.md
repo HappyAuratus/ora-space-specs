@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: approved
 ---
 
 # Timeout 策略按未决工具的 kind 计时：execute 暂停、非委托的其余工具改用 10 分钟静默窗口，重发前等待 Agent 收敛
@@ -14,8 +14,8 @@ status: proposed
 `agent_not_stopped` 结束，桌面聊天显示与超时不同的专用说明。超时告警增加窗口类型与未决工具 kind 统计，仍不记录工具标题或
 参数。
 
-本文处于 `proposed`：问题、证据与规则供评审纠偏，尚无实现。批准前还要补两项取证：CodeAgent 的 Bash 是否有默认超时、
-CodeAgent 回应 `Cancelled` 后是否仍在执行原尝试（见 D2 与“风险与本决策未解决的问题”）。涉及 desktop 的
+本文处于 `approved`：尚无实现。批准前补做的两项取证（CodeAgent 的 Bash 默认超时、CodeAgent 回应 `Cancelled` 后是否
+仍在执行原尝试）已完成，结果登记在 D2 与“风险与本决策未解决的问题”。涉及 desktop 的
 `ora-agent-runtime`（`prompt_liveness.rs`、`prompt_retry.rs`、`limits.rs`、`turn_failure.rs`）、`ora-history` 的
 `TurnFailureCode`、公共错误契约与桌面聊天的错误文案，以及 `docs/agents/agent-runtime.md` 中英文版本。只改变 `timeout`
 策略，普通聊天与未配置的工作流节点都使用它；工作流的有限 `wait` 与 `unbounded` 不变。不改变 ACP 传输、
@@ -140,14 +140,21 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 
 `execute` 暂停后，Ora 不再从静默判定命令卡死。真正的死循环由以下两层处理：
 
-1. **Agent 自己的工具超时**：业界 Agent 都对命令执行设上限并把超时作为工具结果交还模型。CodeAgent 的 Bash 工具是否有
-   默认超时、到期是否杀掉进程树，目前**没有直接证据**：用户会话中模型思考提到“timeout under 600s”，只说明工具定义
-   可能有上限 600 秒的参数；CodeAgent 是闭源命令行，仓库里的抓包只有委托工具，没有 Bash 的超时帧。批准前用真实 CodeAgent
-   实测补上（工具定义里的 `timeout` 参数与默认值，不带 `timeout` 的命令跑过 2 分钟与 10 分钟时是否被终止、进程树是否随之
-   结束），结果登记在本节。
+1. **Agent 自己的工具超时**：业界 Agent 都对命令执行设上限并把超时作为工具结果交还模型。CodeAgent 的 Bash 有这一层，
+   2026-12-03 直连 `codeagentcli --acp` 实测（CLI 1.2615.02.03，`agentInfo.version` 1.2605.00，模型
+   `deepseek-v4.1-flash-1017`，手写 ACP 客户端逐帧记录）：
+   - 工具定义（抓自请求体的 `tools[]`）有 `timeout` 参数，单位毫秒、上限 600000；工具说明写明默认 120000（2 分钟）；
+   - 不带 `timeout` 的约 150 秒命令在约 2 分钟被终止，`tool_call_update` 为 `failed`，结果 `Exit code 143`（`SIGTERM`），
+     帧里没有 `in_progress`；
+   - 超时后顶层 bash 与 `sleep` 子进程都已消失，进程树被清理；
+   - 显式 `timeout: 5000` 被采用，约 5 秒终止；
+   - 长 `sleep` 另被 CLI 的预检拦截（`Blocked: sleep 150 …`），那是另一层守卫，不是超时。
+
+   所以 CodeAgent 的前台 Bash 最长约 10 分钟（`timeout` 取上限）就会被它自己终止，`execute` 暂停的最坏情况在 CodeAgent
+   上是有界的；`run_in_background` 的命令不在此列。这条只对所测的 CLI 版本成立，其他 Agent 的工具超时不在本文保证范围。
 2. **用户手动停止**：始终可用，也是执行阶段唯一由 Ora 保证的兜底。
 
-接受的代价：Agent 自身没有工具超时、命令又真的卡死时，本轮会一直等待到用户停止。相比之下，现行规则会在 45 秒取消
+接受的代价：Agent 自身没有工具超时（或后台命令不受它约束）、命令又真的卡死时，本轮会一直等待到用户停止。相比之下，现行规则会在 45 秒取消
 一个合法的长命令并重发，前面的工作全部作废，而 CodeAgent 的重发本身又会失败（D3），代价更高。
 
 ## D3：重发前等待 Agent 收敛
@@ -210,7 +217,10 @@ Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余
 
 为什么需要等待：现状已经等待 `Cancelled` 回应，但用户会话中 CodeAgent 在回应 `Cancelled` 后，重发在 65–90 ms 内就以
 `Request was aborted.` 结束；同一会话中用户手动停止后 1 秒内发出的新消息正常完成。两条路径都复用同一 provider 会话，
-差别只在 `Cancelled` 到下一次 `session/prompt` 的间隔。2 秒按手动验证的 1 秒取一倍余量。第 3、6 条防止 Agent 没有真正
+差别只在 `Cancelled` 到下一次 `session/prompt` 的间隔。2 秒按手动验证的 1 秒取一倍余量。直连 CodeAgent 的实测与这个取值相容：取消后约 2 秒再发 `session/prompt`，正常完成；
+而取消通知刚发出约 100 毫秒、`Cancelled` 回应尚未到达时就写出的新 `session/prompt`，被同一次取消吞掉，直接回 `cancelled`
+而没有执行。后一种发生在回应之前，不是本流程的路径（D3 只在收到 `Cancelled` 之后才重发）；`Cancelled` 回应之后立即重发的
+下限没有再测，所以 2 秒仍是余量取值，不是实测下限。第 3、6 条防止 Agent 没有真正
 停下时，重发让同一任务在 provider 内并行执行两份，带副作用的工具被执行两次。为什么只算归属于被取消尝试的帧：已经返回
 回执的后台委托的更新本来就与父尝试的进展无关，随时可能到达；把它们当作“Agent 没停”会让无关的后台输出把本可重发的一轮判成
 失败。代价是外层 id 缺失的投影帧也不阻止重发，这类帧若恰好来自仍在执行的原尝试，就落入下文“风险”里 D3 拦不住的那一类。
@@ -271,13 +281,21 @@ Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余
   2 秒内恰好没有任何帧（例如一个长命令仍在运行、一份文件仍在生成），第 3 条看不到任何东西，重发照常发生，原尝试与重发
   在同一 provider 会话里并行，带副作用的工具会被执行两次。本决策不能防止这种情况。用户会话里的现象与此一致：取消 28 分钟
   后 CodeAgent 描述了一份它声称已写完的文件，而 Ora 历史中取消之后没有任何帧（空闲期回合帧按设计被丢弃）。**是否真的发生
-  待取证**：批准前在真实 CodeAgent 上测 `Cancelled` 之后原尝试是否仍在执行、是否还有帧或副作用，结果登记在本节；若成立，
-  需要 CodeAgent 侧在真正停下后才回应 `Cancelled`，或后续决策升级停止手段。
+  已取证，部分排除**：直连 CodeAgent（版本同 D2）实测，取消必须以通知（不带 id）发送；带 id 的请求会得到
+  `-32603 Unknown ext method: session/cancel`，取消不生效，而运行时用的是通知。以通知取消后：
+  - 执行阶段（120 秒循环每秒写日志）：约 40 毫秒收到 `cancelled`，之后 3 分钟日志不再增长、进程树消失、没有任何新帧；
+  - 参数生成阶段：模型仍在生成参数时取消（约 35 KB 文件），之后 180 秒文件始终不存在、没有新帧；`Write` 刚变成 `pending`、
+    `rawInput` 仍为空时取消，之后 120 秒文件同样不存在。
+
+  所以所测版本在这两种取消点上 `Cancelled` 之后确实停下，D3 拦不住的那类情况在这两个点上没有出现。**没有测的情形**：参数已完整
+  生成、工具即将执行时取消；用户会话里取消数分钟后文件落盘、以及 28 分钟后描述已写完文件的现象，与这两个已测点都对不上，来源没有
+  查明，所以本条风险保留。若再出现，需要 CodeAgent 侧在真正停下后才回应 `Cancelled`，或后续决策升级停止手段。
 - **`agent_not_stopped` 之后迟到帧可能混进下一轮**：隔离通道（D3）不能让 Agent 停下。Agent 不声明 `session/close`、
   `session/close` 超时或出错（运行时只尝试关闭，失败被忽略，隔离照常完成，之后的 `session/load` 仍用原 provider 会话
   ID），或 `session/load` 复用同一个 provider 会话时，原尝试仍在发的帧可能到达重新附着的通道，混进用户的下一轮；这与取消未确认后
-  迟到更新进入新发送是同一类问题，本决策不能消除，只靠展示文案要求用户先检查再发来降低后果。B 组取证顺带观察 `Cancelled`
-  之后重新 `session/load` 同一会话时迟到帧是否到达，结果登记在本节。
+  迟到更新进入新发送是同一类问题，本决策不能消除，只靠展示文案要求用户先检查再发来降低后果。取证里在 `Cancelled` 之后 120
+  秒对同一会话做了 `session/load`：只回放历史（用户消息与已 `failed` 的工具调用），没有原尝试的迟到帧，这个已测场景里没有出现
+  混入；因为所测的取消点上 Agent 本来就停下了，这并不证明 Agent 仍在执行时重新附着是安全的，风险保留。
 - **Node 的保留判定看不到收敛等待内消费的帧**：CodeAgent 不在已验证“轮次边界”的清单里，Node 不保留会话，不受影响。但一个
   已在清单里的 Agent 若回应 `Cancelled` 后只补发一条正文，D3 在本轮结束前消费并展示了它，Node 事后检查的空闲期流量可能为空，
   会话可能被错误保留。这在清单现状下不会发生，留给后续决策：把 D3 已观察到的回应后回合帧传入静止判定。
@@ -290,16 +308,17 @@ Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余
   - Agent 回应 `Cancelled` 后仍在执行时，停止按钮如何升级（关闭会话或结束 Agent 进程），与取消未确认后迟到更新进入新发送
     的处理相关；
   - 10 分钟对慢速模型是否足够，需要按真实分布调整。
-- **CodeAgent 侧长期契约**：工具开始执行时发送 `in_progress`；`session/cancel` 在内部执行真正停止后再以 `Cancelled`
-  回应；失败以 JSON-RPC 错误返回；Bash 工具的默认超时与杀进程树行为需写明。CodeAgent 发送 `in_progress` 后，
+- **CodeAgent 侧长期契约**：工具开始执行时发送 `in_progress`（实测的 Bash 只有 `pending` 到 `failed`，没有 `in_progress`）；
+  `session/cancel` 在内部执行真正停止后再以 `Cancelled` 回应（所测取消点已满足，参数完整后的取消点未测）；失败以 JSON-RPC
+  错误返回；Bash 的默认 120 秒、上限 600 秒与杀进程树行为写入它的文档（实测已有，需要成文）。CodeAgent 发送 `in_progress` 后，
   D1 第 2 行对它只覆盖参数生成阶段，无需回退。
 
 ## 落地顺序
 
 1. **ADR 评审（`proposed` → `approved`）**：确认 D1 的 kind 划分（含委托保持 D6）、10 分钟与 2 秒两个取值、D3 的归属判定与
-   `agent_not_stopped` 的失败语义；补上 D2 与风险里的两项取证；批准时在
-   [`session-execution.md`](../../../test-cases/node/agent-runtime/session-execution.md) 补充核心用例，并在
-   [失败原因用例](../../../test-cases/node/protocol/turn-failure-reason.md)登记新码，`20261124` 标题下补历史决策提示。
+   `agent_not_stopped` 的失败语义；D2 与风险里的两项取证已补；批准时在
+   [`pending-tool-liveness.md`](../../../test-cases/node/agent-runtime/pending-tool-liveness.md) 补充核心用例，并在
+   [失败原因用例](../../../test-cases/node/protocol/turn-failure-reason.md)登记新码，`20261124` 标题下的历史决策提示改为已生效。
 2. **实现**：desktop 修改 `PromptLiveness` 的计时选择与 `limits.rs` 常量（未决工具窗口、收敛等待均可注入），在
    `prompt_retry.rs` 加收敛等待与归属判定，`ora-history` 与公共错误契约新增 `agent_not_stopped`，聊天界面增加对应文案，
    更新中英文运行时文档。测试全部注入短时长或使用暂停时钟：
