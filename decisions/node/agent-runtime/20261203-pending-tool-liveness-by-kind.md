@@ -2,20 +2,26 @@
 status: proposed
 ---
 
-# Timeout 策略按未决工具的 kind 计时：execute 暂停、其余改用 10 分钟静默窗口，重发前等待 Agent 收敛
+# Timeout 策略按未决工具的 kind 计时：execute 暂停、非委托的其余工具改用 10 分钟静默窗口，重发前等待 Agent 收敛
 
 `timeout` 静默策略不再把 `pending` 工具当作“只续期一次”的普通活动。`PromptLiveness` 按本次尝试中未结束的父工具
-选择计时方式：有工具 `in_progress` 时暂停（现状）；否则有 `kind = execute` 的 `pending` 工具时同样暂停；否则有其他
-`pending` 工具时使用 10 分钟的未决工具静默窗口，任何有意义的活动都把它重新计满；没有未决工具时仍使用 45/60/90/120
-秒的基础窗口。看门狗到期后的取消与重发流程保留，只在 Agent 以 `Cancelled` 回应原请求之后、写出重发的
-`session/prompt` 之前增加 2 秒收敛等待；等待期间若仍收到原尝试的回合帧，不重发，本轮按无进展失败结束。超时告警
-增加窗口类型与未决工具 kind 统计，仍不记录工具标题或参数。
+选择计时方式：有工具 `in_progress` 时暂停（现状）；否则有 `kind = execute` 的 `pending` 工具时同样暂停；否则有 `kind`
+既不是 `execute` 也不是 `think` 的 `pending` 工具时使用 10 分钟的未决工具静默窗口，任何有意义的活动都把它重新计满；
+其余情况（没有未决工具，或只有 `pending` 的 `think` 委托）仍使用 45/60/90/120 秒的基础窗口，委托由
+[`20261118`](20261118-codeagent-subagent-update-channel.md) D6 的子代理帧续期，规则不变。计时方式切换时，从触发切换的
+事件起重新计满新窗口。看门狗到期后的取消与重发流程保留，只在 Agent 以 `Cancelled` 回应原请求之后、写出重发的
+`session/prompt` 之前增加 2 秒收敛等待；等待期间若仍收到归属于被取消那次尝试的回合帧，不重发，本轮以独立的失败原因
+`agent_not_stopped` 结束，桌面聊天显示与超时不同的专用说明。超时告警增加窗口类型与未决工具 kind 统计，仍不记录工具标题或
+参数。
 
-本文处于 `proposed`：问题、证据与规则供评审纠偏，尚无实现。涉及 desktop 的 `ora-agent-runtime`
-（`prompt_liveness.rs`、`prompt_retry.rs`、`limits.rs`）及 `docs/agents/agent-runtime.md` 中英文版本。只改变
-`timeout` 策略，普通聊天与未配置的工作流节点都使用它；工作流的有限 `wait` 与 `unbounded` 不变。不改变 ACP 传输、
-`PromptSessionEvent` / `LoadSessionEvent`、JSONL schema v2 与前端契约，不迁移历史。本 ADR 不决定是否取消自动重发，
-也不处理 Agent 不执行 `session/cancel` 时停止按钮的升级（见“本决策未解决的问题”）。
+本文处于 `proposed`：问题、证据与规则供评审纠偏，尚无实现。批准前还要补两项取证：CodeAgent 的 Bash 是否有默认超时、
+CodeAgent 回应 `Cancelled` 后是否仍在执行原尝试（见 D2 与“风险与本决策未解决的问题”）。涉及 desktop 的
+`ora-agent-runtime`（`prompt_liveness.rs`、`prompt_retry.rs`、`limits.rs`、`turn_failure.rs`）、`ora-history` 的
+`TurnFailureCode`、公共错误契约与桌面聊天的错误文案，以及 `docs/agents/agent-runtime.md` 中英文版本。只改变 `timeout`
+策略，普通聊天与未配置的工作流节点都使用它；工作流的有限 `wait` 与 `unbounded` 不变。不改变 ACP 传输、
+`PromptSessionEvent` / `LoadSessionEvent` 与 JSONL schema v2（`failure.code` 的新值按
+[`20261124`](../protocol/20261124-turn-failure-reason-distinct-from-cancel.md) D4 由旧读者当作 `internal` 读取），不迁移历史。
+本 ADR 不决定是否取消自动重发，也不处理 Agent 不执行 `session/cancel` 时停止按钮的升级（见“本决策未解决的问题”）。
 
 ## 问题与证据
 
@@ -75,13 +81,16 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 
 | 前序约定 | 处理 |
 | --- | --- |
-| [静默策略](../../desktop/core/workflow/20261008-prompt-inactivity-policy.md) D1：`timeout` 沿用首次 45 秒、重试 60/90/120 秒窗口及运行中工具暂停 | 修改：没有未决工具时窗口序列不变；有未决父工具时按本文 D1 选择暂停或未决工具窗口 |
+| [静默策略](../../desktop/core/workflow/20261008-prompt-inactivity-policy.md) D1：`timeout` 沿用首次 45 秒、重试 60/90/120 秒窗口及运行中工具暂停 | 修改：没有未决工具、或只有 `pending` 的 `think` 委托时窗口序列不变；有其他未决父工具时按本文 D1 选择暂停或未决工具窗口 |
 | 同一 ADR D3：真实错误、取消、停止、宽限等终止路径 | 继承，不变 |
 | 同一 ADR D4：诊断记录策略、尝试、窗口、静默时长与工具计数，不记录模型内容或工具参数 | 继承并扩展：增加窗口类型与未决工具 kind 统计（D4）；CodeAgent 会把完整命令写进工具标题，因此标题同样不记录 |
 | [工作流等待上限](../../desktop/core/workflow/20261123-workflow-agent-wait-limit.md)：有限 `wait` 在工具运行与授权期间持续计时，`unbounded` 无期限，两者都不因静默重发 | 继承，不变：本文规则只作用于 `timeout` |
 | [子代理投影](20261020-child-projection-history-and-diagnostics.md) D4：有效子来源的活动与子工具不重置、不暂停父计时 | 继承，不变：投影子工具不参与本文 D1 的未决工具判定，子代理的 `execute` 不会暂停父计时 |
-| [CodeAgent 子代理通道](20261118-codeagent-subagent-update-channel.md) D6：父委托未结束时，指向它的子代理帧为父窗口续期但不暂停 | 修改：续期规则不变，续期的长度改为当前适用的窗口。父委托是 `pending` 的 `think` 工具时为 10 分钟。D6.3 接受的“子代理内单个工具超过当次窗口即取消父 prompt”的边界相应从 45 秒放宽到 10 分钟 |
-| 自动重发流程（[desktop#568](https://github.com/ora-space/desktop/pull/568)）：到期后 `session/cancel`，在 5 秒宽限内等待原请求以 `Cancelled` 回应，随即在同一 provider 会话上重发，至多 3 次 | 修改时机，不改流程：`Cancelled` 之后增加 D3 的收敛等待与原尝试帧检查；窗口序列、次数、宽限与失败归因不变 |
+| [CodeAgent 子代理通道](20261118-codeagent-subagent-update-channel.md) D6：父委托未结束时，指向它的子代理帧为父窗口续期但不暂停 | 继承，不变：`pending` 的 `think`（委托）工具继续按基础窗口计时，不套 10 分钟窗口，由子代理帧续期；续期把“当前适用的窗口”重新计满，委托单独未决时就是 45/60/90/120 秒，D6.3 接受的边界（子代理内单个工具超过当次窗口且期间没有帧，则取消父 prompt）与卡住的子代理 45 秒即被发现，都与现状相同。未决工具窗口在后续重试里也不放宽（D1） |
+| 自动重发流程（[desktop#568](https://github.com/ora-space/desktop/pull/568)）：到期后 `session/cancel`，在 5 秒宽限内等待原请求以 `Cancelled` 回应，随即在同一 provider 会话上重发，至多 3 次 | 修改时机与一个出口，不改流程：`Cancelled` 之后增加 D3 的收敛等待与归属判定，等待内收到归属于被取消尝试的帧则不重发；窗口序列、次数与宽限不变；下一次窗口从重发实际写出时起算（D3） |
+| [失败原因决策](../protocol/20261124-turn-failure-reason-distinct-from-cancel.md) D2 的失败码集合、D5 的重发条件 | 修改：D2 新增 `agent_not_stopped`（D3）；D5 “只有 Agent 回 `cancelled` 且还有下一个窗口时才重发”增加一项条件：收敛等待内没有归属于被取消尝试的帧。D5 其余规则不变，`no_progress` 的 `answer: cancelled` 仍只表示重发次数用尽 |
+| 同一决策 D7 的终态 detail、D2 的“是否保留会话”判定、`TurnFailureSettled` | 继承，不变：`agent_not_stopped` 的一轮 Agent 已回应 `Cancelled`，是否保留仍按 [`20261124`](../protocol/20261124-turn-failure-reason-distinct-from-cancel.md) D2 与[轮次进程栅栏](../protocol/20261123-turn-process-fence-before-keeping-session.md)判定；没有选择失败后保留的会话，终态 detail 仍是 `agent_turn_failed` |
+| 公共错误 `agent_timed_out` 及其文案 | 继承，不变；新增公共错误 `agent_not_stopped`（D3） |
 | 授权等待暂停计时、授权应答重新计满窗口 | 继承，不变 |
 
 ## D1：按未决父工具选择计时方式
@@ -92,13 +101,21 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 | --- | --- |
 | 存在 `in_progress` 的工具 | 暂停（现状） |
 | 存在 `pending` 且 `kind = execute` 的工具 | 暂停 |
-| 存在其他 `pending` 工具（含 `kind` 缺失按 `other` 处理） | 未决工具窗口：10 分钟，每次有意义的活动重新计满 |
-| 没有未决工具 | 基础窗口：按尝试序号取 45/60/90/120 秒（现状） |
+| 存在 `pending` 且 `kind` 既不是 `execute` 也不是 `think` 的工具（含 `kind` 缺失按 `other` 处理） | 未决工具窗口：10 分钟，每次有意义的活动重新计满 |
+| 其余：没有未决工具，或未决的只有 `kind = think` 的工具（委托） | 基础窗口：按尝试序号取 45/60/90/120 秒（现状） |
 
 - **kind 取值**：取该工具在本次尝试中最后一次声明的 `kind`，`tool_call_update` 改写时以新值为准。
-- **工具结束**：最后一个未决或运行中的工具 `completed` / `failed` 时，从该时刻重新计满基础窗口（现状规则）。
+- **计时方式切换**：从暂停恢复到计时，或在未决工具窗口与基础窗口之间切换时，从触发切换的事件起重新计满新窗口，不沿用
+  切换前的截止时间。例如一个 `execute` 与一个 `edit` 同时 `pending`，`execute` 静默运行 12 分钟后结束时，剩下的 `edit`
+  从这一刻起获得完整的 10 分钟。最后一个未决或运行中的工具 `completed` / `failed` 时，回到基础窗口并从该时刻起计满
+  （现状规则）。
 - **父工具**：沿用 `20261020` 的有效来源规则，带有效子来源的投影工具不计入；显式清除来源的工具回到父工具。
-- **重试**：新尝试清除旧尝试的工具观察（现状）。未决工具窗口不随尝试序号放宽，每次尝试都是 10 分钟。
+- **重试**：新尝试清除旧尝试的工具观察（现状）。未决工具窗口不随尝试序号放宽，每次尝试都是 10 分钟；没有未决工具时，
+  基础窗口序列与重试上限保持不变，每次重发都要满足 D3 的条件，提前放弃重发时按 `agent_not_stopped` 归因。
+- **委托续期**：子代理帧按 `20261118` D6 把父窗口重新计满。这里的“窗口”是当前适用的那一个：委托单独 `pending` 时是基础
+  窗口，`pending` 的 `think` 不会让计时进入暂停或 10 分钟窗口；委托自身发 `in_progress` 时仍按第 1 行暂停，暂停优先于
+  续期（D6.3）。委托与其他 `pending` 的非委托工具同时存在时，按第 2、3 行取暂停或 10 分钟窗口，卡住的子代理的发现也随之
+  推迟到该窗口；模型在同一轮并行发出委托与长参数的工具调用时才会出现，接受这个边界。
 - **有意义的活动**沿用现有判定，本文不改变哪些帧算活动，只改变活动重新计满的是哪个窗口；会话级通知与
   `usage_update` 不续期（现状）。
 
@@ -108,14 +125,16 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
   误杀合法的长命令（e2e、构建）。暂停是唯一不误杀的选择。
 - `edit` 的执行是毫秒级的写盘，`pending` 静默基本都是参数生成。参数生成受输出 token 上限约束，10 分钟足够覆盖，
   同时保留对模型流真正中断的兜底。
-- `think`（委托）与 `other` 无法从 kind 判断阶段，取有界的 10 分钟。委托由 D6 的子帧续期覆盖长任务；`other` 的代价
-  见“风险”。
+- `other` 无法从 kind 判断阶段，取有界的 10 分钟；代价见“风险”。
+- `think`（委托）不套 10 分钟窗口：委托期间父流本来就静默，续期靠子代理帧（D6）。若给 `pending` 的委托 10 分钟，卡住的
+  子代理要 10 分钟才会被发现，而现状 45 秒就能发现；子代理里的长命令是否会被误取消，由 D6.3 的既有边界与 CodeAgent
+  侧补发 `in_progress` 解决，不在本文放宽。
 
 `in_progress` 永远优先。按 kind 推断只是为不发 `in_progress` 的 Agent 准备的兜底；Agent 一旦按规范发送
 `in_progress`，执行阶段由现有暂停规则覆盖，本表的第 2、3 行只影响参数生成阶段。
 
 与 `20261118` 否决的“为 CodeAgent 放宽首个窗口”的区别：那个方案全局放宽，会掩盖父流在没有任何工具时的静默。本文
-只在有未决工具这个可观察的状态下放宽，没有未决工具的静默仍按 45 秒起算。
+只在有未决的非委托工具这个可观察的状态下放宽，没有未决工具、或只有委托的静默仍按 45 秒起算。
 
 ## D2：execute 暂停后由谁兜底
 
@@ -123,7 +142,9 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 
 1. **Agent 自己的工具超时**：业界 Agent 都对命令执行设上限并把超时作为工具结果交还模型。CodeAgent 的 Bash 工具是否有
    默认超时、到期是否杀掉进程树，目前**没有直接证据**：用户会话中模型思考提到“timeout under 600s”，只说明工具定义
-   可能有上限 600 秒的参数。需要 CodeAgent 侧确认或实测。
+   可能有上限 600 秒的参数；CodeAgent 是闭源命令行，仓库里的抓包只有委托工具，没有 Bash 的超时帧。批准前用真实 CodeAgent
+   实测补上（工具定义里的 `timeout` 参数与默认值，不带 `timeout` 的命令跑过 2 分钟与 10 分钟时是否被终止、进程树是否随之
+   结束），结果登记在本节。
 2. **用户手动停止**：始终可用，也是执行阶段唯一由 Ora 保证的兜底。
 
 接受的代价：Agent 自身没有工具超时、命令又真的卡死时，本轮会一直等待到用户停止。相比之下，现行规则会在 45 秒取消
@@ -134,36 +155,77 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 到期后的流程保持 `session/cancel` → 等原请求回应 → 仅当回应为 `Cancelled` 且还有剩余尝试时重发。在收到
 `Cancelled` 之后、写出重发的 `session/prompt` 之前，增加一段收敛等待：
 
-1. 时长 2 秒，测试可注入。
-2. 等待期间用户停止或回合取消到达时，以停止为准，不重发（沿用现有“写出前最后检查回合取消”的规则）。
-3. 等待期间若收到本会话的回合帧（会话级通知以外的 `session/update` 或授权请求），说明 Agent 回应 `Cancelled` 后仍在
-   执行原尝试。此时不重发，按现有无进展失败路径结束本轮（`no_progress`，应答记为 `cancelled`），并记一条告警。
-   这些帧照常作为本轮内容记录与展示，不归入任何重试。
-4. 等待结束且没有回合帧时，按现状重发。
+1. **时长**：2 秒，测试可注入。收到下面第 3 条的阻止重发的帧时立即结束等待，不必等满。
+2. **停止优先**：等待期间用户停止或回合取消到达时，以停止为准，不重发（沿用现有“写出前最后检查回合取消”的规则）。
+3. **哪些帧阻止重发**：只有归属于被取消那次尝试的回合帧。它们说明 Agent 回应 `Cancelled` 后仍在执行原尝试：
+   - 父帧：没有有效子来源（含显式清除来源）的 `session/update`，即正文、思考、`plan` 与父工具的 `tool_call` /
+     `tool_call_update`；
+   - 授权请求：一律按父帧处理（CodeAgent 子代理的授权请求不带子来源，见 `20261118` 的已知限制）；
+   - 带有效子来源、且外层委托的 `toolCallId` 在被取消的尝试里仍是 `pending` 或 `in_progress` 的投影帧：委托仍在这次
+     尝试中运行。
 
-为什么需要：现状已经等待 `Cancelled` 回应，但用户会话中 CodeAgent 在回应 `Cancelled` 后，重发在 65–90 ms 内就以
+   不阻止重发的帧：会话级通知（现状，不算回合帧）；带有效子来源、但外层委托在被取消的尝试里已 `completed` / `failed`
+   的投影帧，即已经返回回执的后台委托随后发来的更新（`20261118` D6.2：与父尝试的进展无关，照常投递）；外层
+   `toolCallId` 缺失、不认识或来源无效的投影帧，因为无法归属。判定用被取消尝试的工具观察，重发写出之前不清除它，写出后随
+   新尝试清除（D1）。
+4. **等待期间的帧与授权**：收到的 `session/update` 照常作为本轮内容记录与展示，不论是否阻止重发。对迟到的授权请求回复
+   `Cancelled`，与取消收敛现有做法一致，不创建待用户处理的授权项；授权请求本身仍算阻止重发的父帧。
+5. **没有阻止重发的帧**：等待结束后按现状重发。下一次尝试的基础窗口从重发的 `session/prompt` 实际写出时起算，收敛等待
+   不占用该窗口。
+6. **有阻止重发的帧**：不重发，本轮以失败结束，`failure` 为独立的原因 `agent_not_stopped`（下文），并记一条告警，
+   记录等待内收到的帧的数量与类型（不记内容）。
+
+**失败原因与界面表现**（选“独立的失败原因”，不选“只换终态 detail”或 `no_progress` 加字段）：
+
+- `TurnEnded.failure` 为 `{code: agent_not_stopped, attempts, answer: cancelled}`，`attempts` 是这一轮已写给 Agent 的
+  `session/prompt` 次数，`answer` 恒为 `cancelled`。`stop_reason` 仍是 `cancelled`。它不是 `no_progress`：`no_progress`
+  说的是看门狗放弃一轮停滞的尝试，而这里 Agent 并没有停滞，是没有停下。
+- 运行时的失败错误带新的公共错误 `agent_not_stopped`（分类 `Unprocessable`，与 `agent_timed_out` 相同），标记 Agent 已
+  回应，所以会话是否保留仍按 `20261124` D2 与轮次进程栅栏判定，本文不改变。没有选择失败后保留的会话，终态 detail 仍是
+  `agent_turn_failed`。
+- 桌面聊天：这一轮显示为失败，沿用现有失败行（警告图标加公共错误对应的文案），文案与超时区分开，不显示“重试已耗尽”
+  样式（该样式只对 `agent_timed_out` 出现）。文案由 `errors.agent_not_stopped` 提供。建议文字：中文“Agent 在取消后仍在
+  继续执行这一轮，没有自动重发。它可能已经修改文件或仍在运行命令，请先检查，再重新发送。”；英文 “The agent kept
+  working after the turn was cancelled, so it was not re-sent automatically. It may already have changed files or still be
+  running commands. Check before sending again.” 具体措辞由实现与评审确定，必须说明三点：没有自动重发、Agent 可能仍在执行、
+  用户应先检查再发。
+- Thread 与 Controller：读到 `failure.code = agent_not_stopped` 的 Controller 按同样的三点自行展示；不认识这个码的
+  旧 Controller 按 `20261124` D4 把它当作 `internal` 展示，只是文案不如专用说明准确，不影响行为。
+- 选独立的失败原因而不是只换终态 detail 的原因：失败后保留会话时没有终态，detail 到不了用户；失败原因随 `TurnEnded` 进入
+  历史与 Thread，保留与不保留两种路径都能看到。不选在 `no_progress` 上加字段的原因：旧读者会把它显示成普通超时，正是要
+  区分开的东西。
+
+为什么需要等待：现状已经等待 `Cancelled` 回应，但用户会话中 CodeAgent 在回应 `Cancelled` 后，重发在 65–90 ms 内就以
 `Request was aborted.` 结束；同一会话中用户手动停止后 1 秒内发出的新消息正常完成。两条路径都复用同一 provider 会话，
-差别只在 `Cancelled` 到下一次 `session/prompt` 的间隔。2 秒按手动验证的 1 秒取一倍余量。第 3 条防止 Agent 没有真正
-停下时，重发让同一任务在 provider 内并行执行两份，带副作用的工具被执行两次。
+差别只在 `Cancelled` 到下一次 `session/prompt` 的间隔。2 秒按手动验证的 1 秒取一倍余量。第 3、6 条防止 Agent 没有真正
+停下时，重发让同一任务在 provider 内并行执行两份，带副作用的工具被执行两次。为什么只算归属于被取消尝试的帧：已经返回
+回执的后台委托的更新本来就与父尝试的进展无关，随时可能到达；把它们当作“Agent 没停”会让无关的后台输出把本可重发的一轮判成
+失败。代价是外层 id 缺失的投影帧也不阻止重发，这类帧若恰好来自仍在执行的原尝试，就落入下文“风险”里 D3 拦不住的那一类。
 
 ## D4：诊断
 
 超时告警（`prompt inactive; cancelling stalled attempt`）在现有字段之外记录：
 
 - 当时的计时方式：`base`、`pending_tool` 或 `paused`（暂停时不会到期，用于后续状态日志）；
-- 未决父工具按 kind 的计数，例如 `edit=1`。
+- 未决父工具按 kind 的计数，例如 `edit=1`；`pending` 的 `think` 也计入，它不影响计时方式，但进入诊断。
 
-不记录工具标题、`rawInput` 或命令。D3 第 3 条的告警记录收敛等待内收到的回合帧数量与类型。
+不记录工具标题、`rawInput` 或命令。D3 第 6 条的告警记录收敛等待内收到的回合帧数量与类型。
 
 ## 不变量
 
 1. `timeout` 策略下，存在 `in_progress` 父工具或 `kind = execute` 的 `pending` 父工具时不会因静默取消本次尝试。
-2. 存在其他 `pending` 父工具时，只有连续 10 分钟没有有意义的活动才会到期；该窗口不随尝试序号变化。
-3. 没有未决父工具时，窗口序列、重试次数与失败归因与本决策之前一致。
-4. 投影子工具不参与未决工具判定；子代理活动只按 `20261118` D6 续期，从不暂停父计时。
-5. 自动重发只在 Agent 回应 `Cancelled`、收敛等待结束且等待期间没有收到回合帧之后写出。
-6. 有限 `wait` 与 `unbounded` 的行为不受本决策影响。
-7. 诊断不记录模型内容、工具标题或工具参数。
+2. 存在 `kind` 既不是 `execute` 也不是 `think` 的 `pending` 父工具、且没有上一条的暂停条件时，只有连续 10 分钟没有有意义
+   的活动才会到期；该窗口不随尝试序号变化。
+3. 没有未决父工具、或未决的只有 `pending` 的 `think` 委托时，窗口序列、重试次数与失败归因与本决策之前一致；委托的卡住
+   仍在基础窗口（首次 45 秒）内被发现。
+4. 投影子工具不参与未决工具判定；子代理活动只按 `20261118` D6 续期，从不暂停父计时，续期重新计满的是当前适用的窗口。
+5. 计时方式切换时，新窗口从触发切换的事件起完整计满，不沿用切换前的截止时间。
+6. 自动重发只在 Agent 回应 `Cancelled`、收敛等待结束且等待期间没有收到归属于被取消尝试的回合帧之后写出；下一次窗口从写出
+   时起算。
+7. 收敛等待内收到阻止重发的帧时，本轮以 `agent_not_stopped` 结束，不记为 `no_progress`，不显示为超时；等待期间的授权请求
+   一律回复 `Cancelled`，不产生待用户处理的授权项。
+8. 有限 `wait` 与 `unbounded` 的行为不受本决策影响。
+9. 诊断不记录模型内容、工具标题或工具参数。
 
 ## 为什么不是这些替代方案
 
@@ -177,24 +239,37 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 | 取消自动重发，到期即结束本轮 | 与业界做法一致，模型请求重试本应由 Agent 负责。本次有意保留重发，先消除误判与重发竞态，是否移除另行决定 |
 | 保持现状，只等待 `Cancelled` 回应后立即重发 | 用户会话中重发在 65–90 ms 内失败，自动重发对 CodeAgent 必然无效 |
 | 用自适应的安静期（等待直到若干秒无帧）代替固定 2 秒 | 需要再定一个上限，且在 Agent 持续发帧时仍要决定是否重发；固定等待加“期间有帧即不重发”更简单，结论也明确 |
+| `think`（委托）也用 10 分钟的未决工具窗口 | 子代理里长时间无帧的单个工具不再被误取消；但卡住的子代理要 10 分钟才被发现，现状 45 秒；owner 结论要求委托保持 `20261118` D6 |
+| 收敛等待内收到帧时记为 `no_progress`，只在日志里区分 | 不新增码；但旧读者与桌面聊天都把它显示成普通超时，用户不知道 Agent 可能还在执行 |
+| 只给终态 detail 新值，不新增失败原因 | 不改 `TurnFailureCode`；但选择失败后保留的会话没有终态，detail 到不了用户 |
+| 收敛等待内任何投影帧（包括已返回回执的后台委托的更新）都阻止重发 | 判定最简单，对归属不确定的帧保守；但无关的后台输出会让本可重发的一轮失败，且 `20261118` D6.2 已明确这类更新与父尝试的进展无关 |
 | `other` 也暂停 | 覆盖长时间运行的 MCP 工具，但 `other` 也是缺省值，覆盖面过宽，会让所有未声明 kind 的工具失去兜底 |
 
 ## 风险与本决策未解决的问题
 
 - **`other` 工具在不发 `in_progress` 的 Agent 下仍可能被误杀**：MCP 工具一律为 `other`，执行超过 10 分钟会被取消。
   需要更长等待的场景可选择 `unbounded`；根本解决依赖 Agent 发送 `in_progress`。
-- **kind 由 Agent 声明**：把 shell 标为 `other` 的 Agent 会退回 10 分钟窗口，不会比现状更差。
+- **kind 由 Agent 声明**：把 shell 标为 `other` 的 Agent 会退回 10 分钟窗口，不会比现状更差；把委托标为 `think` 之外的 kind
+  的 Agent，委托会落入 10 分钟窗口，卡住的发现推迟到 10 分钟。
 - **残留的 `pending` 工具会让计时长期暂停**：Agent 漏发 `execute` 工具的终态时，本轮剩余时间都不会因静默到期。这与现有
   `in_progress` 漏发终态的风险相同，回合结束时由既有收束规则处理。
+- **D3 拦不住静默继续执行**：D3 只能发现收敛等待内仍在发帧的 Agent。若 CodeAgent 回应 `Cancelled` 后继续执行原尝试，而这
+  2 秒内恰好没有任何帧（例如一个长命令仍在运行、一份文件仍在生成），第 3 条看不到任何东西，重发照常发生，原尝试与重发
+  在同一 provider 会话里并行，带副作用的工具会被执行两次。本决策不能防止这种情况。用户会话里的现象与此一致：取消 28 分钟
+  后 CodeAgent 描述了一份它声称已写完的文件，而 Ora 历史中取消之后没有任何帧（空闲期回合帧按设计被丢弃）。**是否真的发生
+  待取证**：批准前在真实 CodeAgent 上测 `Cancelled` 之后原尝试是否仍在执行、是否还有帧或副作用，结果登记在本节；若成立，
+  需要 CodeAgent 侧在真正停下后才回应 `Cancelled`，或后续决策升级停止手段。
+- **`agent_not_stopped` 之后的会话**：这一轮结束时 Agent 可能仍在执行，会话按 `20261124` 与栅栏的判定保留，用户手动再发
+  新消息时，原尝试可能仍在运行；栅栏只管这一轮新起且仍存活的进程，不管 Agent 自己的模型流。展示文案要求用户先检查再发。
+  之后原尝试迟到的回合帧属于空闲期帧，按设计丢弃，不会出现在界面上。
+- **旧 Controller 的展示**：不认识 `agent_not_stopped` 的 Controller 把它当作 `internal` 展示，文案不准确但行为不变；cloud
+  的 Thread 展示与文案需要随后补齐。
 - **CodeAgent 的错误以正文返回**：`[Session Error] Request was aborted.` 作为 `agent_message_chunk` 发出，并以
   `end_turn` 结束，在协议上是一次正常完成。Ora 不按文本识别错误；应由 CodeAgent 改为返回 JSON-RPC 错误。
-- **CodeAgent 是否在 `Cancelled` 之后继续执行原尝试**：用户会话中，取消 28 分钟后 CodeAgent 描述了一份它声称已写完的
-  文件，而 Ora 历史中取消之后没有任何帧（空闲期回合帧按设计被丢弃）。尚待在用户机器上确认该文件是否存在；D3 第 3 条
-  只能发现收敛等待内仍在发帧的情况。
 - **留给后续决策**：
   - 是否移除自动重发，改为到期即结束本轮并提示用户（与业界一致）；
-  - Agent 回应 `Cancelled` 后仍在执行时，停止按钮如何升级（关闭会话或结束 Agent 进程），与
-    [取消未确认后迟到更新进入新发送](https://github.com/ora-space/circus/issues/1392)相关；
+  - Agent 回应 `Cancelled` 后仍在执行时，停止按钮如何升级（关闭会话或结束 Agent 进程），与取消未确认后迟到更新进入新发送
+    的处理相关；
   - 10 分钟对慢速模型是否足够，需要按真实分布调整。
 - **CodeAgent 侧长期契约**：工具开始执行时发送 `in_progress`；`session/cancel` 在内部执行真正停止后再以 `Cancelled`
   回应；失败以 JSON-RPC 错误返回；Bash 工具的默认超时与杀进程树行为需写明。CodeAgent 发送 `in_progress` 后，
@@ -202,14 +277,22 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 
 ## 落地顺序
 
-1. **ADR 评审（`proposed` → `approved`）**：确认 D1 的 kind 划分、10 分钟与 2 秒两个取值，以及 D3 第 3 条的失败语义；
-   批准时在 [`session-execution.md`](../../../test-cases/node/agent-runtime/session-execution.md) 补充核心用例。
+1. **ADR 评审（`proposed` → `approved`）**：确认 D1 的 kind 划分（含委托保持 D6）、10 分钟与 2 秒两个取值、D3 的归属判定与
+   `agent_not_stopped` 的失败语义；补上 D2 与风险里的两项取证；批准时在
+   [`session-execution.md`](../../../test-cases/node/agent-runtime/session-execution.md) 补充核心用例，并在
+   [失败原因用例](../../../test-cases/node/protocol/turn-failure-reason.md)登记新码，`20261124` 标题下补历史决策提示。
 2. **实现**：desktop 修改 `PromptLiveness` 的计时选择与 `limits.rs` 常量（未决工具窗口、收敛等待均可注入），在
-   `prompt_retry.rs` 加收敛等待，更新中英文运行时文档。测试全部注入短时长或使用暂停时钟：OpenCode 写文件序列
-   （`pending` 静默后 `in_progress`）不取消；CodeAgent bash 序列（`pending`、`execute`、长静默）不取消；`edit`
-   静默超过未决工具窗口时取消；没有工具时静默超过基础窗口时取消；收敛等待后正常重发；等待期间收到回合帧则不重发并
-   以无进展失败结束。
+   `prompt_retry.rs` 加收敛等待与归属判定，`ora-history` 与公共错误契约新增 `agent_not_stopped`，聊天界面增加对应文案，
+   更新中英文运行时文档。测试全部注入短时长或使用暂停时钟：
+   - OpenCode 写文件序列（`pending` 静默后 `in_progress`）不取消；CodeAgent bash 序列（`pending`、`execute`、长静默）不取消；
+   - `edit` 静默超过未决工具窗口时取消；没有工具时静默超过基础窗口时取消；
+   - `pending` 的 `think` 委托没有子帧时按基础窗口取消，有子帧（按 `s1_complete` 的间隔）时续期不取消，不进入 10 分钟窗口；
+   - `execute` 与 `edit` 同时 `pending`，`execute` 结束后 `edit` 从该时刻起获得完整 10 分钟；
+   - 收敛等待后没有帧时正常重发，下一次窗口从写出时起算，等待不占用它；
+   - 等待内收到父帧、授权请求、委托仍未结束的子帧时不重发，本轮以 `agent_not_stopped` 结束，授权请求得到 `Cancelled`、不产生
+     授权项；已返回回执的后台委托的更新与会话级通知不阻止重发；
+   - 聊天界面显示专用文案，不显示“重试已耗尽”样式。
 3. **落地（`implemented`）**：按最终实现同步本文与核心用例证据。
 
-从实现合入起，`timeout` 策略下长时间的参数生成（10 分钟内）与任意时长的 `execute` 工具不再被静默取消；没有未决工具时
-的静默检测、`wait`/`unbounded`、授权等待、手动停止与取消收敛保持不变。
+从实现合入起，`timeout` 策略下长时间的参数生成（10 分钟内）与任意时长的 `execute` 工具不再被静默取消；没有未决工具、
+或只有委托时的静默检测、`wait`/`unbounded`、授权等待、手动停止与取消收敛保持不变。
