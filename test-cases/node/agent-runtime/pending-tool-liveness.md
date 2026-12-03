@@ -23,7 +23,7 @@
 
 `timeout` 策略下用暂停时钟和注入的短窗口驱动：CodeAgent 形态的序列（`pending` 的 `execute` 后长静默）；OpenCode 形态
 （`pending` 的 `edit` 静默后 `in_progress`）；`edit` 静默超过未决工具窗口；没有工具时静默超过基础窗口；`pending` 的 `think`
-委托没有子帧与有子帧；`execute` 与 `edit` 同时 `pending`，`execute` 结束；委托与非委托的 `pending` 工具并存。
+委托没有子帧与有子帧；`execute` 与 `edit` 同时 `pending`，`execute` 结束；委托与非委托的 `pending` 工具并存；上述各序列到期时检查超时告警的字段。
 
 ### 必须成立
 
