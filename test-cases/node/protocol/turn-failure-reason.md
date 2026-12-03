@@ -2,7 +2,8 @@
 
 依据[一轮的失败与取消分开记录决策](../../../decisions/node/protocol/20261124-turn-failure-reason-distinct-from-cancel.md)
 （`approved`）。本文的 15 个核心用例与该决策“验证义务”一节的 15 条一一对应，用例标题前的编号
-就是验证义务的编号。决策尚未实现，所有义务都是 `Missing`。该决策对取消决策验证义务 6、18、19、20、30 的修改登记在
+就是验证义务的编号。决策尚未实现，所有义务都是 `Missing`。[未决工具静默窗口决策](../../../decisions/node/agent-runtime/20261203-pending-tool-liveness-by-kind.md)
+（`approved`）为失败码集合新增 `agent_not_stopped`，不占上表编号，见文末对应用例。该决策对取消决策验证义务 6、18、19、20、30 的修改登记在
 [取消一轮用例](cancel-turn-and-keep-session.md)的对应用例中；取消、静止条件与栅栏的既有义务见取消一轮用例与
 [轮次进程栅栏用例](turn-process-fence.md)，本文不推导它们的证据。
 
@@ -537,3 +538,37 @@ Node 在失败的 `TurnEnded` 之后、结论之前重启，Controller 一直等
 ### 决策依据
 
 D6，不变量 7；[取消决策](../../../decisions/node/protocol/20261116-cancel-turn-and-keep-session-after-turn-ends.md) D3（重启沿用结束决定）、D4（账本持续不可写）。
+
+## A resend blocked by frames from the cancelled attempt fails as agent not stopped
+
+### 风险
+
+看门狗取消后 Agent 回应 `Cancelled` 却仍在发回合帧，运行时仍然重发，或者把这一轮记成 `no_progress` 或普通超时，排查方向
+错误；或者旧读者拒绝读取带新码的历史。
+
+### 前置状态与触发
+
+看门狗到期，Agent 回应 `Cancelled`，收敛等待内收到归属于被取消尝试的回合帧；另用只认识既有失败码的读者读取这条
+`TurnEnded`。
+
+### 必须成立
+
+- 不再写出 `session/prompt`；`failure` 为 `{code: agent_not_stopped, attempts, answer: cancelled}`，`attempts` 等于这一轮已
+  写出的 `session/prompt` 次数，`stop_reason` 仍是 `cancelled`；
+- 公共错误与 `failure.code` 同名，旧读者按 `20261124` D4 把未知码读成 `internal`，不拒绝历史；
+- 终态 detail 仍是 `agent_turn_failed`，是否保留会话仍按 `20261124` D2 与轮次进程栅栏判定。
+
+### 禁止结果
+
+重发；失败码为 `no_progress`；`answer` 不是 `cancelled`；旧读者因新码拒绝读取历史。
+
+### 验证义务与证据
+
+| 义务 | 直接证据与缺口 | 状态 |
+| --- | --- | --- |
+| 新码的写出内容与旧读者兼容 | 尚未实现，无直接证据；完整的场景用例见[未决工具静默窗口与重发前收敛](../agent-runtime/pending-tool-liveness.md) | Missing |
+
+### 决策依据
+
+[`20261203`](../../../decisions/node/agent-runtime/20261203-pending-tool-liveness-by-kind.md) D3，不变量 7；
+[`20261124`](../../../decisions/node/protocol/20261124-turn-failure-reason-distinct-from-cancel.md) D2、D4、D5。
