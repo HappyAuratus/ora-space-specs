@@ -8,7 +8,7 @@
 
 | 用例 | 对应不变量 |
 | --- | --- |
-| [A Pending Tool Chooses The Silence Window By Its Kind](#a-pending-tool-chooses-the-silence-window-by-its-kind) | 1–5、9 |
+| [A Pending Tool Chooses The Silence Window By Its Kind](#a-pending-tool-chooses-the-silence-window-by-its-kind) | 1–5、9、10 |
 | [A Resend Waits For The Agent To Settle And Only Frames From The Cancelled Attempt Block It](#a-resend-waits-for-the-agent-to-settle-and-only-frames-from-the-cancelled-attempt-block-it) | 6、7 |
 | [A Turn That Ended As Agent Not Stopped Never Continues On The Old Channel](#a-turn-that-ended-as-agent-not-stopped-never-continues-on-the-old-channel) | 7、8 |
 
@@ -33,12 +33,14 @@
 - 没有未决父工具、或只有 `pending` 的 `think` 委托时，窗口序列与失败归因与改动前一致，委托由子代理帧续期并按当前适用的
   窗口计满；
 - `execute` 结束后仍 `pending` 的 `edit` 从该时刻起获得完整的未决工具窗口；
-- 投影子工具不参与未决工具判定，从不暂停父计时；有限 `wait` 与 `unbounded` 不受影响。
+- 投影子工具不参与未决工具判定，从不暂停父计时；有限 `wait` 与 `unbounded` 不受影响；
+- 超时告警在现有字段之外记录当时的计时方式（`base`、`pending_tool` 或 `paused`）与未决父工具按 kind 的计数（`pending` 的
+  `think` 也计入），不包含工具标题、`rawInput`、命令、参数和模型内容。
 
 ### 禁止结果
 
 `pending` 的 `execute` 因静默被取消；`pending` 的 `think` 委托进入 10 分钟窗口；没有工具时静默放宽到未决工具窗口；切换后沿用
-旧截止时间；子工具暂停了父计时。
+旧截止时间；子工具暂停了父计时；超时告警缺少计时方式或 kind 计数，或带出工具标题、参数、命令或模型内容。
 
 ### 验证义务与证据
 
@@ -48,10 +50,11 @@
 | 其他 kind 的未决工具使用未决工具窗口，到期与续期 | 尚未实现，无直接证据 | Missing |
 | 没有未决工具、只有 `think` 委托时保持基础窗口，子帧续期 | 尚未实现，无直接证据 | Missing |
 | 切换计时方式时新窗口从触发事件起计满 | 尚未实现，无直接证据 | Missing |
+| 超时告警记录计时方式与未决工具 kind 计数，不含工具标题、参数和模型内容 | 尚未实现，无直接证据 | Missing |
 
 ### 决策依据
 
-D1、D2，不变量 1–5、9。
+D1、D2、D4，不变量 1–5、9、10。
 
 ## A Resend Waits For The Agent To Settle And Only Frames From The Cancelled Attempt Block It
 
