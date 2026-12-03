@@ -55,7 +55,7 @@
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
 | 逐一验证登记映射的 harness 在创建并对话、重启后 load/resume 并再对话一轮后，原生会话 id 始终与绑定一致、未另开会话，列表始终标注 `ora` 且恢复命令被拒绝；记录插件、适配器与 CLI 版本。 | Covered | Windows 官方 Marketplace 真机核验。`official/ora-space.claude` 0.4.18（claude-agent-acp 0.113.0、Claude Code CLI 2.1.331）与 `official/ora-space.opencode` 0.7.0-opencode2.1（直接转发 ACP 给捆绑的 OpenCode CLI 2.0.32）。[单轮核验](https://github.com/ora-space/circus/issues/1725#issuecomment-7312408206) 核对绑定 id 与 Claude 转录文件名、OpenCode 会话主键相等，并验证列表归属及恢复命令拒绝。[重启续聊核验](https://github.com/ora-space/circus/issues/1743#issuecomment-7341662921) 核对 Claude 续写同一个转录文件且 `sessionId` 保持不变、OpenCode 消息追加到同一会话且未新增会话行，列表仍标 `ora` 且恢复命令仍被拒绝。 |
-| 适配器改写 id 且没有经核验的映射时，断言该 harness 一律拒绝生成恢复命令。 | Missing | 尚无直接证据。适配器升级后重跑真插件核验只能发现 id 不一致：当前登记表 [`registered_harness`](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L356) 只按完整 `agent_ref` 登记到 harness 并按 id 匹配，没有「拒绝整个 harness」的登记项，id 不一致时未匹配的会话仍标 `external` 并照常生成恢复命令。发现不一致且没有经核验的映射时，还须改登记（登记经核验的 id 映射，或登记为拒绝该 harness），并直接调用后端验证该 harness 的恢复命令一律被拒绝。现有投影失败用例只覆盖会话仓库读取失败。 |
+| 适配器改写 id 且没有经核验的映射时，断言该 harness 一律拒绝生成恢复命令。 | Missing | 尚无直接证据。适配器升级后重跑真插件核验用于发现 id 不一致：当前登记表 [`registered_harness`](https://github.com/ora-space/desktop/blob/f2e660d33dc7fb144b02dbce8d0b621547570e78/crates/backend/src/native_session.rs#L356) 只按完整 `agent_ref` 登记到 harness 并按 id 匹配，没有「拒绝整个 harness」的登记项，id 不一致时未匹配的会话仍标 `external` 并照常生成恢复命令。发现不一致后，若能登记经核验的 id 映射，须直接调用后端验证 Ora 自建会话的恢复命令被拒绝、符合恢复条件的外部会话仍可生成命令；若没有经核验的映射，须登记为拒绝该 harness，并直接调用后端验证该 harness 的恢复命令一律被拒绝。现有投影失败用例只覆盖会话仓库读取失败。 |
 
 ## Incomplete or unknown attribution projections fail closed
 
