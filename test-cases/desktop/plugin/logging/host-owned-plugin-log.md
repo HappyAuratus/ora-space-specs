@@ -92,8 +92,8 @@
 | 身份隔离与重开持久化（默认值本身见下面两行） | `crates/plugin-lifecycle/src/log_level_tests.rs`：`levels_default_to_info_persist_and_stay_per_identity` | Covered |
 | 没有保存级别的插件默认 DEBUG，已保存的级别（含显式 INFO）原样保留 | 尚无直接证据；上一行的测试仍断言默认 INFO | Missing |
 | 回退不写入：启动、读取、打开设置页、安装与升级后 `log-levels.json` 没有新增条目，已保存的级别不被迁移 | 尚无直接证据 | Missing |
-| 回退边界：条目的级别值不受支持、文件不是合法 JSON 或读不出时，有效阈值为 DEBUG、设置只读、原文件字节不变 | 现有 `log_levels/tests.rs` 覆盖这些文件的保护与字节不变，但断言的默认值是 INFO；DEBUG 回退尚无直接证据 | Missing |
-| 删除数据卸载之后该插件回到 DEBUG，保留数据卸载保留已保存的级别 | `log_level_tests.rs`：`uninstall_disposition_decides_whether_the_level_survives` 目前断言回到 INFO | Missing |
+| 回退边界：条目的级别值不受支持、文件不是合法 JSON 或读不出时，有效阈值为 DEBUG、设置只读、原文件字节不变 | 现有 `log_levels/tests.rs` 已直接覆盖这些文件的保护（设置只读）与原字节不变；仍缺有效阈值回退为 DEBUG 的直接证据（相关断言目前针对的是 INFO） | Partial |
+| 删除数据卸载之后该插件回到 DEBUG，保留数据卸载保留已保存的级别 | `log_level_tests.rs`：`uninstall_disposition_decides_whether_the_level_survives` 已直接覆盖保留数据卸载保留已保存的级别；仍缺删除数据卸载后回到 DEBUG 的直接证据（该断言目前回到 INFO） | Partial |
 | 运行中设置送达及过滤阈值生效 | 同文件：`launch_receives_the_reserved_directory_and_a_live_level`；`crates/plugin-runtime/src/plugin_log/pipeline_tests.rs`：`applies_the_live_threshold_as_a_floor_without_restart`；仍缺真实 Host 到插件落盘的整链证据 | Partial |
 | retain/delete 处置与清除失败报告 | `crates/plugin-lifecycle/src/log_level_tests.rs`：`uninstall_disposition_decides_whether_the_level_survives`、`delete_uninstall_rolls_back_every_tree_when_the_level_clear_fails` | Covered |
 | 设置写入失败、并发设置及卸载竞争的一致性 | 尚无完整故障/竞争证据 | Missing |
