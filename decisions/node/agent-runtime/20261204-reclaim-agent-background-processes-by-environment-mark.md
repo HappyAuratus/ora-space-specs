@@ -167,7 +167,7 @@ Desktop 结束一次 provider 会话登记时回收，顺序是先沿用现有�
 |---|---|---|---|
 | E1 | `stop_session` → `RuntimeCommand::Stop`：空闲时 `stop_unload`；轮次中、MCP 刷新中经 `isolate_channel` | 用户或工作流停止会话 | 回收 |
 | E2 | `delete_session`（经同一个 `Stop`） | 删除会话 | 回收 |
-| E3 | 管理者丢弃 actor 时的 `release` | 切换 Agent、替换或删除会话行 | 回收旧登记；切换 Agent 时新登记先于旧回收开始，见下文 |
+| E3 | 切换 Agent 时 `rebind_to_provider` 经 `stop_actor` 发送 `RuntimeCommand::Stop`，沿用 E1 的收尾；管理者直接丢弃 actor 时经 `release` 收尾 | 切换 Agent、替换或删除会话行 | 回收旧登记；切换 Agent 时新登记先于旧回收开始，见下文 |
 | E4 | `SessionControl::QueueOverflow`：空闲时 `unload`，轮次开始前、轮次中、MCP 刷新中经 `isolate_channel` | Ora 侧事件队列溢出 | 回收 |
 | E5 | 发送 `session/prompt` 失败后的 `isolate_channel` | Agent 已不可达 | 回收 |
 | E6 | 取消后 Agent 没有回应、通道不可复用（`turn_cancel_unanswered`）后的 `isolate_channel` | 取消未被确认 | 回收 |
@@ -177,8 +177,8 @@ Desktop 结束一次 provider 会话登记时回收，顺序是先沿用现有�
 | E10 | 宿主关闭命令、事件或控制通道（`CommandsClosed`、`EventsClosed`、`ControlsClosed`） | 宿主结束会话或退出 | 回收 |
 | E11 | MCP 刷新失败：Agent 不支持 `session/load` 却有待交付的 MCP、`session/load` 请求失败、超时或回应确认失败 | 刷新失败，会话转为已停止 | 回收 |
 | E12 | `replace_stale_session`：恢复的会话首条消息证明 provider 已不持有它 | 旧登记作废，随即新建 provider 会话 | 回收旧登记；新登记取新的起点 |
-| E13 | `SessionControl::ConnectionLost`：空闲、轮次中、MCP 刷新中、标题轮询中（`run_title_poll`）；附着中且 provider 会话 id 已知时 | Agent 连接丢失，包括 Agent 进程被替换 | 回收；这条入口直接 `mark_stopped`，不经过 `close_provider_session`，实现须单独覆盖。标题轮询中的 `QueueOverflow` 经 `isolate_channel`，属于 E4 |
-| E14 | 附着时已知 id 的恢复失败：`restore_provider_session` 的 `session/load` 请求或回应失败、超时（先发 `session/cancel`）、收到权限请求、连接丢失或队列溢出；`attach` 随后 `rebuild_provider_session` 新建 provider 会话，须保留 provider 身份时直接返回错误 | 恢复失败，改用新会话或这次发送失败 | 先回收这次恢复的登记，再发新会话的 `session/new`；新登记取新的起点 |
+| E13 | 已附着后的 `SessionControl::ConnectionLost`：空闲、轮次中、MCP 刷新中、标题轮询中（`run_title_poll`） | Agent 连接丢失，包括 Agent 进程被替换 | 回收；这些路径直接或经失败处理进入 `mark_stopped`，绕过 `close_provider_session`，实现须单独覆盖。标题轮询中的 `QueueOverflow` 经 `isolate_channel`，属于 E4 |
+| E14 | 附着时已知 id 的恢复失败：`restore_provider_session` 的 `session/load` 请求或回应失败、超时（先发 `session/cancel`）、收到权限请求、连接丢失、事件或控制通道关闭、队列溢出 | 恢复失败后由 `attach_provider_session_for` 调用 `rebuild_provider_session`；须保留 provider 身份时直接返回错误 | 回收这次恢复的登记；需要重建时，回收返回后再发 `session/new`，新登记取新的起点 |
 
 不回收：
 
@@ -199,9 +199,10 @@ actor 才处理下一条命令，所以同一会话**在同一代插件上**重�
 让开发服务器继续写它没有意义；回收的结果不改变停止的结果（D6）。
 
 切换 Agent 是例外，不改变现有顺序：`switch_agent` 先在目标 Agent 上 `create_provider_session` 建好新登记，确认能切换之后
-才由 `rebind_to_provider` 停掉旧 actor（E3），旧回收在这之后发生。新登记先于旧回收开始，但两者不冲突：新旧登记属于不同的
-插件，进程带不同的 `ORA_PLUGIN_PROCESS` token，旧回收按条件 1 认领不到新登记的进程；新 Agent 若声明了同名变量，值也是另一个
-provider 会话 id。为保住围栏而把旧回收提前到新建之前，会让切换失败时旧会话的后台进程已被白白结束，所以不这样做。
+才由 `rebind_to_provider` 经 `stop_actor` 停掉旧 actor（E3，沿用 E1 的停止收尾），旧回收随后发生。新登记先于旧回收开始，
+但两者不冲突：新旧登记属于不同的插件，进程带不同的 `ORA_PLUGIN_PROCESS` token。即使两个插件声明同名变量并返回相同的
+provider 会话 id，不同的 token 也足以让旧回收按条件 1 排除新登记的进程。保留这个顺序可让目标 Agent 附着失败时，旧会话及其
+后台进程继续可用；为保住围栏而把旧回收提前到新建之前，会让切换失败时旧会话的后台进程已被白白结束，所以不这样做。
 
 ### 认领：四个条件同时成立
 
@@ -374,8 +375,8 @@ provider 会话 id。为保住围栏而把旧回收提前到新建之前，会�
 
 - **误杀用户想保留的进程**：会话关闭时共享守护进程、开发服务器会被一起结束（D5）。这是有意的，需要在用户文档里写明。
 - **回收时机的覆盖面**：D3 的“登记结束”采用宽范围，Agent 出错、超时、调用方断开都会结束这个会话起的开发服务器。入口按
-  当前代码逐项列在 D3（E1–E14）；`ConnectionLost`（含标题轮询中）不经过 `close_provider_session`，附着时恢复失败随即重建也不经过
-  停止路径，最容易漏。以后新增放弃通道的路径时要同步
+  当前代码逐项列在 D3（E1–E14）；已附着后的 `ConnectionLost`（含标题轮询中）不经过 `close_provider_session`，附着时恢复失败（含
+  等待 `session/load` 时断线）随即重建或直接返回错误也不经过停止路径，最容易漏。以后新增放弃通道的路径时要同步
   本 ADR 与用例。
 - **变量名依赖 Agent 版本**：声明的变量是 Agent 的内部约定，它改名或不再设置时，会话级回收静默失效，只剩插件级兜底。插件
   随 Agent 版本维护这个声明，实现运行要用插件内置的 OpenCode 版本复测。
