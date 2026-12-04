@@ -6,7 +6,7 @@
 
 ### 风险
 
-若 `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 未从同一规范化目录派生（例如数据根经过符号链接，或 Windows 保留 `\\?\` 扩展前缀导致子 CLI 兼容失败），插件直接按变量值写入会被 Deno 拒绝或子 CLI 报错；若写权限范围超出插件自有数据目录或在路径含逗号/无法规范化时降级为无限制 `--allow-write`，插件 Deno 代码可能误写目录外文件且无法随卸载清理。
+若 `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 未从同一规范化目录派生（例如数据根经过符号链接，或 Windows 保留 `\\?\` 扩展前缀导致子 CLI 兼容失败），插件直接按变量值写入会被 Deno 拒绝或子 CLI 报错；若含逗号的数据目录未做双逗号转义，Deno 会把路径拆成前缀路径导致写权限越界或启动失败；若在路径无法规范化时降级为无限制 `--allow-write`，插件 Deno 代码可能误写目录外文件且无法随卸载清理。
 
 ### 前置状态
 
@@ -24,14 +24,14 @@ Desktop 宿主启动已安装的 Agent 插件；插件进程读取 `ORA_PLUGIN_D
 - 无论数据根是普通路径还是经符号链接解析，插件直接按 `ORA_PLUGIN_DATA_DIR` 在目录内建子目录并写文件均成功。
 - 插件 Deno 代码向数据目录之外写文件被 Deno 拒绝（`NotCapable` / `PermissionDenied`）。
 - 源文件位于数据目录之外时，即使在同一卷上，`Deno.link` 仍被 Deno 拒绝（`NotCapable`）。
-- 数据目录无法规范化或规范化路径含逗号时，启动直接失败，不降级为无路径限制的 `--allow-write`。
+- 含逗号的数据目录路径经双逗号 `,,` 转义后正常启动，插件可在该目录内写入，而逗号前的前缀目录与目录外写入均被 Deno 拒绝；数据目录无法规范化时启动直接失败，不降级为无路径限制的 `--allow-write`。
 
 ### 禁止结果
 
 - `ORA_PLUGIN_DATA_DIR` 指向未解析的符号链接别名或携带 Windows `\\?\` 前缀。
 - 环境提供者或宿主继承环境中的 `ORA_PLUGIN_DATA_DIR` 覆盖宿主数据目录。
-- 插件 Deno 代码成功写入数据目录之外的路径。
-- 含逗号或无法规范化的路径退化为无路径限制的 `--allow-write`。
+- 插件 Deno 代码成功写入数据目录之外的路径（包括含逗号路径被拆分后的前缀目录）。
+- 无法规范化的路径退化为无路径限制的 `--allow-write`。
 
 ### 验证义务与证据
 
@@ -40,7 +40,7 @@ Desktop 宿主启动已安装的 Agent 插件；插件进程读取 `ORA_PLUGIN_D
 | Desktop 启动 Agent 插件时从同一规范化目录派生 `ORA_PLUGIN_DATA_DIR`（Windows 无 `\\?\`）与 `--allow-write`，且覆盖 provider/继承同名键 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
 | 数据根经符号链接解析及 Windows 普通路径下，插件直接按 `ORA_PLUGIN_DATA_DIR` 写入目录内成功 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
 | 插件 Deno 代码向数据目录外写入被拒绝（`NotCapable` / `PermissionDenied`），且目录外源文件硬链接被拒绝 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 数据目录无法规范化或路径含逗号时启动失败，不降级为无限制 `--allow-write` | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 含逗号的数据目录路径经 `,,` 转义正常启动且前缀目录与目录外写入均被拒；路径无法规范化时启动失败，不降级为无限制 `--allow-write` | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
 
 ### 决策依据
 

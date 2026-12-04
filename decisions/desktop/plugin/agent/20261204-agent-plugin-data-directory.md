@@ -39,7 +39,7 @@ Agent 插件在驱动子 CLI 进程时，存在两类 `ora/storage/*` 无法满�
 在 Desktop 宿主启动 `PluginContribution::Agent(_)` 进程时：
 
 1. **启动前确保目录存在**：沿用 `PluginDataDirectories::ensure(&plugin_id)`，在构造启动请求前幂等创建 `<data-dir>/plugins/data/<namespace>/<name>/` 及其 `downloads/` 子目录；创建失败则按既有启动失败路径终止启动。
-2. **仅对该目录追加写权限**：在 Agent 插件既有权限集合（`--allow-run`、`--allow-read`、`--allow-env`、`--allow-net`）之外，仅追加一条 `DenoPermission::AllowWrite(data_dir)`，经 `to_flag()` 规范化后渲染为 `--allow-write=<canonical-data-dir>`。若路径无法规范化或规范化路径包含逗号 `,`（Deno 将逗号解析为多路径分隔符且无转义语法），启动直接失败，不降级为无路径限制的 `--allow-write`。
+2. **仅对该目录追加写权限**：在 Agent 插件既有权限集合（`--allow-run`、`--allow-read`、`--allow-env`、`--allow-net`）之外，仅追加一条 `DenoPermission::AllowWrite(data_dir)`，经 `to_flag()` 规范化后渲染为 `--allow-write=<canonical-data-dir>`。若规范化路径包含逗号 `,`，按 Deno CLI 权限列表语法转义为双逗号 `,,`，确保含逗号的现有用户主目录仍作为单个目录权限生效且不会拆分成前缀路径泄漏权限；若路径无法规范化，启动直接失败，不降级为无路径限制的 `--allow-write`。
 3. **环境变量注入与优先级**：从 Deno 写权限所用的同一规范化目录派生 `ORA_PLUGIN_DATA_DIR=<plugin-data-dir>`，避免将经过符号链接的路径别名交给插件（实测 Deno 2.9.5 仅授权真实目录时，经指向同一目录的符号链接路径写入会被拒绝）。Windows 上的变量值使用不带 `\\?\` 扩展路径前缀的普通绝对路径，并在进程级用例中直接用该变量值写入验证。若环境提供者（`ChildProcessEnvironmentProvider`）或宿主继承环境中存在同名键 `ORA_PLUGIN_DATA_DIR`（含大小写变体），宿主注入值必须覆盖它，确保落盘位置由宿主单一决定。
 4. **严格按插件类型隔离**：
    - `PluginContribution::Agent(_)`（Desktop 宿主）：注入 `ORA_PLUGIN_DATA_DIR` 并追加 `DenoPermission::AllowWrite(data_dir)`。
@@ -88,7 +88,7 @@ Desktop（`crates/backend/src/plugin.rs`）与 Node（`apps/ora-node/src/session
 
 1. Desktop 启动 Agent 插件前，`<data-dir>/plugins/data/<namespace>/<name>/` 已存在，且 `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 从同一个规范化目录派生（Windows 上变量值不含 `\\?\` 扩展前缀）；即使数据根经过符号链接，插件直接按变量值写入仍能成功。
 2. Desktop 为 Agent 插件渲染的 Deno 写权限标志仅覆盖该插件自身数据目录（`--allow-write=<canonical-data-dir>`）；插件 Deno 代码向该目录之外写入文件仍被 Deno 拒绝（`NotCapable` / `PermissionDenied`）。
-3. 宿主注入的 `ORA_PLUGIN_DATA_DIR` 优先于环境提供者及宿主继承环境中的同名键；若规范化失败或路径含逗号，启动必须失败而不得退化为无路径限制的 `--allow-write`。
+3. 宿主注入的 `ORA_PLUGIN_DATA_DIR` 优先于环境提供者及宿主继承环境中的同名键；含逗号的数据目录路径通过双逗号 `,,` 转义为单个权限项（不因逗号拆分泄漏前缀目录写权限），若规范化失败则启动必须失败而不得退化为无路径限制的 `--allow-write`。
 4. 非 Agent 插件（包括 Workbench 及所有无进程类型）不获得任何 `--allow-write` 标志，且最终进程环境中不含 `ORA_PLUGIN_DATA_DIR`。
 5. Node 宿主启动 Agent 插件时不追加 `DenoPermission::AllowWrite`，并从最终进程环境排除 `ORA_PLUGIN_DATA_DIR`（包括宿主继承环境和环境提供者中的同名键）。
 6. `downloads/` 与 `web-profile/` 归宿主写入/拥有；插件日志位于兄弟树 `plugins/logs/`，不被本写权限覆盖。
@@ -101,14 +101,14 @@ Desktop（`crates/backend/src/plugin.rs`）与 Node（`apps/ora-node/src/session
 | 仅扩展 `ora/storage/info` 返回绝对路径，不给 `--allow-write`，插件经 `ora/storage/write` 写入 | 插件 Deno 进程表面保持无 `--allow-write` | 换不来真正安全隔离（Agent 插件已有 `--allow-run`，子进程本来就能写任意路径）；且无法流式追加大队列文件，受 `MAX_STORAGE_FILE_BYTES` 与 Base64 RPC 限制 |
 | 不改 Desktop，插件自行把托管配置和队列写进系统临时目录 | 零改动 Desktop | 无 `--allow-write` 时 Deno 在 `--no-prompt` 下写系统临时目录同样报 `PermissionDenied`；且系统临时目录不随插件卸载清理，前提不成立 |
 | Desktop 与 Node 均无条件注入 `<data-dir>/plugins/data/<namespace>/<name>/` | 两端启动逻辑无分支 | Node `Separate` 模式下 `config.home_directory` 对 workload 用户不可读写，直接导致 `EACCES` 并破坏按会话隔离模型（违反不变量 5） |
-| 给 Agent 插件授予无路径限制的 `--allow-write` | 无需规范化路径，也不受逗号路径限制 | 失去规定落盘根目录的约束，插件代码误写目录外文件无提示，且卸载时无法保证清理干净（违反不变量 2） |
+| 给 Agent 插件授予无路径限制的 `--allow-write` | 无需规范化路径，也无需转义逗号 | 失去规定落盘根目录的约束，插件代码误写目录外文件无提示，且卸载时无法保证清理干净（违反不变量 2） |
 
 ## 风险
 
 - **目录内宿主机与插件并发写冲突**：`downloads/` 与插件自写文件共用同一根目录，宿主无法用文件系统权限在单用户 Desktop 上强制阻止插件误删 `downloads/`；依赖 D3 的清晰归属约定与插件自觉隔离自有子目录。
 - **路径别名与 Windows 路径边界**：实测 Deno 2.9.5 仅授权规范化真实目录时，经符号链接别名写入会被拒绝；而 `std::fs::canonicalize` 在 Windows 上返回 `\\?\` 前缀路径，直接透传给外部子 CLI 可能引发兼容性问题。实现时必须从同一规范化目录派生 `--allow-write=` 与 `ORA_PLUGIN_DATA_DIR`（Windows 上变量值去掉 `\\?\` 前缀），并在跨平台与符号链接测试中直接按变量值写入验证。
 - **跨目录硬链接权限边界**：`Deno.link` 要求源路径与目标路径均具备写权限，从用户配置目录（位于数据目录之外）向 `ORA_PLUGIN_DATA_DIR` 创建硬链接即使在同一卷上也会报 `NotCapable`；插件必须按自身契约处理失败（例如回退到复制同步）。
-- **含逗号的数据目录路径**：用户若将 Desktop 数据目录放在含逗号的路径下，Agent 插件会因 `PermissionFlagError::CommaInPath` 无法启动；这是 Deno CLI 语法限制的既有约束，需在启动失败信息中保持清晰可诊断。
+- **含逗号的数据目录路径**：若未将路径中的逗号转义为 `,,`，Deno 会按逗号拆分权限列表并意外放行逗号前的前缀目录；实现时必须使用 `,,` 转义并在进程级测试中验证目标目录可写、前缀目录与外部目录均被拒绝。
 
 ## 本决策未解决的问题
 
