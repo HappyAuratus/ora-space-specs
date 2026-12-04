@@ -40,7 +40,8 @@ Desktop 宿主启动已安装的 Agent 插件；插件进程读取 `ORA_PLUGIN_D
 | Desktop 启动 Agent 插件时从同一规范化目录派生 `ORA_PLUGIN_DATA_DIR`（Windows 无 `\\?\`）与 `--allow-write`，且覆盖 provider/继承同名键 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
 | 数据根经符号链接解析及 Windows 普通路径下，插件直接按 `ORA_PLUGIN_DATA_DIR` 写入目录内成功 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
 | 插件 Deno 代码向数据目录外写入被拒绝（`NotCapable` / `PermissionDenied`），且目录外源文件硬链接被拒绝 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 含逗号的数据目录路径经 `,,` 转义正常启动且前缀目录与目录外写入均被拒；路径无法规范化时启动失败，不降级为无限制 `--allow-write` | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 含逗号的数据目录通过 `,,` 转义为单个 Deno 写权限项。插件启动后直接按 `ORA_PLUGIN_DATA_DIR` 写入，文件出现在真实数据目录内，逗号前缀目录及其他目录外路径的写入均被 Deno 拒绝 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 数据目录无法规范化时启动失败，不降级为无路径限制的 `--allow-write` | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
 
 ### 决策依据
 
@@ -78,7 +79,7 @@ Workbench 等非 Agent 插件按零权限沙箱模型运行，只能经 `ora/sto
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | Workbench/Skill/MCP 等非 Agent 插件在 Desktop 启用直写能力时仍为零权限 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 宿主环境预设 `ORA_PLUGIN_DATA_DIR` 时，非 Agent 插件最终进程环境仍不含该变量且无法写入数据目录 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 宿主环境预设 `ORA_PLUGIN_DATA_DIR` 时，直接检查 Workbench 启动路径产生的最终进程环境，确认该键缺失。可用仅为检查环境而授予 `AllowEnv` 的测试夹具，生产启动权限由上一项单独验证 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
 
 ### 决策依据
 
@@ -155,9 +156,9 @@ Agent 插件直接向 `<data-dir>/plugins/data/<namespace>/<name>/` 写入托管
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| `Delete` 卸载提交后原数据路径消失且插件自写文件随同卷暂存树一并移除 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 暂存失败时回滚；卸载提交后暂存树清理失败登记重试且仍报告卸载成功 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| `Retain` 卸载（及升级）完整保留数据目录与插件自写文件 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| `Delete` 卸载提交后原数据路径消失且插件自写文件随同卷暂存树一并移除 | [`uninstall.rs`](https://github.com/ora-space/desktop/blob/1b341772/crates/plugin-lifecycle/src/uninstall.rs) 的 `stages_the_log_tree_with_the_data_tree` 验证正常清理后原路径中的数据文件消失；待补插件进程自写文件及暂存边界的证据 | `Partial` |
+| 暂存失败时回滚；卸载提交后暂存树清理失败登记重试且仍报告卸载成功 | [`uninstall.rs`](https://github.com/ora-space/desktop/blob/1b341772/crates/plugin-lifecycle/src/uninstall.rs) 的 `rolls_back_installation_and_data_when_staging_logs_fails` 验证暂存日志失败时恢复数据文件；待补提交后清理失败的证据 | `Partial` |
+| `Retain` 卸载（及升级）完整保留数据目录与插件自写文件 | [`uninstall.rs`](https://github.com/ora-space/desktop/blob/1b341772/crates/plugin-lifecycle/src/uninstall.rs) 的 `stages_the_log_tree_with_the_data_tree` 验证 `Retain` 保留原路径中的数据文件；待补插件进程自写文件及升级保留的证据 | `Partial` |
 
 ### 决策依据
 

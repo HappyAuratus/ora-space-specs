@@ -39,7 +39,7 @@ Agent 插件在驱动子 CLI 进程时，存在两类 `ora/storage/*` 无法满�
 在 Desktop 宿主启动 `PluginContribution::Agent(_)` 进程时：
 
 1. **启动前确保目录存在**：沿用 `PluginDataDirectories::ensure(&plugin_id)`，在构造启动请求前幂等创建 `<data-dir>/plugins/data/<namespace>/<name>/` 及其 `downloads/` 子目录；创建失败则按既有启动失败路径终止启动。
-2. **仅对该目录追加写权限**：在 Agent 插件既有权限集合（`--allow-run`、`--allow-read`、`--allow-env`、`--allow-net`）之外，仅追加一条 `DenoPermission::AllowWrite(data_dir)`，经 `to_flag()` 规范化后渲染为 `--allow-write=<canonical-data-dir>`。若规范化路径包含逗号 `,`，按 Deno CLI 权限列表语法转义为双逗号 `,,`，确保含逗号的现有用户主目录仍作为单个目录权限生效且不会拆分成前缀路径泄漏权限；若路径无法规范化，启动直接失败，不降级为无路径限制的 `--allow-write`。
+2. **仅对该目录追加写权限**：在 Agent 插件既有权限集合（`--allow-run`、`--allow-read`、`--allow-env`、`--allow-net`）之外，仅追加一条 `DenoPermission::AllowWrite(data_dir)`，经 `to_flag()` 规范化后渲染为 `--allow-write=<canonical-data-dir>`。若规范化路径包含逗号 `,`，按 Deno CLI 权限列表语法转义为双逗号 `,,`，确保含逗号的现有用户主目录仍作为单个目录权限生效且不会拆分成前缀路径泄漏权限；该转义行为依赖 Desktop 打包的 Deno 版本（升级 Deno 前必须重跑含逗号路径的进程级用例，若新版本拒绝该语法则属于失败关闭、不会放宽权限）。若路径无法规范化，启动直接失败，不降级为无路径限制的 `--allow-write`。
 3. **环境变量注入与优先级**：从 Deno 写权限所用的同一规范化目录派生 `ORA_PLUGIN_DATA_DIR=<plugin-data-dir>`，避免将经过符号链接的路径别名交给插件（实测 Deno 2.9.5 仅授权真实目录时，经指向同一目录的符号链接路径写入会被拒绝）。Windows 上的变量值使用不带 `\\?\` 扩展路径前缀的普通绝对路径，并在进程级用例中直接用该变量值写入验证。若环境提供者（`ChildProcessEnvironmentProvider`）或宿主继承环境中存在同名键 `ORA_PLUGIN_DATA_DIR`（含大小写变体），宿主注入值必须覆盖它，确保落盘位置由宿主单一决定。
 4. **严格按插件类型隔离**：
    - `PluginContribution::Agent(_)`（Desktop 宿主）：注入 `ORA_PLUGIN_DATA_DIR` 并追加 `DenoPermission::AllowWrite(data_dir)`。
@@ -108,7 +108,7 @@ Desktop（`crates/backend/src/plugin.rs`）与 Node（`apps/ora-node/src/session
 - **目录内宿主机与插件并发写冲突**：`downloads/` 与插件自写文件共用同一根目录，宿主无法用文件系统权限在单用户 Desktop 上强制阻止插件误删 `downloads/`；依赖 D3 的清晰归属约定与插件自觉隔离自有子目录。
 - **路径别名与 Windows 路径边界**：实测 Deno 2.9.5 仅授权规范化真实目录时，经符号链接别名写入会被拒绝；而 `std::fs::canonicalize` 在 Windows 上返回 `\\?\` 前缀路径，直接透传给外部子 CLI 可能引发兼容性问题。实现时必须从同一规范化目录派生 `--allow-write=` 与 `ORA_PLUGIN_DATA_DIR`（Windows 上变量值去掉 `\\?\` 前缀），并在跨平台与符号链接测试中直接按变量值写入验证。
 - **跨目录硬链接权限边界**：`Deno.link` 要求源路径与目标路径均具备写权限，从用户配置目录（位于数据目录之外）向 `ORA_PLUGIN_DATA_DIR` 创建硬链接即使在同一卷上也会报 `NotCapable`；插件必须按自身契约处理失败（例如回退到复制同步）。
-- **含逗号的数据目录路径**：若未将路径中的逗号转义为 `,,`，Deno 会按逗号拆分权限列表并意外放行逗号前的前缀目录；实现时必须使用 `,,` 转义并在进程级测试中验证目标目录可写、前缀目录与外部目录均被拒绝。
+- **含逗号的数据目录路径**：若未将路径中的逗号转义为 `,,`，Deno 会按逗号拆分权限列表并意外放行逗号前的前缀目录；实现时必须使用 `,,` 转义并在进程级测试中验证目标目录可写、前缀目录与外部目录均被拒绝。该行为依赖 Desktop 打包的 Deno 版本（实测 Desktop 锁定的 Deno 2.9.5 有效，而 Deno 2.9.8 报 `Empty path is not allowed` 导致启动失败，属于失败关闭、不会放宽权限），因此升级 Deno 前必须重跑含逗号路径的进程级用例。
 
 ## 本决策未解决的问题
 
