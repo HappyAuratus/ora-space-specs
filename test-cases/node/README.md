@@ -61,6 +61,15 @@
 | agent-runtime | [子代理投影、终态缺口与运行诊断](agent-runtime/child-projection-and-diagnostics.md) | 父子内容互串或按 depth 猜归属、同 messageId 跨来源拼接、父回合结束把未知结局伪装成终态、忽略已返回的委托或把委托返回当子组终态、子活动不当续期或暂停父提示、把重放时间当实时活动、只读详情崩溃或长出控制入口、`_subagent/update` 乱序/内层工具 ID 碰撞/越权改写父会话状态或污染工作流输出 |
 | agent-runtime | [未决工具静默窗口与重发前收敛](agent-runtime/pending-tool-liveness.md) | 长命令或大参数生成被看门狗误取消并重发、没有工具或卡住的委托被放宽到 10 分钟、计时方式切换沿用旧截止时间、取消回应后立即重发使同一任务并行执行、省略来源的子工具增量或后台委托更新使重发判定错误、`agent_not_stopped` 之后仍在原通道上继续或显示为超时 |
 
+## Agent 后台进程回收
+
+[Desktop 按环境标记回收 Agent 后台进程决策](../../decisions/node/agent-runtime/20261204-reclaim-agent-background-processes-by-environment-mark.md)为
+`approved`，尚未实现，义务都是 `Missing`。
+
+| 领域 | 核心用例 | 重点风险 |
+| --- | --- | --- |
+| agent-runtime | [Agent 后台进程回收](agent-runtime/agent-background-process-reclaim.md) | 会话停止后 `&`/`nohup`/`setsid` 进程残留、误杀其他会话或用户终端里同一会话的进程、父进程链结束其他用户的进程、漏掉某个登记结束入口或在登记继续时回收、插件代结束后残留或标记被覆盖、冻结进程停在停止态、超时后旧回收结束新登记的进程、回收失败改变停止结果或泄露环境、Windows 与 Node 行为变化 |
+
 ## 显式 Session MCP
 
 [显式 Session MCP 决策](../../decisions/node/agent-runtime/20261114-explicit-session-mcp-in-agent-session-spec.md)的
