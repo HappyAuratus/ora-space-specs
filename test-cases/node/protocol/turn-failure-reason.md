@@ -2,8 +2,8 @@
 
 依据[一轮的失败与取消分开记录决策](../../../decisions/node/protocol/20261124-turn-failure-reason-distinct-from-cancel.md)
 （`approved`）。本文的 15 个核心用例与该决策“验证义务”一节的 15 条一一对应，用例标题前的编号
-就是验证义务的编号。决策尚未实现，所有义务都是 `Missing`。[未决工具静默窗口决策](../../../decisions/node/agent-runtime/20261203-pending-tool-liveness-by-kind.md)
-（`approved`）为失败码集合新增 `agent_not_stopped`，不占上表编号，见文末对应用例。该决策对取消决策验证义务 6、18、19、20、30 的修改登记在
+就是验证义务的编号。该决策尚未实现，这 15 条义务都是 `Missing`。[未决工具静默窗口决策](../../../decisions/node/agent-runtime/20261203-pending-tool-liveness-by-kind.md)
+（`implemented`）为失败码集合新增 `agent_not_stopped`，不占上表编号，见文末对应用例。该决策对取消决策验证义务 6、18、19、20、30 的修改登记在
 [取消一轮用例](cancel-turn-and-keep-session.md)的对应用例中；取消、静止条件与栅栏的既有义务见取消一轮用例与
 [轮次进程栅栏用例](turn-process-fence.md)，本文不推导它们的证据。
 
@@ -566,7 +566,7 @@ D6，不变量 7；[取消决策](../../../decisions/node/protocol/20261116-canc
 
 | 义务 | 直接证据与缺口 | 状态 |
 | --- | --- | --- |
-| 新码的写出内容与旧读者兼容 | 尚未实现，无直接证据；完整的场景用例见[未决工具静默窗口与重发前收敛](../agent-runtime/pending-tool-liveness.md) | Missing |
+| 新码的写出内容与旧读者兼容 | 写出：desktop `crates/agent-runtime/src/prompt_policy_tests/pending_tool_liveness.rs` 的 `frames_of_the_cancelled_attempt_fail_the_turn_as_agent_not_stopped` 从历史读回 `{code: agent_not_stopped, attempts, answer: cancelled}`，不再写出 `session/prompt`；旧读者：`crates/history/src/record_tests.rs` 的 `a_reader_folds_unknown_failure_codes_into_internal`；公共错误码与序列化标签：`crates/contracts/src/error.rs` 的 `public_error_codes_match_serde_tags_for_every_variant`。完整的场景用例见[未决工具静默窗口与重发前收敛](../agent-runtime/pending-tool-liveness.md) | Covered |
 
 ### 决策依据
 

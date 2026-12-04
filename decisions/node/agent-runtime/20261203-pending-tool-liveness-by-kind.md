@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Timeout 策略按未决工具的 kind 计时：execute 暂停、非委托的其余工具改用 10 分钟静默窗口，重发前等待 Agent 收敛
@@ -14,10 +14,9 @@ status: approved
 `agent_not_stopped` 结束，桌面聊天显示与超时不同的专用说明。超时告警增加窗口类型与未决工具 kind 统计，仍不记录工具标题或
 参数。
 
-本文处于 `approved`：尚无实现。批准前补做的两项取证（CodeAgent 的 Bash 默认超时、CodeAgent 回应 `Cancelled` 后是否
-仍在执行原尝试）已完成，结果登记在 D2 与“风险与本决策未解决的问题”。涉及 desktop 的
-`ora-agent-runtime`（`prompt_liveness.rs`、`prompt_retry.rs`、`limits.rs`、`turn_failure.rs`）、`ora-history` 的
-`TurnFailureCode`、公共错误契约与桌面聊天的错误文案，以及 `docs/agents/agent-runtime.md` 中英文版本。只改变 `timeout`
+本文处于 `implemented`：desktop 的 `ora-agent-runtime`（计时选择、收敛等待与重发）、`ora-history` 的 `TurnFailureCode`、
+公共错误契约、桌面聊天的错误文案与 `docs/agents/agent-runtime.md` 中英文版本已按本文实现。批准前补做的两项取证（CodeAgent
+的 Bash 默认超时、CodeAgent 回应 `Cancelled` 后是否仍在执行原尝试）结果登记在 D2 与“风险与本决策未解决的问题”。只改变 `timeout`
 策略，普通聊天与未配置的工作流节点都使用它；工作流的有限 `wait` 与 `unbounded` 不变。不改变 ACP 传输、
 `PromptSessionEvent` / `LoadSessionEvent` 与 JSONL schema v2（`failure.code` 的新值按
 [`20261124`](../protocol/20261124-turn-failure-reason-distinct-from-cancel.md) D4 由旧读者当作 `internal` 读取），不迁移历史。
@@ -162,8 +161,14 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
 到期后的流程保持 `session/cancel` → 等原请求回应 → 仅当回应为 `Cancelled` 且还有剩余尝试时重发。在收到
 `Cancelled` 之后、写出重发的 `session/prompt` 之前，增加一段收敛等待：
 
-1. **时长**：2 秒，测试可注入。收到下面第 3 条的阻止重发的帧时立即结束等待，不必等满。
-2. **停止优先**：等待期间用户停止或回合取消到达时，以停止为准，不重发（沿用现有“写出前最后检查回合取消”的规则）。
+1. **时长**：2 秒，测试可注入。收到下面第 3 条的阻止重发的帧时立即结束等待，不必等满。只在还有下一次尝试时进入；最后
+   一次尝试的取消得到回应后直接以 `no_progress` 失败，不等待。
+2. **停止优先**：5 秒取消宽限与收敛等待期间到达的停止都以停止为准，本轮按该停止结束并答复它，不重发：Node 的回合取消、
+   聊天的停止、`cancelSessionPrompt`、停止会话，以及宿主丢弃命令句柄。回合取消与它随后排入的停止命令同时可读时，回合取消
+   优先，本轮按回合取消结束（沿用它的期限与“取消已生效”标记）。宽限内的取消类停止仍在原宽限内等待 Agent 回应取消，以判定
+   会话能否继续使用；停止会话与丢弃命令句柄不等回应，立即结束并隔离通道。期间读到的其他命令保留，待 prompt 循环再次读取
+   队列时处理。重发准备好之后、记录重试之前再检查一次停止；记录重试会写历史并回调宿主，写出 `session/prompt` 前再检查一次，
+   这两次检查之间到达的停止同样不会让 Agent 收到重发。
 3. **哪些帧阻止重发**：只有归属于被取消那次尝试的回合帧，归属沿用 `20261118` D3 的来源规则（与 `PromptLiveness` 同一函数），
    不逐帧另判。它们说明 Agent 回应 `Cancelled` 后仍在执行原尝试：
    - 父帧：按来源规则归属父流的回合更新，即正文、思考、`plan` 与父工具的 `tool_call` / `tool_call_update`。工具增量省略
@@ -171,8 +176,8 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
    - 授权请求：一律按父帧处理（CodeAgent 子代理的授权请求不带子来源，见 `20261118` 的已知限制）；
    - 按同一规则归属子投影、且外层委托的 `toolCallId` 在被取消的尝试里仍是 `pending` 或 `in_progress` 的帧：委托仍在这次
      尝试中运行。外层委托 ID 不只从帧自带的来源取：子工具第一次带来源出现时，观察要把它的外层委托 ID 与该工具一起记
-     下，之后省略来源的增量沿用这个已知的外层委托 ID，不能因为这一帧自己没带来源就当作“缺少外层 ID”而放行重发。现状的
-     `PromptLiveness` 只记哪些工具属于子投影（`projected_tools`），不记它的外层委托，实现需要改成记录工具到外层委托的映射。
+     下，之后省略来源的增量沿用这个已知的外层委托 ID，不能因为这一帧自己没带来源就当作“缺少外层 ID”而放行重发。观察因此
+     记录工具到外层委托的映射，而不只是哪些工具属于子投影。
 
    不阻止重发的帧：会话级通知（现状，不算回合帧）；外层委托在被取消的尝试里已 `completed` / `failed` 的子投影帧，即已经
    返回回执的后台委托随后发来的更新（`20261118` D6.2：与父尝试的进展无关，照常投递）；归属子投影、但
@@ -185,12 +190,15 @@ Codex、OpenCode、Gemini CLI、Zed 与 Claude Code 都没有“ACP 或客户端
    不占用该窗口。
 6. **有阻止重发的帧**：不重发，本轮以失败结束，`failure` 为独立的原因 `agent_not_stopped`（下文），并记一条告警，
    记录等待内收到的帧的数量与类型（不记内容）。
+7. **路由故障**：取消宽限或收敛等待期间事件队列溢出时，本轮按 Ora 自身的溢出失败（`internal`）：取消该尝试，对仍在队列中的
+   授权请求回复 `Cancelled`，隔离通道；溢出可能恰好丢掉了本应阻止重发的帧，所以不能据此重发。连接断开或路由丢失时，本轮
+   以 `agent_unavailable` 失败，公共错误为 `agent_runtime_unavailable`，与流式期间断开相同，不报 `agent_timed_out`（聊天会把
+   它读成重试已耗尽）。两者都不发出重试标记，也不记录 `promptRetried`。
 
 **`agent_not_stopped` 之后的 provider 会话**：这一轮结束时 Agent 按定义仍在执行原尝试，所以运行时不复用这条 provider
 会话的通道。`agent_not_stopped` 与其他看门狗放弃一轮的失败走同一条路径：隔离通道（Agent 声明 `session/close` 时先尝试关闭
-provider 会话；关闭是尽力而为，超时或出错都被忽略，隔离照常完成），会话记为已停止，用户的下一次发送经 `session/load` 或交接重新附着，不在原通道上继续。这是 desktop 运行时
-的现有行为（`actor_prompt.rs` 对 `StalledPrompt::Failed` 的处理，`a6b98e3b`），本文只把它登记为 `agent_not_stopped` 必须
-满足的规则，实现不得为这个失败改成保留通道。Node 一侧：CodeAgent 不在已验证“轮次边界”的清单里，按
+provider 会话；关闭是尽力而为，超时或出错都被忽略，隔离照常完成），会话记为已停止，用户的下一次发送经 `session/load` 或交接重新附着，不在原通道上继续。这沿用 desktop 运行时
+对看门狗放弃一轮的既有处理，本文把它登记为 `agent_not_stopped` 必须满足的规则，不得为这个失败改成保留通道。Node 一侧：CodeAgent 不在已验证“轮次边界”的清单里，按
 [取消决策](../protocol/20261116-cancel-turn-and-keep-session-after-turn-ends.md) D2 不保留会话，静止条件也会拦住，所以
 Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余风险见“风险”：隔离通道不能让原尝试停下，若 Agent 不声明
 `session/close`、关闭失败或超时、`session/load` 又复用同一个 provider 会话 ID，原尝试的迟到帧仍可能到达重新附着的通道。
@@ -204,11 +212,10 @@ Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余
   回应，所以 Node 是否保留会话仍按 `20261124` D2 与轮次进程栅栏判定，本文不改变；运行时侧的通道处理见上一段。没有选择失败后保留的会话，终态 detail 仍是
   `agent_turn_failed`。
 - 桌面聊天：这一轮显示为失败，沿用现有失败行（警告图标加公共错误对应的文案），文案与超时区分开，不显示“重试已耗尽”
-  样式（该样式只对 `agent_timed_out` 出现）。文案由 `errors.agent_not_stopped` 提供。建议文字：中文“Agent 在取消后仍在
-  继续执行这一轮，没有自动重发。它可能已经修改文件或仍在运行命令，请先检查，再重新发送。”；英文 “The agent kept
-  working after the turn was cancelled, so it was not re-sent automatically. It may already have changed files or still be
-  running commands. Check before sending again.” 具体措辞由实现与评审确定，必须说明三点：没有自动重发、Agent 可能仍在执行、
-  用户应先检查再发。
+  样式（该样式只对 `agent_timed_out` 出现）。文案由 `errors.agent_not_stopped` 提供，说明三点：没有自动重发、Agent 可能仍在执行、
+  用户应先检查再发。中文为“Agent 在取消后仍在继续执行这一轮，没有自动重发。它可能已经修改文件或仍在运行命令，请先检查，
+  再重新发送。”；英文为 “The agent kept working after the turn was cancelled, so it was not re-sent automatically. It may
+  already have changed files or still be running commands. Check before sending again.”
 - Thread 与 Controller：读到 `failure.code = agent_not_stopped` 的 Controller 按同样的三点自行展示；不认识这个码的
   旧 Controller 按 `20261124` D4 把它当作 `internal` 展示，只是文案不如专用说明准确，不影响行为。
 - 选独立的失败原因而不是只换终态 detail 的原因：失败后保留会话时没有终态，detail 到不了用户；失败原因随 `TurnEnded` 进入
@@ -250,6 +257,8 @@ Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余
 8. 以 `agent_not_stopped` 结束的一轮之后，desktop 运行时不在原通道上继续：下一次发送经 `session/load` 或交接重新附着。
 9. 有限 `wait` 与 `unbounded` 的行为不受本决策影响。
 10. 诊断不记录模型内容、工具标题或工具参数。
+11. 取消宽限与收敛等待期间到达的停止优先于重发，本轮按该停止结束，Agent 不会收到重发；这期间的事件队列溢出与路由丢失同样
+    不重发，分别以 `internal` 与 `agent_unavailable` 结束。
 
 ## 为什么不是这些替代方案
 
@@ -299,6 +308,9 @@ Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余
 - **Node 的保留判定看不到收敛等待内消费的帧**：CodeAgent 不在已验证“轮次边界”的清单里，Node 不保留会话，不受影响。但一个
   已在清单里的 Agent 若回应 `Cancelled` 后只补发一条正文，D3 在本轮结束前消费并展示了它，Node 事后检查的空闲期流量可能为空，
   会话可能被错误保留。这在清单现状下不会发生，留给后续决策：把 D3 已观察到的回应后回合帧传入静止判定。
+- **记录重试期间到达的停止留下重试记录**：写出前的第二次停止检查保证这样的停止不会让 Agent 收到重发，但第一次检查之后已
+  写入的 `promptRetried` 与已发出的重试标记保留，历史里会多一次没有发生的重试。把停止判定放到传输提交边界、提交成功后再
+  发布重试标记，可以消除它，留给后续修复。
 - **旧 Controller 的展示**：不认识 `agent_not_stopped` 的 Controller 把它当作 `internal` 展示，文案不准确但行为不变；cloud
   的 Thread 展示与文案需要随后补齐。
 - **CodeAgent 的错误以正文返回**：`[Session Error] Request was aborted.` 作为 `agent_message_chunk` 发出，并以
@@ -319,23 +331,9 @@ Node 会话在这一轮之后结束，不会把迟到帧带进下一轮。残余
    `agent_not_stopped` 的失败语义；D2 与风险里的两项取证已补；批准时在
    [`pending-tool-liveness.md`](../../../test-cases/node/agent-runtime/pending-tool-liveness.md) 补充核心用例，并在
    [失败原因用例](../../../test-cases/node/protocol/turn-failure-reason.md)登记新码，`20261124` 标题下的历史决策提示改为已生效。
-2. **实现**：desktop 修改 `PromptLiveness` 的计时选择与 `limits.rs` 常量（未决工具窗口、收敛等待均可注入），在
-   `prompt_retry.rs` 加收敛等待与归属判定，`ora-history` 与公共错误契约新增 `agent_not_stopped`，聊天界面增加对应文案，
-   更新中英文运行时文档。测试全部注入短时长或使用暂停时钟：
-   - OpenCode 写文件序列（`pending` 静默后 `in_progress`）不取消；CodeAgent bash 序列（`pending`、`execute`、长静默）不取消；
-   - `edit` 静默超过未决工具窗口时取消；没有工具时静默超过基础窗口时取消；
-   - `pending` 的 `think` 委托没有子帧时按基础窗口取消，有子帧（按 `s1_complete` 的间隔）时续期不取消，不进入 10 分钟窗口；
-   - `execute` 与 `edit` 同时 `pending`，`execute` 结束后 `edit` 从该时刻起获得完整 10 分钟；
-   - 收敛等待后没有帧时正常重发，下一次窗口从写出时起算，等待不占用它；
-   - 等待内收到父帧、授权请求、委托仍未结束的子帧时不重发，本轮以 `agent_not_stopped` 结束，授权请求得到 `Cancelled`、不产生
-     授权项；已返回回执的后台委托的更新与会话级通知不阻止重发；
-   - 聊天界面显示专用文案，不显示“重试已耗尽”样式；
-   - 以 `agent_not_stopped` 结束后通道被隔离、会话记为已停止，下一次发送走 `session/load` 或交接，不复用原通道；
-   - 工具增量省略子来源时继承既有归属：后台子工具的增量不被当作父帧；显式清除或冲突的来源按父帧处理；
-   - 子工具先带来源出现、外层委托仍 `pending` / `in_progress` 时，它省略来源的后续增量沿用已知的外层委托 ID，等待内收到
-     时阻止重发；外层委托已 `completed` 时同样的增量不阻止；从未带过来源的工具的增量按来源规则归属父流，不按“缺外层 ID”放行；
-   - `session/close` 超时或出错时隔离照常完成、会话记为已停止，下一次发送仍走 `session/load` 或交接，不复用原通道。
-3. **落地（`implemented`）**：按最终实现同步本文与核心用例证据。
+2. **实现**：desktop 按 D1–D4 修改计时选择、收敛等待与重发、失败码、公共错误、聊天文案与运行时文档，测试用注入的短时长
+   与暂停时钟覆盖核心用例列出的序列。
+3. **落地（`implemented`）**：本文与核心用例证据已按最终实现同步；D3 第 2、7 条是实现评审中补全的停止与路由故障规则。
 
 从实现合入起，`timeout` 策略下长时间的参数生成（10 分钟内）与任意时长的 `execute` 工具不再被静默取消；没有未决工具、
 或只有委托时的静默检测、`wait`/`unbounded`、授权等待、手动停止与取消收敛保持不变。
