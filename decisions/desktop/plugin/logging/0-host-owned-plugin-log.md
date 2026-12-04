@@ -4,6 +4,8 @@ status: implemented
 
 # 插件日志：由 Host 按 Plugin ID 独立持久化
 
+> 历史决策：D6 与不变量 7 中的「默认 INFO」已由 [默认落盘阈值改为 DEBUG](20261204-default-debug-plugin-log-level.md) 修改：没有可读取的已保存级别的 Plugin ID，默认阈值是 DEBUG，回退值不写入存储。其余决策不变。
+
 插件诊断由 Host 从 stderr 解码，按 canonical `PluginId` 写入独立 JSONL 日志；stdout 保留给
 Plugin Protocol。Host 的生命周期、协议和日志设施故障进入 Ora runtime log。日志压力或磁盘故障
 允许损失诊断，但不能阻塞插件协议，也不能把不确定的写入宣称为成功。
