@@ -566,7 +566,8 @@ D6，不变量 7；[取消决策](../../../decisions/node/protocol/20261116-canc
 
 | 义务 | 直接证据与缺口 | 状态 |
 | --- | --- | --- |
-| 新码的写出内容与旧读者兼容 | 写出：desktop `crates/agent-runtime/src/prompt_policy_tests/pending_tool_liveness.rs` 的 `frames_of_the_cancelled_attempt_fail_the_turn_as_agent_not_stopped` 从历史读回 `{code: agent_not_stopped, attempts, answer: cancelled}`，不再写出 `session/prompt`；旧读者：`crates/history/src/record_tests.rs` 的 `a_reader_folds_unknown_failure_codes_into_internal`；公共错误码与序列化标签：`crates/contracts/src/error.rs` 的 `public_error_codes_match_serde_tags_for_every_variant`。完整的场景用例见[未决工具静默窗口与重发前收敛](../agent-runtime/pending-tool-liveness.md) | Covered |
+| 新码的写出内容与旧读者兼容 | 写出：desktop `crates/agent-runtime/src/prompt_policy_tests/pending_tool_liveness.rs` 的 `frames_of_the_cancelled_attempt_fail_the_turn_as_agent_not_stopped` 断言首轮为 `{code: agent_not_stopped, attempts: 1, answer: cancelled}`，且不再写出 `session/prompt`；旧读者：`crates/history/src/record_tests.rs` 的 `a_reader_folds_unknown_failure_codes_into_internal`；公共错误码与序列化标签：`crates/contracts/src/error.rs` 的 `public_error_codes_match_serde_tags_for_every_variant`。缺口：已有重发之后再被阻止时的 `attempts` 计数没有直接测试。完整的场景用例见[未决工具静默窗口与重发前收敛](../agent-runtime/pending-tool-liveness.md) | Partial |
+| `agent_not_stopped` 的 Node 终态与会话保留判定 | 缺口：没有以 `agent_not_stopped` 驱动 Node、断言未选择失败后保留时终态 detail 为 `agent_turn_failed`，或选择保留时仍经过轮次边界与进程栅栏判定的测试；现有 Node 测试用普通请求失败覆盖清单规则 | Missing |
 
 ### 决策依据
 
