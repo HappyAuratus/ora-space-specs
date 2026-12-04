@@ -1,0 +1,165 @@
+# Agent 插件数据目录路径透传与受限写权限
+
+决策依据：[Agent 插件在 Desktop 启动时注入 `ORA_PLUGIN_DATA_DIR` 并仅对该目录授予 Deno 写权限](../../../../decisions/desktop/plugin/agent/20261204-agent-plugin-data-directory.md)（`approved`）。本文件记录该决策处于 `approved` 阶段的核心验证义务；对应实现 PR 合并后在落地运行中登记代表性测试证据。
+
+## Desktop Agent Launch Must Inject Canonical Data Dir And Scoped Write Grant
+
+### 风险
+
+若 `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 未从同一规范化目录派生（例如数据根经过符号链接，或 Windows 保留 `\\?\` 扩展前缀导致子 CLI 兼容失败），插件直接按变量值写入会被 Deno 拒绝或子 CLI 报错；若写权限范围超出插件自有数据目录或在路径含逗号/无法规范化时降级为无限制 `--allow-write`，插件 Deno 代码可能误写目录外文件且无法随卸载清理。
+
+### 前置状态
+
+- Desktop 宿主启用 Agent 插件数据目录直写能力（`AllowWrite`）。
+- 分别存在：普通数据根目录、经符号链接指向真实目录的数据根目录、Windows 普通绝对路径、包含逗号的目录路径，以及环境提供者或宿主继承环境中预设同名键 `ORA_PLUGIN_DATA_DIR`（含不同大小写变体）的场景。
+
+### 触发
+
+Desktop 宿主启动已安装的 Agent 插件；插件进程读取 `ORA_PLUGIN_DATA_DIR`，分别尝试向该变量指向的目录内写文件、向该目录之外的兄弟路径写文件，以及从数据目录外的源文件向数据目录内创建硬链接（`Deno.link`）。
+
+### 必须成立
+
+- 启动前 `<data-dir>/plugins/data/<namespace>/<name>/` 已存在，且插件收到的 `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 从同一规范化目录派生（Windows 上变量值不含 `\\?\` 扩展前缀）。
+- 宿主注入的 `ORA_PLUGIN_DATA_DIR` 覆盖环境提供者与宿主继承环境中的同名键。
+- 无论数据根是普通路径还是经符号链接解析，插件直接按 `ORA_PLUGIN_DATA_DIR` 在目录内建子目录并写文件均成功。
+- 插件 Deno 代码向数据目录之外写文件被 Deno 拒绝（`NotCapable` / `PermissionDenied`）。
+- 源文件位于数据目录之外时，即使在同一卷上，`Deno.link` 仍被 Deno 拒绝（`NotCapable`）。
+- 数据目录无法规范化或规范化路径含逗号时，启动直接失败，不降级为无路径限制的 `--allow-write`。
+
+### 禁止结果
+
+- `ORA_PLUGIN_DATA_DIR` 指向未解析的符号链接别名或携带 Windows `\\?\` 前缀。
+- 环境提供者或宿主继承环境中的 `ORA_PLUGIN_DATA_DIR` 覆盖宿主数据目录。
+- 插件 Deno 代码成功写入数据目录之外的路径。
+- 含逗号或无法规范化的路径退化为无路径限制的 `--allow-write`。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| Desktop 启动 Agent 插件时从同一规范化目录派生 `ORA_PLUGIN_DATA_DIR`（Windows 无 `\\?\`）与 `--allow-write`，且覆盖 provider/继承同名键 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 数据根经符号链接解析及 Windows 普通路径下，插件直接按 `ORA_PLUGIN_DATA_DIR` 写入目录内成功 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 插件 Deno 代码向数据目录外写入被拒绝（`NotCapable` / `PermissionDenied`），且目录外源文件硬链接被拒绝 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 数据目录无法规范化或路径含逗号时启动失败，不降级为无限制 `--allow-write` | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+
+### 决策依据
+
+- D1 第 1–3 点、D2、D3（`Deno.link` 边界）。
+- 不变量 1、2、3。
+
+## Non Agent Plugins Must Not Receive Data Dir Env Or Write Grant
+
+### 风险
+
+Workbench 等非 Agent 插件按零权限沙箱模型运行，只能经 `ora/storage/*` 访问数据目录；若 Desktop 的直写开关泄漏到非 Agent 插件或宿主继承环境透传了 `ORA_PLUGIN_DATA_DIR`，将破坏非 Agent 插件的权限隔离边界。
+
+### 前置状态
+
+- Desktop 宿主启用 Agent 插件数据目录直写能力（`AllowWrite`）。
+- 宿主进程环境中预设 `ORA_PLUGIN_DATA_DIR`。
+- 已安装 Workbench（及 Skill、MCP 等非 Agent 类型）插件。
+
+### 触发
+
+计算非 Agent 插件的启动权限并启动 Workbench 插件进程。
+
+### 必须成立
+
+- 非 Agent 插件的权限集合为空，不包含任何 `--allow-write` 标志。
+- 启动请求不启用数据目录直写能力，且最终插件进程环境中不包含 `ORA_PLUGIN_DATA_DIR`（即使宿主进程环境预设了该变量）。
+
+### 禁止结果
+
+- Workbench 或其他非 Agent 插件获得 `--allow-write`。
+- 非 Agent 插件进程读到宿主继承或注入的 `ORA_PLUGIN_DATA_DIR`。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| Workbench/Skill/MCP 等非 Agent 插件在 Desktop 启用直写能力时仍为零权限 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 宿主环境预设 `ORA_PLUGIN_DATA_DIR` 时，非 Agent 插件最终进程环境仍不含该变量且无法写入数据目录 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+
+### 决策依据
+
+- D1 第 4 点。
+- 不变量 4。
+
+## Node Host Must Exclude Data Dir Env And Write Grant When Disabled
+
+### 风险
+
+Node `SessionWorkload::Separate` 模式下 `config.home_directory` 对 workload 用户不可读写且不存在跨会话持久化插件数据目录。若 Node 启动 Agent 插件时误追加 `--allow-write`，或未排除宿主继承环境与环境提供者中已存在的 `ORA_PLUGIN_DATA_DIR`，插件会误走 Desktop 持久化分支并触发 `EACCES` 或跨会话污染。
+
+### 前置状态
+
+- 宿主显式关闭 Agent 插件数据目录直写能力（`Disabled`，对应 Node 宿主）。
+- 启动宿主的父进程环境与环境提供者中均预设 `ORA_PLUGIN_DATA_DIR`。
+
+### 触发
+
+Node 宿主启动 Agent 插件进程，插件检查 `ORA_PLUGIN_DATA_DIR` 并尝试写入数据目录。
+
+### 必须成立
+
+- 启动权限集合不含 `DenoPermission::AllowWrite`。
+- 最终插件进程环境中不包含 `ORA_PLUGIN_DATA_DIR`（宿主继承环境与环境提供者中的同名键均被排除）。
+- 插件 Deno 代码尝试写入数据目录被拒绝（`NotCapable` / `PermissionDenied`）。
+
+### 禁止结果
+
+- 能力关闭时仍追加 `--allow-write`。
+- Node 启动的 Agent 插件继承到父进程或环境提供者中的 `ORA_PLUGIN_DATA_DIR`。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 能力关闭（Node 宿主）时，启动请求不含 `AllowWrite` 且不请求数据目录注入 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 宿主父进程环境预设 `ORA_PLUGIN_DATA_DIR` 时，关闭能力的 Agent 进程内读取为缺失且写入数据目录被拒 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+
+### 决策依据
+
+- D4。
+- 不变量 5。
+
+## Uninstall Disposition Must Remove Original Data Path And Stage Plugin Written Files
+
+### 风险
+
+Agent 插件直接向 `<data-dir>/plugins/data/<namespace>/<name>/` 写入托管配置与队列文件后，若卸载清理遗漏插件自写文件，会留下孤儿数据；若把卸载成功错误地等同于暂存区已立即从磁盘删净，则会破坏既有“同卷原子暂存 + 暂存树清理失败登记重试”的两阶段契约。
+
+### 前置状态
+
+- 插件数据目录中同时存在宿主创建的 `downloads/` 与插件直接写入的子目录及文件（如 `managed-cac/settings.json`、`telemetry-queue.jsonl`）。
+- 分别准备 `PluginDataDisposition::Delete`（正常清理与暂存树清理失败需重试）与 `PluginDataDisposition::Retain` 卸载场景。
+
+### 触发
+
+执行插件卸载（`Delete` 或 `Retain`）。
+
+### 必须成立
+
+- 选择 `Delete` 且卸载提交后，原数据路径 `<data-dir>/plugins/data/<namespace>/<name>/` 立即消失，连同其内的插件自写文件与 `downloads/` 一并移入同卷暂存树。
+- 暂存树清理成功时磁盘不再保留这些文件；暂存树清理失败时登记重试，仍报告卸载成功而不破坏已提交结果。
+- 暂存阶段失败时尝试回滚，不静默丢失数据。
+- 选择 `Retain`（以及插件升级）时，整个数据目录及其内插件自写文件完整保留。
+
+### 禁止结果
+
+- `Delete` 卸载提交后原数据路径仍残留插件自写文件。
+- 将暂存树清理失败当作原数据路径未移除，或使卸载提交回退不一致。
+- `Retain` 或升级误删插件自写文件。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| `Delete` 卸载提交后原数据路径消失且插件自写文件随同卷暂存树一并移除 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 暂存失败时回滚；卸载提交后暂存树清理失败登记重试且仍报告卸载成功 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| `Retain` 卸载（及升级）完整保留数据目录与插件自写文件 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+
+### 决策依据
+
+- D3（升级保留与卸载清理）。
+- 不变量 6、7。
