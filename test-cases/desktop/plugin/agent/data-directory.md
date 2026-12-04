@@ -1,6 +1,6 @@
 # Agent 插件数据目录路径透传与受限写权限
 
-决策依据：[Agent 插件在 Desktop 启动时注入 `ORA_PLUGIN_DATA_DIR` 并仅对该目录授予 Deno 写权限](../../../../decisions/desktop/plugin/agent/20261204-agent-plugin-data-directory.md)（`approved`）。本文件记录该决策处于 `approved` 阶段的核心验证义务；对应实现 PR 合并后在落地运行中登记代表性测试证据。
+决策依据：[Agent 插件在 Desktop 启动时注入 `ORA_PLUGIN_DATA_DIR` 并仅对该目录授予 Deno 写权限](../../../../decisions/desktop/plugin/agent/20261204-agent-plugin-data-directory.md)（`implemented`）。代表性证据取自 `ora-space/desktop` PR [#911](https://github.com/ora-space/desktop/pull/911)（commit `689e30ca`，Linux 与 `windows-2022` CI 均已通过）。
 
 ## Desktop Agent Launch Must Inject Canonical Data Dir And Scoped Write Grant
 
@@ -37,11 +37,11 @@ Desktop 宿主启动已安装的 Agent 插件；插件进程读取 `ORA_PLUGIN_D
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| Desktop 启动 Agent 插件时从同一规范化目录派生 `ORA_PLUGIN_DATA_DIR`（Windows 无 `\\?\`）与 `--allow-write`，且覆盖 provider/继承同名键 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 数据根经符号链接解析及 Windows 普通路径下，插件直接按 `ORA_PLUGIN_DATA_DIR` 写入目录内成功 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 插件 Deno 代码向数据目录外写入被拒绝（`NotCapable` / `PermissionDenied`），且目录外源文件硬链接被拒绝 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 含逗号的数据目录通过 `,,` 转义为单个 Deno 写权限项。插件启动后直接按 `ORA_PLUGIN_DATA_DIR` 写入，文件出现在真实数据目录内，逗号前缀目录及其他目录外路径的写入均被 Deno 拒绝 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 数据目录无法规范化时启动失败，不降级为无路径限制的 `--allow-write` | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| Desktop 启动 Agent 插件时从同一规范化目录派生 `ORA_PLUGIN_DATA_DIR`（Windows 无 `\\?\`）与 `--allow-write`，且覆盖 provider/继承同名键 | [`tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/tests.rs) 的 `activation_launches_the_plugin_and_publishes_each_transition`、[`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `agent_plugins_get_broad_permissions_and_optional_data_dir_write` 与 [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_receives_ora_plugin_data_dir_and_scoped_write_permission`（验证 `ConflictingDataDirProvider` 覆盖与无 `\\?\` 前缀；待补在父进程预设继承同名键下 Desktop 覆盖的独立子进程用例） | `Partial` |
+| 数据根经符号链接解析及 Windows 普通路径下，插件直接按 `ORA_PLUGIN_DATA_DIR` 写入目录内成功 | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_writes_through_ora_plugin_data_dir_when_data_root_is_symlinked`（Unix 符号链接数据根）与 `real_agent_receives_ora_plugin_data_dir_and_scoped_write_permission`（Windows 普通路径与 Linux 均通过） | `Covered` |
+| 插件 Deno 代码向数据目录外写入被拒绝（`NotCapable` / `PermissionDenied`），且目录外源文件硬链接被拒绝（注：数据目录内指向目录外的符号链接可被 Deno 2.9.5 写穿，符合 D2 非安全边界定位） | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_receives_ora_plugin_data_dir_and_scoped_write_permission`（断言目录外写入与目录外源文件 `Deno.linkSync` 均被拒绝） | `Covered` |
+| 含逗号的数据目录通过 `,,` 转义为单个 Deno 写权限项。插件启动后直接按 `ORA_PLUGIN_DATA_DIR` 写入，文件出现在真实数据目录内，逗号前缀目录及其他目录外路径的写入均被 Deno 拒绝 | [`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `escapes_commas_in_scoped_paths` 与 [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_writes_into_comma_data_dir_and_denies_split_prefix_and_outside` | `Covered` |
+| 数据目录无法规范化时启动失败，不降级为无路径限制的 `--allow-write` | [`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `rejects_paths_that_do_not_exist` 验证权限渲染返回 `PermissionFlagError::Canonicalize`；待补 launcher 级缺失目录启动失败的端到端用例 | `Partial` |
 
 ### 决策依据
 
@@ -78,8 +78,8 @@ Workbench 等非 Agent 插件按零权限沙箱模型运行，只能经 `ora/sto
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| Workbench/Skill/MCP 等非 Agent 插件在 Desktop 启用直写能力时仍为零权限 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 宿主环境预设 `ORA_PLUGIN_DATA_DIR` 时，直接检查 Workbench 启动路径产生的最终进程环境，确认该键缺失。可用仅为检查环境而授予 `AllowEnv` 的测试夹具，生产启动权限由上一项单独验证 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| Workbench/Skill/MCP 等非 Agent 插件在 Desktop 启用直写能力时仍为零权限 | [`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `workbench_plugins_get_no_permissions`、`skill_plugins_get_no_permissions`、`mcp_plugins_get_no_permissions` 与 [`tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/tests.rs) 的 `workbench_launch_omits_write_permission_and_env_access` | `Covered` |
+| 宿主环境预设 `ORA_PLUGIN_DATA_DIR` 时，直接检查 Workbench 启动路径产生的最终进程环境，确认该键缺失。可用仅为检查环境而授予 `AllowEnv` 的测试夹具，生产启动权限由上一项单独验证 | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `disabled_and_non_agent_launches_exclude_inherited_ora_plugin_data_dir` 与 `real_disabled_agent_and_non_agent_do_not_receive_data_dir_or_write_access`（`allow_childprocess: false` 分支，枚举 `Deno.env.toObject()` 大小写无关断言）、[`spec.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/process/src/spec.rs) 的 `excludes_inherited_env_matches_exact_keys_case_insensitively` 与 [`tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-runtime/src/tests.rs) 的 `launch_applies_permissions_cwd_and_environment_to_the_process_spec` | `Covered` |
 
 ### 决策依据
 
@@ -116,8 +116,8 @@ Node 宿主启动 Agent 插件进程，插件检查 `ORA_PLUGIN_DATA_DIR` 并尝
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 能力关闭（Node 宿主）时，启动请求不含 `AllowWrite` 且不请求数据目录注入 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
-| 宿主父进程环境预设 `ORA_PLUGIN_DATA_DIR` 时，关闭能力的 Agent 进程内读取为缺失且写入数据目录被拒 | 待运行 2（Desktop 实现）合并后在运行 3 登记 | `Missing` |
+| 能力关闭（Node 宿主）时，启动请求不含 `AllowWrite` 且不请求数据目录注入 | [`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `agent_plugins_get_broad_permissions_and_optional_data_dir_write`（`Disabled` 分支）与 [`tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/tests.rs) 的 `disabled_agent_data_dir_access_omits_write_permission_and_env_access` | `Covered` |
+| 宿主父进程环境预设 `ORA_PLUGIN_DATA_DIR` 时，关闭能力的 Agent 进程内读取为缺失且写入数据目录被拒 | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `disabled_and_non_agent_launches_exclude_inherited_ora_plugin_data_dir` 与 `real_disabled_agent_and_non_agent_do_not_receive_data_dir_or_write_access`（`allow_childprocess: true, AgentDataDirAccess::Disabled` 分支，含 `ConflictingDataDirProvider` 与父进程大小写变体） | `Covered` |
 
 ### 决策依据
 
@@ -156,9 +156,9 @@ Agent 插件直接向 `<data-dir>/plugins/data/<namespace>/<name>/` 写入托管
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| `Delete` 卸载提交后原数据路径消失且插件自写文件随同卷暂存树一并移除 | [`uninstall.rs`](https://github.com/ora-space/desktop/blob/1b341772/crates/plugin-lifecycle/src/uninstall.rs) 的 `stages_the_log_tree_with_the_data_tree` 验证正常清理后原路径中的数据文件消失；待补插件进程自写文件及暂存边界的证据 | `Partial` |
-| 暂存失败时回滚；卸载提交后暂存树清理失败登记重试且仍报告卸载成功 | [`uninstall.rs`](https://github.com/ora-space/desktop/blob/1b341772/crates/plugin-lifecycle/src/uninstall.rs) 的 `rolls_back_installation_and_data_when_staging_logs_fails` 验证暂存日志失败时恢复数据文件；待补提交后清理失败的证据 | `Partial` |
-| `Retain` 卸载（及升级）完整保留数据目录与插件自写文件 | [`uninstall.rs`](https://github.com/ora-space/desktop/blob/1b341772/crates/plugin-lifecycle/src/uninstall.rs) 的 `stages_the_log_tree_with_the_data_tree` 验证 `Retain` 保留原路径中的数据文件；待补插件进程自写文件及升级保留的证据 | `Partial` |
+| `Delete` 卸载提交后原数据路径消失且插件自写文件随同卷暂存树一并移除 | [`tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/tests.rs) 的 `uninstall_delete_removes_plugin_written_files_in_data_dir` 与 [`uninstall.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/uninstall.rs) 的 `stages_the_log_tree_with_the_data_tree` 验证 `Delete` 后原路径及预写插件子目录/文件消失；待补真实 Deno 进程写盘后串联卸载的端到端证据 | `Partial` |
+| 暂存失败时回滚；卸载提交后暂存树清理失败登记重试且仍报告卸载成功 | [`uninstall.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/uninstall.rs) 的 `rolls_back_installation_and_data_when_staging_logs_fails` 验证暂存日志失败时恢复数据文件；待补提交后清理失败登记重试的证据 | `Partial` |
+| `Retain` 卸载（及升级）完整保留数据目录与插件自写文件 | [`uninstall.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/uninstall.rs) 的 `stages_the_log_tree_with_the_data_tree` 验证 `Retain` 保留原路径中的数据文件；待补插件自写文件及升级保留的证据 | `Partial` |
 
 ### 决策依据
 
