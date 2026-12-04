@@ -1,6 +1,7 @@
 # Host 管理的插件日志
 
-决策依据：[插件日志 ADR](../../../../decisions/desktop/plugin/logging/0-host-owned-plugin-log.md)。
+决策依据：[插件日志 ADR](../../../../decisions/desktop/plugin/logging/0-host-owned-plugin-log.md)，以及它的后续决策
+[默认落盘阈值改为 DEBUG](../../../../decisions/desktop/plugin/logging/20261204-default-debug-plugin-log-level.md)。
 本文记录长期验证义务及代表性直接测试。
 `Partial` 表示已有直接但不完整的证据，`Missing` 表示尚无对应直接证据，不能以相邻测试替代。
 下文 Rust 测试名称相对于所列源码文件；源码路径相对于代码仓库根目录。
@@ -82,18 +83,22 @@
 - **风险：** 一个插件的设置影响其它插件；设置失败却已改变有效值；卸载与配置更新竞争残留状态。
 - **前置状态：** 多个插件处于运行或停止状态，默认或已配置不同级别，配置存储可能失败。
 - **触发：** 通过 Host 接口调整级别、并发更新、重启或 retain/delete uninstall。
-- **必须成立：** 默认 INFO，仅目标身份变化；过滤时使用当前有效阈值，已入队记录不被追溯删除；持久化失败不报告成功且有效值与存储一致；retain 保留、delete 清除，失败可恢复。
-- **禁止结果：** 改写日志 severity，影响 Ora runtime log 级别，插件自报配置身份，删除失败后丢失原设置。
+- **必须成立：** 成功读取且受支持的已保存级别原样生效；没有可读取的已保存级别（没有条目、级别值不受支持、文件损坏或读不出）时默认 DEBUG，且回退不写入、不迁移；仅目标身份变化；过滤时使用当前有效阈值，已入队记录不被追溯删除；持久化失败不报告成功且有效值与存储一致；retain 保留、delete 清除并回到 DEBUG，失败可恢复。
+- **禁止结果：** 改写日志 severity，影响 Ora runtime log 级别，插件自报配置身份，删除失败后丢失原设置，把回退值写进 `log-levels.json`，升级时改写或迁移已保存的级别（包括显式保存的 INFO），因默认值变化而改写受保护的配置文件。
 - **验证义务与证据：**
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 默认、身份隔离与重开持久化 | `crates/plugin-lifecycle/src/log_level_tests.rs`：`levels_default_to_info_persist_and_stay_per_identity` | Covered |
+| 身份隔离与重开持久化（默认值本身见下面两行） | `crates/plugin-lifecycle/src/log_level_tests.rs`：`levels_default_to_info_persist_and_stay_per_identity` | Covered |
+| 没有保存级别的插件默认 DEBUG，已保存的级别（含显式 INFO）原样保留 | 尚无直接证据；上一行的测试仍断言默认 INFO | Missing |
+| 回退不写入：启动、读取、打开设置页、安装与升级后 `log-levels.json` 没有新增条目，已保存的级别不被迁移 | 尚无直接证据 | Missing |
+| 回退边界：条目的级别值不受支持、文件不是合法 JSON 或读不出时，有效阈值为 DEBUG、设置只读、原文件字节不变 | 现有 `log_levels/tests.rs` 覆盖这些文件的保护与字节不变，但断言的默认值是 INFO；DEBUG 回退尚无直接证据 | Missing |
+| 删除数据卸载之后该插件回到 DEBUG，保留数据卸载保留已保存的级别 | `log_level_tests.rs`：`uninstall_disposition_decides_whether_the_level_survives` 目前断言回到 INFO | Missing |
 | 运行中设置送达及过滤阈值生效 | 同文件：`launch_receives_the_reserved_directory_and_a_live_level`；`crates/plugin-runtime/src/plugin_log/pipeline_tests.rs`：`applies_the_live_threshold_as_a_floor_without_restart`；仍缺真实 Host 到插件落盘的整链证据 | Partial |
 | retain/delete 处置与清除失败报告 | `crates/plugin-lifecycle/src/log_level_tests.rs`：`uninstall_disposition_decides_whether_the_level_survives`、`delete_uninstall_rolls_back_every_tree_when_the_level_clear_fails` | Covered |
 | 设置写入失败、并发设置及卸载竞争的一致性 | 尚无完整故障/竞争证据 | Missing |
 
-- **决策依据：** D6、D8，不变量 7。
+- **决策依据：** 根决策 D6、D8，不变量 7；后续决策 D1、D2，不变量 1–6（默认值以后续决策为准）。
 
 ## Timed Out Teardown Must Fence Old Writers Before Reuse or Deletion
 
