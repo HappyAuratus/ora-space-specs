@@ -5,7 +5,7 @@ status: approved
 # 一轮的失败与取消分开记录：`TurnEnded` 带归属与失败原因，失败后会话是否保留由 `TurnFailureSettled` 告知；看门狗被回 `end_turn` 时以无进展失败
 
 > 历史决策：D2 的失败码集合新增 `agent_not_stopped`，D5 的重发条件增加“收敛等待内没有归属于被取消尝试的帧”，由
-> [Timeout 策略按未决工具的 kind 计时](../agent-runtime/20261203-pending-tool-liveness-by-kind.md)（`approved`）修改，两处
+> [Timeout 策略按未决工具的 kind 计时](../agent-runtime/20261203-pending-tool-liveness-by-kind.md)（`implemented`）修改，两处
 > 已按它生效，其余以本决策为准。
 
 共享运行时在每一条 `TurnEnded` 里写明这一轮为什么没有成功：调用方取消（`ended_by: caller_cancel`）、会话结束时被
