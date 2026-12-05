@@ -22,15 +22,15 @@ Desktop 宿主启动已安装的 Agent 插件；插件进程读取 `ORA_PLUGIN_D
 - 启动前 `<data-dir>/plugins/data/<namespace>/<name>/` 已存在，且插件收到的 `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 从同一规范化目录派生（Windows 上变量值不含 `\\?\` 扩展前缀）。
 - 宿主注入的 `ORA_PLUGIN_DATA_DIR` 覆盖环境提供者与宿主继承环境中的同名键。
 - 无论数据根是普通路径还是经符号链接解析，插件直接按 `ORA_PLUGIN_DATA_DIR` 在目录内建子目录并写文件均成功。
-- 插件 Deno 代码向数据目录之外写文件被 Deno 拒绝（`NotCapable` / `PermissionDenied`）。
-- 源文件位于数据目录之外时，即使在同一卷上，`Deno.link` 仍被 Deno 拒绝（`NotCapable`）。
+- 插件 Deno 代码直接使用数据目录之外的路径写文件被 Deno 拒绝（`NotCapable` / `PermissionDenied`）；数据目录内指向目录外的符号链接可能被写穿，见 D2。
+- 直接使用数据目录之外的源路径创建硬链接（`Deno.link`）时，即使在同一卷上仍被 Deno 拒绝（`NotCapable`）。
 - 含逗号的数据目录路径经双逗号 `,,` 转义后正常启动，插件可在该目录内写入，而逗号前的前缀目录与目录外写入均被 Deno 拒绝；数据目录无法规范化时启动直接失败，不降级为无路径限制的 `--allow-write`。
 
 ### 禁止结果
 
 - `ORA_PLUGIN_DATA_DIR` 指向未解析的符号链接别名或携带 Windows `\\?\` 前缀。
 - 环境提供者或宿主继承环境中的 `ORA_PLUGIN_DATA_DIR` 覆盖宿主数据目录。
-- 插件 Deno 代码成功写入数据目录之外的路径（包括含逗号路径被拆分后的前缀目录）。
+- 插件 Deno 代码直接使用数据目录之外的路径成功写入（包括含逗号路径被拆分后的前缀目录）；数据目录内指向目录外的符号链接情况见 D2。
 - 无法规范化的路径退化为无路径限制的 `--allow-write`。
 
 ### 验证义务与证据
@@ -39,7 +39,7 @@ Desktop 宿主启动已安装的 Agent 插件；插件进程读取 `ORA_PLUGIN_D
 | --- | --- | --- |
 | Desktop 启动 Agent 插件时从同一规范化目录派生 `ORA_PLUGIN_DATA_DIR`（Windows 无 `\\?\`）与 `--allow-write`，且覆盖 provider/继承同名键 | [`tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/tests.rs) 的 `activation_launches_the_plugin_and_publishes_each_transition`、[`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `agent_plugins_get_broad_permissions_and_optional_data_dir_write` 与 [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_receives_ora_plugin_data_dir_and_scoped_write_permission`（验证 `ConflictingDataDirProvider` 覆盖与无 `\\?\` 前缀；待补在父进程预设继承同名键下 Desktop 覆盖的独立子进程用例） | `Partial` |
 | 数据根经符号链接解析及 Windows 普通路径下，插件直接按 `ORA_PLUGIN_DATA_DIR` 写入目录内成功 | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_writes_through_ora_plugin_data_dir_when_data_root_is_symlinked`（Unix 符号链接数据根）与 `real_agent_receives_ora_plugin_data_dir_and_scoped_write_permission`（Windows 普通路径与 Linux 均通过） | `Covered` |
-| 插件 Deno 代码向数据目录外写入被拒绝（`NotCapable` / `PermissionDenied`），且目录外源文件硬链接被拒绝（注：数据目录内指向目录外的符号链接可被 Deno 2.9.5 写穿，符合 D2 非安全边界定位） | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_receives_ora_plugin_data_dir_and_scoped_write_permission`（断言目录外写入与目录外源文件 `Deno.linkSync` 均被拒绝） | `Covered` |
+| 插件 Deno 代码直接使用数据目录外的路径写入时被拒绝（`NotCapable` / `PermissionDenied`），直接使用数据目录外的源路径创建硬链接时也被拒绝。数据目录内指向目录外的符号链接可能被写穿，见 D2 | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_receives_ora_plugin_data_dir_and_scoped_write_permission`（断言直接向目录外写入和直接从目录外源路径执行 `Deno.linkSync` 均被拒绝） | `Covered` |
 | 含逗号的数据目录通过 `,,` 转义为单个 Deno 写权限项。插件启动后直接按 `ORA_PLUGIN_DATA_DIR` 写入，文件出现在真实数据目录内，逗号前缀目录及其他目录外路径的写入均被 Deno 拒绝 | [`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `escapes_commas_in_scoped_paths` 与 [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `real_agent_writes_into_comma_data_dir_and_denies_split_prefix_and_outside` | `Covered` |
 | 数据目录无法规范化时启动失败，不降级为无路径限制的 `--allow-write` | [`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `rejects_paths_that_do_not_exist` 验证权限渲染返回 `PermissionFlagError::Canonicalize`；待补 launcher 级缺失目录启动失败的端到端用例 | `Partial` |
 
@@ -116,8 +116,8 @@ Node 宿主启动 Agent 插件进程，插件检查 `ORA_PLUGIN_DATA_DIR` 并尝
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 能力关闭（Node 宿主）时，启动请求不含 `AllowWrite` 且不请求数据目录注入 | [`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `agent_plugins_get_broad_permissions_and_optional_data_dir_write`（`Disabled` 分支）与 [`tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/tests.rs) 的 `disabled_agent_data_dir_access_omits_write_permission_and_env_access` | `Covered` |
-| 宿主父进程环境预设 `ORA_PLUGIN_DATA_DIR` 时，关闭能力的 Agent 进程内读取为缺失且写入数据目录被拒 | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `disabled_and_non_agent_launches_exclude_inherited_ora_plugin_data_dir` 与 `real_disabled_agent_and_non_agent_do_not_receive_data_dir_or_write_access`（`allow_childprocess: true, AgentDataDirAccess::Disabled` 分支，含 `ConflictingDataDirProvider` 与父进程大小写变体） | `Covered` |
+| 能力关闭（Node 宿主）时，启动请求不含 `AllowWrite` 且不请求数据目录注入 | [`permissions.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/permissions.rs) 的 `agent_plugins_get_broad_permissions_and_optional_data_dir_write`（`Disabled` 分支）与 [`tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/tests.rs) 的 `disabled_agent_data_dir_access_omits_write_permission_and_env_access` 验证显式设为 `Disabled` 的共享启动路径。待补 Node 宿主装配的直接证据 | `Partial` |
+| 宿主父进程环境预设 `ORA_PLUGIN_DATA_DIR` 时，关闭能力的 Agent 进程内读取为缺失且写入数据目录被拒 | [`environment_tests.rs`](https://github.com/ora-space/desktop/blob/689e30ca/crates/plugin-lifecycle/src/environment_tests.rs) 的 `disabled_and_non_agent_launches_exclude_inherited_ora_plugin_data_dir` 与 `real_disabled_agent_and_non_agent_do_not_receive_data_dir_or_write_access` 验证显式传入 `Disabled` 时的真实 Deno 进程行为，覆盖环境提供者和父进程的同名键。待补由 Node 宿主实际装配并启动的直接证据 | `Partial` |
 
 ### 决策依据
 

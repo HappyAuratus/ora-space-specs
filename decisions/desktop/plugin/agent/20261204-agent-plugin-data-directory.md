@@ -87,7 +87,7 @@ Desktop（`crates/backend/src/plugin.rs`）与 Node（`apps/ora-node/src/session
 ## 不变量
 
 1. Desktop 启动 Agent 插件前，`<data-dir>/plugins/data/<namespace>/<name>/` 已存在，且 `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 从同一个规范化目录派生（Windows 上变量值不含 `\\?\` 扩展前缀）；即使数据根经过符号链接，插件直接按变量值写入仍能成功。
-2. Desktop 为 Agent 插件渲染的 Deno 写权限标志仅覆盖该插件自身数据目录（`--allow-write=<canonical-data-dir>`）；插件 Deno 代码向该目录之外写入文件仍被 Deno 拒绝（`NotCapable` / `PermissionDenied`）。
+2. Desktop 为 Agent 插件渲染的 Deno 写权限标志仅覆盖该插件自身数据目录（`--allow-write=<canonical-data-dir>`）；插件 Deno 代码直接使用该目录之外的路径写入文件仍被 Deno 拒绝（`NotCapable` / `PermissionDenied`）。数据目录内指向目录外的符号链接可能被写穿，见 D2。
 3. 宿主注入的 `ORA_PLUGIN_DATA_DIR` 优先于环境提供者及宿主继承环境中的同名键；含逗号的数据目录路径通过双逗号 `,,` 转义为单个权限项（不因逗号拆分泄漏前缀目录写权限），若规范化失败则启动必须失败而不得退化为无路径限制的 `--allow-write`。
 4. 非 Agent 插件（包括 Workbench 及所有无进程类型）不获得任何 `--allow-write` 标志，且最终进程环境中不含 `ORA_PLUGIN_DATA_DIR`。
 5. Node 宿主启动 Agent 插件时不追加 `DenoPermission::AllowWrite`，并从最终进程环境排除 `ORA_PLUGIN_DATA_DIR`（包括宿主继承环境和环境提供者中的同名键）。
@@ -119,4 +119,4 @@ Desktop（`crates/backend/src/plugin.rs`）与 Node（`apps/ora-node/src/session
 
 ## 生效结果
 
-Desktop 上的 Agent 插件在自有数据目录内直接落盘并向子 CLI 透传 `ORA_PLUGIN_DATA_DIR`（含逗号目录经双逗号 `,,` 转义，受打包 Deno 版本门禁约束）；`Deno.link` 要求源路径和目标路径均有写权限，源文件位于自有数据目录之外时即使在同一卷上也会被拒绝，插件按自身契约处理失败（例如回退到复制同步）。Workbench 等非 Agent 插件与 Node 宿主行为保持不变，且均排除继承与提供者中的 `ORA_PLUGIN_DATA_DIR`。
+Desktop 上的 Agent 插件可以直接在自有数据目录落盘。插件直接启动的子 CLI 默认继承 `ORA_PLUGIN_DATA_DIR`。经 `ora/childprocess/spawn` 启动的 CLI 继承宿主环境，需要该路径时由插件通过 `env` 显式传入。含逗号的目录在渲染 `--allow-write` 时以 `,,` 转义，受打包 Deno 版本门禁约束。`Deno.link` 要求源路径和目标路径均有写权限，直接使用数据目录外的源路径时，即使在同一卷上也会被拒绝，插件按自身契约处理失败（例如回退到复制同步）。Workbench 插件进程与 Node 启动的 Agent 插件进程均排除继承与提供者中的 `ORA_PLUGIN_DATA_DIR`。
