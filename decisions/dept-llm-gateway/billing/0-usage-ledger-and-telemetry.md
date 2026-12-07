@@ -73,7 +73,7 @@ status: proposed
 
 `sla_and_audit_events` 一行是一条 SLA 状态切换或审计事件：`event_kind` 由产生事件的轨道命名（熔断切换、降级、401、客户端网络异常、命令拦截等），存储层不写死清单；`from_state`/`to_state ∈ {HEALTHY, DEGRADED, HALF_OPEN}`；`detail` 为 JSONB；按 `idempotency_key` 幂等，重复返回 duplicate 不报错。
 
-`detail` 必须是 JSON 对象，并逐层拒绝凭据字段名（`authorization`、`api_key`、`apikey`、`access_token`、`accesstoken`、`password`，大小写不敏感）：对象与数组都递归遍历，任何层级命中即整条事件拒绝、不入库。请求头等结构化数据放进对象数组时同样被拦截。
+`detail` 必须是 JSON 对象，并逐层拒绝凭据字段名（`authorization`、`api_key`、`apikey`、`access_token`、`accesstoken`、`password`，大小写不敏感）：对象与数组都递归遍历，任何层级命中即整条事件拒绝、不入库。请求头等结构化数据放进对象数组时同样被拦截。显式传入的 `detail: null`（含空白包裹）不是 JSON 对象：按 `detail` 字段返回 `400 invalid_record`，事件零入库；省略 `detail` 保留既有行为，落库为 SQL NULL。
 
 凭据原值不进入账本、事件或日志；跨来源关联只靠不可逆短指纹。审计的价值在于可追溯，而不在于复现凭据。
 
@@ -107,7 +107,7 @@ status: proposed
 4. 批量逐条结果与实际插入行一致，包括两种唯一约束交叉命中、批内同键不同轮次的场景。
 5. 私有计费只含 `gateway/private/非拨测`，公司计费只含 `plugin/company`；拨测入库但不计费、不参与对账。
 6. `usage_missing` 与明确零 token 在库中可区分。
-7. 凭据原值不进入账本、事件与日志；`detail` 任何层级（含数组）的凭据字段被拒绝且事件未入库。
+7. 凭据原值不进入账本、事件与日志；`detail` 任何层级（含数组）的凭据字段被拒绝且事件未入库；显式 `detail: null` 按 `detail` 字段拒绝且零入库，省略 `detail` 落库为 SQL NULL。
 8. 遥测请求体是单个 JSON 对象；顶层非对象与尾随内容都被拒绝且不触达写入层。
 9. 账本写入失败独立可观测，模型转发与策略发布不被阻塞。
 10. 汇总与对账对任何合法记录累加都精确（可超出 int64 上下界），单一分组越界不影响其他分组。
@@ -122,6 +122,7 @@ status: proposed
 | 拨测只在聚合 FILTER 剔除 | 只有拨测记录的账号以两侧全零进入对账表；前置剔除保留真实零上报工号（D4） |
 | 汇总与差额用 int64 | 单条合法记录可达 BIGINT 上限，同组累加超出 int64 会让整次汇总与对账查询失败并丢掉其他正常分组；精确十进制类型承载累计值（D4） |
 | 审计 detail 存凭据原值 | 凭据随 JSONB 持久化造成泄露面；不可逆指纹 + 字段名拒绝满足追溯需求（D5） |
+| detail 只靠 map 解码判对象 | `json.Unmarshal` 把显式 `null` 无错解码成 nil map，后续校验全部通过并落库 JSONB null，违反对象契约；先按形状拒绝非对象（D5） |
 | camelCase 报文 | 与 Go/SQL 的 snake_case 口径不一致，插件侧已确认按 snake_case 生成（D6） |
 | 账本契约并入路由根 ADR | owner 结论（circus#1791）：路由只保留时序边界，账本另立根决策，避免一份 ADR 承担两个领域的评审 |
 
