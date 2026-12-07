@@ -91,8 +91,7 @@ Controller 侧的发送前镜像校验与按能力派发在 [Controller 用例](
 [共享 checkout 会话决策](../../decisions/node/agent-runtime/20261115-shared-checkout-agent-sessions.md)于
 Node 侧已实现为 `implemented`：原测试随 desktop#774（`c5265072`）合入，4 个测试缺口由 desktop#864（`89b7ce37`）只补测试补齐。
 37 项验证义务中 35 项 `Covered`、2 项 `Partial`，无 `Missing`，证据链接固定到这两个合并提交。两项 `Partial` 是生产构造器下
-全 Node 9 次并发遍历上限的直接验证与 Controller 解码 `checkout_too_deep`，由 [ora-space/circus#1652](https://github.com/ora-space/circus/issues/1652)
-承接；`RLIMIT_NOFILE` 是文档义务（测试只固定文档最低值由遍历上限推导，
+全 Node 9 次并发遍历上限的直接验证与 Controller 解码 `checkout_too_deep`，两项缺口待后续测试补齐；`RLIMIT_NOFILE` 是文档义务（测试只固定文档最低值由遍历上限推导，
 不证明部署提供了该限制），混合版本边界是部署边界、不登记测试；不把 Node 合入外推为 v2 按能力启用同 run 多会话已完成。
 [会话执行用例](agent-runtime/session-execution.md)、[显式 Session MCP 用例](agent-runtime/session-mcp.md)与
 [恢复截止与停止确认用例](revision/restore-deadline-and-stop-confirmation.md)的证据保持原范围，不推导本文的新义务。

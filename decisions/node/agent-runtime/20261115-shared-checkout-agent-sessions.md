@@ -127,7 +127,7 @@ Revision 交付仍要求所属会话已经结束，但它快照的是整个 chec
 落地：
 
 1. 显式 Session MCP（desktop#773，`98c0414f`）先于本决策独立合入，两者的准入与能力变化分开评审。
-2. Node 侧实现经 desktop#774（合并提交 `c5265072`）合入：Node DB 准入与原子拒绝终态（只持久化 MCP 无值投影）、`ora-utils` 中钉住条目、有深度上限的不跟随重属主遍历、Node 级遍历信号量及宿主 sysctl 检查（启动时与每次遍历前）、服务能力、协议声明、双语 Node 文档和直接行为测试，不附带 Cloud 改动；审查留下的 4 个测试缺口由 desktop#864（合并提交 `89b7ce37`）只补测试补齐。核心用例按这两个提交回填证据：35 项 `Covered`、2 项 `Partial`，无 `Missing`。两项 `Partial` 是生产构造器下 Node 级 9 次并发遍历上限的直接验证，以及 Controller 从交付结果帧解码 `checkout_too_deep` 的直接验证，由 [ora-space/circus#1652](https://github.com/ora-space/circus/issues/1652) 承接；实现已全部在 main 上，不影响本决策的 `implemented` 状态。
+2. Node 侧实现经 desktop#774（合并提交 `c5265072`）合入：Node DB 准入与原子拒绝终态（只持久化 MCP 无值投影）、`ora-utils` 中钉住条目、有深度上限的不跟随重属主遍历、Node 级遍历信号量及宿主 sysctl 检查（启动时与每次遍历前）、服务能力、协议声明、双语 Node 文档和直接行为测试，不附带 Cloud 改动；审查留下的 4 个测试缺口由 desktop#864（合并提交 `89b7ce37`）只补测试补齐。核心用例按这两个提交回填证据：35 项 `Covered`、2 项 `Partial`，无 `Missing`。两项 `Partial` 是生产构造器下 Node 级 9 次并发遍历上限的直接验证，以及 Controller 从交付结果帧解码 `checkout_too_deep` 的直接验证，两项缺口待后续测试补齐；实现已全部在 main 上，不影响本决策的 `implemented` 状态。
 3. v2 升级锁定的 Node 并按能力启用同 run 多会话，以及 v2 的 predecessor 结束逻辑、Node pin 和交互工作流验收，由 v2 事项承接，不计入本决策的实现状态。
 
 保持不变：执行身份、事件序号、命令顺序、插件与历史隔离、恢复停止证据、受控运行时单例、数据库布局。开始改变：非受控 Node 可在同一 checkout 受理最多 8 个普通存活会话；checkout 拒绝不再关闭控制连接，且被拒绝的执行以 `session_not_settled` 不可交付；每个会话在自己的 Agent 启动前亲自把 checkout 交给工作负载用户，特权遍历钉住每个条目、不重新解析路径、不重属主留在原处的硬链接文件，目录深于 4096 层时以 `checkout_too_deep` 拒绝，整个 Node 同时至多 9 次遍历；分离 UID 部署要求 `fs.protected_hardlinks = 1`（启动时与每次遍历前检查）并按文档提供 `RLIMIT_NOFILE`；被拒绝的执行同样不持久化 MCP Setting 值。
@@ -140,7 +140,7 @@ Revision 交付仍要求所属会话已经结束，但它快照的是整个 chec
 `RLIMIT_NOFILE` 要求，以及 `shared_checkout_sessions` 能力与同版本 Controller 边界。37 项验证义务按 desktop#774
 （`c5265072`）与 desktop#864（`89b7ce37`）回填证据，35 项 `Covered`、2 项 `Partial`，无 `Missing`；其中 `RLIMIT_NOFILE` 是文档义务，测试只固定
 文档最低值由遍历上限推导，不证明部署提供了该限制。两项 `Partial`（生产构造器下的 Node 级并发遍历上限、Controller 解码
-`checkout_too_deep`）由 [ora-space/circus#1652](https://github.com/ora-space/circus/issues/1652) 承接。[会话执行用例](../../../test-cases/node/agent-runtime/session-execution.md)、
+`checkout_too_deep`）的直接验证待后续测试补齐。[会话执行用例](../../../test-cases/node/agent-runtime/session-execution.md)、
 [显式 Session MCP 用例](../../../test-cases/node/agent-runtime/session-mcp.md)与
 [恢复截止与停止确认用例](../../../test-cases/node/revision/restore-deadline-and-stop-confirmation.md)的证据
 保持各自范围，不推导本文新义务。
