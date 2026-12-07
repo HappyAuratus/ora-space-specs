@@ -3,7 +3,7 @@
 依据[共享 checkout 会话决策](../../../decisions/node/agent-runtime/20261115-shared-checkout-agent-sessions.md)（Node 侧 `implemented`；v2 按能力启用同 run 多会话由 v2 事项承接）。
 Node 实现依据固定两个合并提交：desktop#774 [`c5265072`](https://github.com/ora-space/desktop/commit/c5265072ace476b6cdd88fc69fb58ffafec20066)（[desktop#774](https://github.com/ora-space/desktop/pull/774)）交付原测试，desktop#864 [`89b7ce37`](https://github.com/ora-space/desktop/commit/89b7ce375579d286f70b9bff17cf5475d9d64b22)（[desktop#864](https://github.com/ora-space/desktop/pull/864)）只补测试，补齐并发受理、未清理恢复尝试围栏、已结束恢复阶段与 `RLIMIT_NOFILE` 推导 4 个缺口。
 “所需直接证据”保留原验证目标（路径相对 desktop 仓库根目录），每个用例末尾列出固定源码的代表性直接证据和不能由它推导的边界。
-37 项验证义务中 35 项 `Covered`、2 项 `Partial`，无 `Missing`。两项 `Partial`：Node 级 9 次并发上限的测试是同一 `isolated()` 实例克隆上的 36 次直接 `walk` 调用，未直接验证生产的 `CheckoutHandOver::new` 在启动与交付之间跨 checkout 共用同一组许可；同版本 Controller 解析交付失败码的测试直接构造枚举值，未直接验证 Controller 从交付结果帧解码 `checkout_too_deep`。其中两项不是测试义务：`RLIMIT_NOFILE` 最低要求是文档义务（测试只固定文档里的最低值始终由遍历上限推导，不证明部署提供了该限制），混合版本边界是部署边界（不登记测试）。
+37 项验证义务中 33 项 `Covered`、4 项 `Partial`，无 `Missing`。四项 `Partial`：Node 级 9 次并发上限的测试是同一 `isolated()` 实例克隆上的 36 次直接 `walk` 调用，未直接验证生产的 `CheckoutHandOver::new` 在启动与交付之间跨 checkout 共用同一组许可；同版本 Controller 解析交付失败码的测试直接构造枚举值，未直接验证 Controller 从交付结果帧解码 `checkout_too_deep`；MCP setup 隔离的测试里假 Agent 只在配置与预期完全一致时回 verified，未直接断言普通兄弟的 `session/new` 中 `mcpServers` 为空；交付拒绝的测试只断言失败码、Git Server 请求数不变与交付目录为空，未直接验证拒绝前没有读取本地 checkout。其中两项不是测试义务：`RLIMIT_NOFILE` 最低要求是文档义务（测试只固定文档里的最低值始终由遍历上限推导，不证明部署提供了该限制），混合版本边界是部署边界（不登记测试）。
 [会话执行用例](session-execution.md)、[显式 Session MCP 用例](session-mcp.md)与
 [恢复截止与停止确认用例](../revision/restore-deadline-and-stop-confirmation.md)的证据保持各自范围，不推导
 本文新义务。
@@ -43,13 +43,13 @@ Node 实现依据固定两个合并提交：desktop#774 [`c5265072`](https://git
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
 | 两个存活会话独立运行与结束 | `apps/ora-node/tests/standalone/agent_sessions/admission.rs` 的 `two_live_sessions_run_turns_and_end_independently`：真实 Node 进程上两个会话各自应答回合，结束 A 只停止 A 的插件，B 仍运行，checkout HEAD 不变 | Covered |
-| 各自的 MCP setup 与租约 | `apps/ora-node/tests/agent_session/mcp.rs` 的 `an_mcp_session_shares_a_checkout_with_a_plain_one`：无 MCP 的兄弟 `session/new` 不列 Server，结束 MCP 会话释放其包租约而兄弟保持 `Running` | Covered |
+| 各自的 MCP setup 与租约 | `apps/ora-node/tests/agent_session/mcp.rs` 的 `an_mcp_session_shares_a_checkout_with_a_plain_one`：MCP 会话收到预期配置，结束后释放其包租约，普通兄弟仍为 `Running`；未直接断言普通兄弟的 `session/new` 中 `mcpServers` 为空 | Partial |
 | 账本层共享准入 | `crates/node-db/src/tests/session/admission.rs` 的 `plain_sessions_share_a_checkout_until_the_named_limit`：同一 checkout 的普通会话在上限内均被受理 | Covered |
 
 ### 代表性证据
 
 - [two_live_sessions_run_turns_and_end_independently](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/tests/standalone/agent_sessions/admission.rs#L205)：真实 Node 进程上同一 checkout 启动 A、B 两个会话并各自应答回合；结束 A 后恰好一个插件进程退出（B 的仍在运行），checkout HEAD 不变；B 继续应答后以 `UserEnded` 结束。
-- [an_mcp_session_shares_a_checkout_with_a_plain_one](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/tests/agent_session/mcp.rs#L338)：MCP 会话与无 MCP 的兄弟共享 checkout，各自报告自己的 `session/new`（"MCP frame verified" 对 "MCP frame invalid"，兄弟不列 Server）；租约计数 4（两个 MCP 包加两个 Agent 包），结束 MCP 会话后降为 1、兄弟仍 `Running`；结束兄弟后降为 0。
+- [an_mcp_session_shares_a_checkout_with_a_plain_one](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/tests/agent_session/mcp.rs#L338)：MCP 会话与无 MCP 的兄弟共享 checkout，MCP 会话的 `session/new` 回 "MCP frame verified"，兄弟回 "MCP frame invalid"；租约计数 4（两个 MCP 包加两个 Agent 包），结束 MCP 会话后降为 1、兄弟仍 `Running`；结束兄弟后降为 0。假 Agent 的 [verify_mcp_frame](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/fixtures/echo-agent/agent.rs#L511) 只在 `mcpServers` 与预期的两个 Server 完全一致时回 verified，其他情况一律回 invalid，因此该测试没有直接断言兄弟的 `mcpServers` 为空。
 - [plain_sessions_share_a_checkout_until_the_named_limit](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-db/src/tests/session/admission.rs#L126)：账本层普通会话在上限内均被受理。
 - 边界：交付与定时产物快照整个 checkout 是 D5 接受的共享 Workspace 语义，本文不另登记测试。
 
@@ -212,7 +212,7 @@ outbox 写入失败；对被拒绝的执行发送 `DeliverRevision`；之后继�
 | 连接与兄弟保持可用、重发返回原终态 | `apps/ora-node/tests/standalone/agent_sessions/admission.rs` 的 `checkout_refusals_keep_the_connection_and_sibling_sessions_alive`：两种代码各有立即状态与序号 1 的终态，树未改动，以不同 Setting 值重发返回同一终态，兄弟继续应答，Node 写下的全部文件无 Setting 值 | Covered |
 | 终态与事件原子提交 | `crates/node-db/src/tests/session/admission.rs` 的 `refusal_terminal_and_outbox_are_atomic`：outbox 写入失败时身份、终态与事件一并回滚 | Covered |
 | 拒绝路径只持久化无值投影 | `apps/ora-node/tests/session_ledger.rs` 的 `session_mcp_settings_never_enter_the_durable_ledger`：拒绝记录等于清空 settings 的投影，不同值重发返回同一记录，数据库目录字节扫描无值，重开后可查到原终态 | Covered |
-| 被拒绝的执行不可交付 | `apps/ora-node/tests/standalone/agent_sessions/delivery.rs` 的 `delivery_for_a_checkout_refused_session_is_refused`：两种拒绝类别均以 `session_not_settled` 失败，共享 checkout 未被读取、推送或上传 | Covered |
+| 被拒绝的执行不可交付 | `apps/ora-node/tests/standalone/agent_sessions/delivery.rs` 的 `delivery_for_a_checkout_refused_session_is_refused`：两种拒绝类别均以 `session_not_settled` 失败，Git Server 请求数不变且 `revision-deliveries` 目录为空；未直接验证拒绝前没有读取本地 checkout | Partial |
 | 受控启动不进入拒绝路径 | `crates/node-db/src/tests/session/admission.rs` 的 `controlled_start_keeps_the_runtime_singleton_conflict` | Covered |
 
 ### 代表性证据
@@ -220,7 +220,7 @@ outbox 写入失败；对被拒绝的执行发送 `DeliverRevision`；之后继�
 - [checkout_refusals_keep_the_connection_and_sibling_sessions_alive](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/tests/standalone/agent_sessions/admission.rs#L249)：两种代码各有立即状态与序号 1 的终态（`assert_refusal`，L129），树未改动；第 9 个启动带 Setting 值被拒后换值重发返回同一终态而不是身份冲突，兄弟继续应答、8 个插件进程都在；结束后递归扫描 Node 写下的全部文件无 Setting 值（`assert_no_secret`）。
 - [refusal_terminal_and_outbox_are_atomic](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-db/src/tests/session/admission.rs#L86)：outbox 写入失败时身份、终态与事件一并回滚（`find_session` 为空、待发事件为空），故障清除后重写得到序号 1。
 - [session_mcp_settings_never_enter_the_durable_ledger](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/tests/session_ledger.rs#L125)：L154 起把第二个 checkout 填满后拒绝一个带 Setting 值的 MCP 启动，拒绝记录等于清空 settings 的投影（L184），换值重发返回同一记录，数据库目录字节扫描无值。
-- [delivery_for_a_checkout_refused_session_is_refused](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/tests/standalone/agent_sessions/delivery.rs#L323)：两种拒绝类别的 `DeliverRevision` 均以 `session_not_settled` 失败，Git Server 的请求数不变（未读取、未推送），`revision-deliveries` 目录为空（未上传、未冻结）。
+- [delivery_for_a_checkout_refused_session_is_refused](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/tests/standalone/agent_sessions/delivery.rs#L323)：两种拒绝类别的 `DeliverRevision` 均以 `session_not_settled` 失败，Git Server 的请求数不变（未向 Git Server 读取或推送），`revision-deliveries` 目录为空（未上传、未冻结）；未直接验证拒绝前没有读取本地 checkout。
 - [controlled_start_keeps_the_runtime_singleton_conflict](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-db/src/tests/session/admission.rs#L328)：受控启动以 `ResourceConflict` 拒绝。
 
 ### 决策依据
