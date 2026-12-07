@@ -1,14 +1,14 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Agent 插件在 Desktop 启动时注入 `ORA_PLUGIN_DATA_DIR` 并仅对该目录授予 Deno 写权限
 
-Desktop 启动 Agent 插件前，宿主通过 `PluginDataDirectories::ensure` 创建或确认该插件的自有数据目录（`<data-dir>/plugins/data/<namespace>/<name>/`），向插件进程注入环境变量 `ORA_PLUGIN_DATA_DIR=<该目录的绝对路径>`，并**仅对该目录**追加 `DenoPermission::AllowWrite`。这一变更只面向 Desktop 宿主的 Agent 插件：Workbench 等其他插件类型维持原权限集合不变，Node 宿主本次关闭该能力，不追加该写权限并从最终进程环境排除 `ORA_PLUGIN_DATA_DIR`。
+Desktop 启动 Agent 插件前，宿主通过 `PluginDataDirectories::ensure` 创建或确认该插件的自有数据目录（`<data-dir>/plugins/data/<namespace>/<name>/`），向插件进程注入环境变量 `ORA_PLUGIN_DATA_DIR=<该目录的绝对路径>`，并**仅对该目录**追加 `DenoPermission::AllowWrite`。这一变更只面向 Desktop 宿主的 Agent 插件：Workbench 等其他插件类型维持原权限集合不变，Node 宿主显式关闭该能力，不追加该写权限并从最终进程环境排除 `ORA_PLUGIN_DATA_DIR`。
 
-本 ADR 当前状态为 `approved`，已按评审反馈收敛边界与不变量，并在镜像目录 [Agent 插件数据目录核心测试用例](../../../../test-cases/desktop/plugin/agent/data-directory.md) 补充了对应的核心验证义务（待实现 PR 合并后登记代表性证据并推进为 `implemented`）。
+本 ADR 当前状态为 `implemented`，已在 `ora-space/desktop`（PR [#911](https://github.com/ora-space/desktop/pull/911)，commit `689e30ca`）完整落地；对应核心验证义务与代表性测试证据维护在 [Agent 插件数据目录核心测试用例](../../../../test-cases/desktop/plugin/agent/data-directory.md)。
 
-- **涉及**：`ora-plugin-lifecycle`（`PluginLifecycleConfig`、`launch.rs`、`permissions.rs`、`runtime.rs`）、`ora-plugin-runtime`（进程环境清理）、Desktop 宿主装配（`crates/backend/src/plugin.rs`）、Node 宿主装配（`apps/ora-node/src/session/driver.rs`），以及需要落盘托管配置或流式队列的 Agent 插件。
+- **涉及**：`ora-process`（`ProcessSpec::remove_env`）、`ora-plugin-runtime`（进程启动边界排除继承的 `ORA_PLUGIN_DATA_DIR`）、`ora-plugin-lifecycle`（`AgentDataDirAccess`、`PluginLifecycleConfig`、`launch.rs`、`permissions.rs`、`runtime.rs`）、Desktop 宿主装配（`crates/backend/src/plugin.rs`）、Node 宿主装配（`apps/ora-node/src/session/driver.rs`），以及需要落盘托管配置或流式队列的 Agent 插件。
 - **兼容边界**：新 Desktop 配旧 Agent 插件完全兼容（旧插件忽略新增的 `ORA_PLUGIN_DATA_DIR` 与目录写权限）；新 Agent 插件若在旧 Desktop 或 Node 上运行，会观察到 `ORA_PLUGIN_DATA_DIR` 缺失，由插件按自身契约决定退化或报错，宿主不提供隐式回退路径。无持久化格式变更，不涉及数据迁移。
 - **不涉及**：收紧 Agent 插件既有权限集合（`--allow-run` / `--allow-read` / `--allow-env` / `--allow-net`）、改动 `ora/storage/*` 协议与字节上限、改动 Workbench 或其他非 Agent 插件权限，以及补齐全品类 `desktop/plugin/lifecycle` 根决策。
 
@@ -50,7 +50,7 @@ Agent 插件在驱动子 CLI 进程时，存在两类 `ora/storage/*` 无法满�
 
 Agent 插件为了拉起并驱动外部 Agent CLI，原本就持有 `--allow-run`（以及 `--allow-read`、`--allow-env`、`--allow-net`），其整体权限大致与宿主进程相同：插件拉起任意子进程即可读写磁盘任意路径，因此“不给 Deno 进程 `--allow-write`”原本就不构成安全边界。
 
-本决策追加 `--allow-write=<canonical-data-dir>` 的目的，是**为 Agent 插件的 Deno 代码规定一个明确、可预期、可随插件卸载统一清理的落盘根目录**，避免插件绕道借子进程写磁盘，也减少插件自身 Deno 代码误写数据目录之外文件的风险。本决策不宣称该标志提供了沙箱安全隔离；收紧 Agent 插件整体权限属于独立议题，不在本决策范围。
+本决策追加 `--allow-write=<canonical-data-dir>` 的目的，是**为 Agent 插件的 Deno 代码规定一个明确、可预期、可随插件卸载统一清理的落盘根目录**，避免插件绕道借子进程写磁盘，也减少插件自身 Deno 代码误写数据目录之外文件的风险。本决策不宣称该标志提供了沙箱安全隔离（实测 Deno 2.9.5 下，数据目录内部指向目录外的符号链接仍可被 Deno 写穿，“目录外写入被拒”仅在词法路径意义上成立，与本节定位一致）；收紧 Agent 插件整体权限属于独立议题，不在本决策范围。
 
 ### D3：目录内归属、与 `ora/storage/*` 的关系及升级/卸载生命周期
 
@@ -78,7 +78,7 @@ Desktop（`crates/backend/src/plugin.rs`）与 Node（`apps/ora-node/src/session
 
 若在 `PluginLifecycle` 中无条件把 `config.home_directory/plugins/data/<namespace>/<name>/` 注入给所有宿主，Node `Separate` 模式下的 Agent 插件将拿到一个 workload 用户无法写入的 root 私有路径（运行时报 `EACCES`），且破坏多会话隔离。此外，`ora-plugin-runtime` 启动子进程时会继承宿主环境（此前仅移除 `ORA_SKILL_` 前缀），若启动宿主的环境中已经预设了 `ORA_PLUGIN_DATA_DIR`，仅跳过注入仍会导致 Node 插件误读到该变量。
 
-因此本决策明确：**仅 Desktop 宿主的 Agent 插件启用数据目录透传与受限写权限**。宿主能力由 `PluginLifecycleConfig` 或启动配置显式表达。能力关闭时，启动配置不追加 `DenoPermission::AllowWrite`，并从最终插件进程环境中显式排除 `ORA_PLUGIN_DATA_DIR`（包括宿主继承环境和环境提供者中的同名键）。
+因此本决策明确：**仅 Desktop 宿主的 Agent 插件启用数据目录透传与受限写权限**。宿主能力由 `PluginLifecycleConfig.agent_data_dir_access`（`AgentDataDirAccess::AllowWrite` / `Disabled`）显式表达。能力关闭时，启动配置不追加 `DenoPermission::AllowWrite`，并由 `ora-plugin-runtime`（`ProcessSpec::remove_env("ORA_PLUGIN_DATA_DIR")`）与 `DenoPluginRuntimeLauncher` 从最终插件进程环境中显式排除 `ORA_PLUGIN_DATA_DIR`（包括宿主继承环境和环境提供者中的同名键，大小写无关）。
 
 ### D5：日志脱敏边界
 
@@ -87,7 +87,7 @@ Desktop（`crates/backend/src/plugin.rs`）与 Node（`apps/ora-node/src/session
 ## 不变量
 
 1. Desktop 启动 Agent 插件前，`<data-dir>/plugins/data/<namespace>/<name>/` 已存在，且 `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 从同一个规范化目录派生（Windows 上变量值不含 `\\?\` 扩展前缀）；即使数据根经过符号链接，插件直接按变量值写入仍能成功。
-2. Desktop 为 Agent 插件渲染的 Deno 写权限标志仅覆盖该插件自身数据目录（`--allow-write=<canonical-data-dir>`）；插件 Deno 代码向该目录之外写入文件仍被 Deno 拒绝（`NotCapable` / `PermissionDenied`）。
+2. Desktop 为 Agent 插件渲染的 Deno 写权限标志仅覆盖该插件自身数据目录（`--allow-write=<canonical-data-dir>`）；插件 Deno 代码直接使用该目录之外的路径写入文件仍被 Deno 拒绝（`NotCapable` / `PermissionDenied`）。数据目录内指向目录外的符号链接可能被写穿，见 D2。
 3. 宿主注入的 `ORA_PLUGIN_DATA_DIR` 优先于环境提供者及宿主继承环境中的同名键；含逗号的数据目录路径通过双逗号 `,,` 转义为单个权限项（不因逗号拆分泄漏前缀目录写权限），若规范化失败则启动必须失败而不得退化为无路径限制的 `--allow-write`。
 4. 非 Agent 插件（包括 Workbench 及所有无进程类型）不获得任何 `--allow-write` 标志，且最终进程环境中不含 `ORA_PLUGIN_DATA_DIR`。
 5. Node 宿主启动 Agent 插件时不追加 `DenoPermission::AllowWrite`，并从最终进程环境排除 `ORA_PLUGIN_DATA_DIR`（包括宿主继承环境和环境提供者中的同名键）。
@@ -117,14 +117,6 @@ Desktop（`crates/backend/src/plugin.rs`）与 Node（`apps/ora-node/src/session
 - **插件自有数据目录的磁盘配额与自动清理**：直接写入绕开 `ora/storage/*` 单文件上限后，若未来需要对单个插件的目录总大小实施限额或告警，由后续存储治理 ADR 决定。
 - **`desktop/plugin/lifecycle` 全品类根决策**：统一记录各类插件的启动、权限与存储总契约，作为独立工作另行补齐。
 
-## 落地顺序
+## 生效结果
 
-1. **运行 1（本 ADR 评审与核心用例）**：本 ADR 已按评审反馈收敛为 `approved`，并在 [Agent 插件数据目录核心测试用例](../../../../test-cases/desktop/plugin/agent/data-directory.md) 补充覆盖以下 4 项核心验证义务的用例（证据先标 `Missing`）：
-   - `ORA_PLUGIN_DATA_DIR` 与 `--allow-write` 从同一规范化目录派生（覆盖符号链接数据根与 Windows 普通路径格式），插件直接用变量值写入成功；
-   - 写权限仅覆盖该数据目录，目录外写入仍被 Deno 拒绝；
-   - 非 Agent 插件及关闭能力的 Node 宿主不获得写权限，且从最终进程环境排除继承与提供者中的 `ORA_PLUGIN_DATA_DIR`；
-   - 插件卸载（`Delete` 模式）提交后原数据路径消失、插件自写文件随同卷暂存树清理（清理失败登记重试），`Retain` 与升级完整保留。
-2. **运行 2（Desktop 实现）**：在 `ora-space/desktop` 实现 `PluginLifecycleConfig` 显式开关（Desktop 启用、Node 关闭）、`ORA_PLUGIN_DATA_DIR` 注入与关闭时环境排除、以及 `DenoPermission::AllowWrite(data_dir)` 追加，补齐单元与进程级集成测试。
-3. **运行 3（落地同步）**：Desktop PR 合并后，将本 ADR 标记为 `implemented`，按最终实现精简正文并在 `test-cases/desktop/plugin/agent/data-directory.md` 登记代表性测试证据。
-
-本阶段完成后，Desktop 上的 Agent 插件可在自有数据目录内直接落盘，并向子 CLI 透传 `ORA_PLUGIN_DATA_DIR`。`Deno.link` 要求源路径和目标路径均有写权限；源文件位于自有数据目录之外时，即使在同一卷上，插件也需要按自身契约处理硬链接失败，例如回退到复制同步。Workbench 等非 Agent 插件与 Node 宿主行为保持不变。
+Desktop 上的 Agent 插件可以直接在自有数据目录落盘。插件直接启动的子 CLI 默认继承 `ORA_PLUGIN_DATA_DIR`。经 `ora/childprocess/spawn` 启动的 CLI 继承宿主环境，需要该路径时由插件通过 `env` 显式传入。含逗号的目录在渲染 `--allow-write` 时以 `,,` 转义，受打包 Deno 版本门禁约束。`Deno.link` 要求源路径和目标路径均有写权限，直接使用数据目录外的源路径时，即使在同一卷上也会被拒绝，插件按自身契约处理失败（例如回退到复制同步）。Workbench 插件进程与 Node 启动的 Agent 插件进程均排除继承与提供者中的 `ORA_PLUGIN_DATA_DIR`。
