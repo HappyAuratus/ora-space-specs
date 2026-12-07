@@ -3,7 +3,7 @@
 依据[共享 checkout 会话决策](../../../decisions/node/agent-runtime/20261115-shared-checkout-agent-sessions.md)（Node 侧 `implemented`；v2 按能力启用同 run 多会话由 v2 事项承接）。
 Node 实现依据固定两个合并提交：desktop#774 [`c5265072`](https://github.com/ora-space/desktop/commit/c5265072ace476b6cdd88fc69fb58ffafec20066)（[desktop#774](https://github.com/ora-space/desktop/pull/774)）交付原测试，desktop#864 [`89b7ce37`](https://github.com/ora-space/desktop/commit/89b7ce375579d286f70b9bff17cf5475d9d64b22)（[desktop#864](https://github.com/ora-space/desktop/pull/864)）只补测试，补齐并发受理、未清理恢复尝试围栏、已结束恢复阶段与 `RLIMIT_NOFILE` 推导 4 个缺口。
 “所需直接证据”保留原验证目标（路径相对 desktop 仓库根目录），每个用例末尾列出固定源码的代表性直接证据和不能由它推导的边界。
-37 项验证义务全部 `Covered`，无 `Partial`、`Missing`。其中两项不是测试义务：`RLIMIT_NOFILE` 最低要求是文档义务（测试只固定文档里的最低值始终由遍历上限推导，不证明部署提供了该限制），混合版本边界是部署边界（不登记测试）。
+37 项验证义务中 35 项 `Covered`、2 项 `Partial`，无 `Missing`。两项 `Partial` 由 [ora-space/circus#1652](https://github.com/ora-space/circus/issues/1652) 承接：Node 级 9 次并发上限的测试用 `isolated()` 构造器，未直接验证生产的 `CheckoutHandOver::new` 在启动与交付之间跨 checkout 共用同一组许可；同版本 Controller 解析交付失败码的测试直接构造枚举值，未直接验证 Controller 从交付结果帧解码 `checkout_too_deep`。其中两项不是测试义务：`RLIMIT_NOFILE` 最低要求是文档义务（测试只固定文档里的最低值始终由遍历上限推导，不证明部署提供了该限制），混合版本边界是部署边界（不登记测试）。
 [会话执行用例](session-execution.md)、[显式 Session MCP 用例](session-mcp.md)与
 [恢复截止与停止确认用例](../revision/restore-deadline-and-stop-confirmation.md)的证据保持各自范围，不推导
 本文新义务。
@@ -150,7 +150,7 @@ checkout C 上存在下列之一：带 `prior_revision` 且处于 `pending`、`g
 | `checkout_busy` 先于上限 | 同文件 `a_prior_revision_start_at_the_limit_reports_busy` | Covered |
 | 未知停止证据继续围住 checkout | 同文件 `legacy_unknown_fences_a_plain_session`；`crates/node-db/src/tests/session/restore.rs` 的 `unknown_stop_retains_clock_terminal_and_checkout_responsibility`、`upgrade_keeps_inflight_legacy_restore_fenced`：替代会话改以 `checkout_busy` 拒绝 | Covered |
 | 未清理 `restore_process_attempts` 独立围栏 | 同文件 `an_uncleaned_restore_attempt_keeps_fencing_after_its_execution_ended`：原执行已结束、停止上限到期标成 `stop_unconfirmed`、只剩未清理恢复尝试时普通会话仍以 `checkout_busy` 拒绝，`confirm_restore_stop` 之后才受理 | Covered |
-| 已结束历史不构成围栏 | 同文件 `finished_restores_fence_nothing_whatever_phase_they_reached`：`pending`、`git_admitted`、`restored`、`agent_admitted` 各阶段结束前都拒绝普通会话，结束后以全新身份受理的普通会话均被受理 | Covered |
+| 已结束历史不构成围栏 | 同文件 `finished_restores_fence_nothing_whatever_phase_they_reached`：原会话未结束时，`pending`、`git_admitted`、`restored` 拒绝普通会话，`agent_admitted` 不拒绝；原会话结束后，四个阶段均允许以全新身份启动普通会话 | Covered |
 | 受控模式的单例先于 checkout 分类 | 同文件 `controlled_start_keeps_the_runtime_singleton_conflict`：受控启动仍以 `ResourceConflict` 拒绝 | Covered |
 
 ### 代表性证据
@@ -160,7 +160,7 @@ checkout C 上存在下列之一：带 `prior_revision` 且处于 `pending`、`g
 - [a_prior_revision_start_at_the_limit_reports_busy](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-db/src/tests/session/admission.rs#L196)：满 8 个时带 `prior_revision` 的启动报 `checkout_busy` 而不是上限。
 - [legacy_unknown_fences_a_plain_session](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-db/src/tests/session/admission.rs#L302)：升级后 in-flight 恢复成为 `legacy_unknown`，不带 `prior_revision` 的普通会话仍以 `checkout_busy` 拒绝；[unknown_stop_retains_clock_terminal_and_checkout_responsibility](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-db/src/tests/session/restore.rs#L69)（停止等待上限到期、重启后替代会话仍被拒，L105）、[upgrade_keeps_inflight_legacy_restore_fenced](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-db/src/tests/session/restore.rs#L262)（升级后两道围栏都在，L283）。
 - [an_uncleaned_restore_attempt_keeps_fencing_after_its_execution_ended](https://github.com/ora-space/desktop/blob/89b7ce375579d286f70b9bff17cf5475d9d64b22/crates/node-db/src/tests/session/admission.rs#L485)：原执行已结束、停止上限到期标成 `stop_unconfirmed`、只剩未清理的 `restore_process_attempts` 时普通会话仍以 `checkout_busy` 拒绝，`confirm_restore_stop` 后才受理。删掉 `OR EXISTS(restore_process_attempts … cleaned=0)` 的变异只被它杀死（原有用例里原执行仍 `running`，被第三个条件挡住）。
-- [finished_restores_fence_nothing_whatever_phase_they_reached](https://github.com/ora-space/desktop/blob/89b7ce375579d286f70b9bff17cf5475d9d64b22/crates/node-db/src/tests/session/admission.rs#L578)：`pending`、`git_admitted`、`restored`、`agent_admitted` 四个阶段结束前都拒绝普通会话，各自结束后以全新身份受理的普通会话均被受理。删掉 `state<>'completed' AND` 的变异被杀死。
+- [finished_restores_fence_nothing_whatever_phase_they_reached](https://github.com/ora-space/desktop/blob/89b7ce375579d286f70b9bff17cf5475d9d64b22/crates/node-db/src/tests/session/admission.rs#L578)：原会话未结束时，`pending`、`git_admitted`、`restored` 三个阶段拒绝普通会话（与 D2 一致，`agent_admitted` 不拒绝）；原会话结束后，四个阶段均允许以全新身份启动的普通会话。删掉 `state<>'completed' AND` 的变异被杀死。
 - [controlled_start_keeps_the_runtime_singleton_conflict](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-db/src/tests/session/admission.rs#L328)：受控启动以 `ResourceConflict` 拒绝，不进入 checkout 分类。
 
 ### 决策依据
@@ -416,12 +416,12 @@ D1 的 `fs.protected_hardlinks` 条款，不变量 4；“风险、兼容性与�
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| Node 级 9 次并发上限 | `apps/ora-node/src/hand_over/tests.rs` 的 `at_most_nine_walks_run_at_once`：任意多的启动与交付请求至多 9 次重叠且全部最终运行 | Covered |
+| Node 级 9 次并发上限 | `apps/ora-node/src/hand_over/tests.rs` 的 `at_most_nine_walks_run_at_once`：同一测试实例上的 36 个启动与交付请求至多 9 次重叠且全部完成；该实例由 `isolated()` 构造、自带许可，未直接验证生产的 `CheckoutHandOver::new` 让启动与交付跨 checkout 共用同一组许可（[ora-space/circus#1652](https://github.com/ora-space/circus/issues/1652)） | Partial |
 | `RLIMIT_NOFILE` 最低要求 | 文档义务：`docs/node/agent-sessions.md` 与 `docs/node/agent-sessions.zh.md` 写明 38,000 最低值、65,536 推荐值与 9 × 4,099 + 1,024 的推算；`apps/ora-node/src/hand_over/tests.rs` 的 `the_documented_descriptor_minimum_follows_the_walk_bounds` 解析两份文档，把遍历数与每次描述符数钉到 `MAX_CONCURRENT_WALKS` 与 `MAX_OWN_TREE_DEPTH + 3`，要求每个数字覆盖前一个。测试证明的是文档里的最低值始终由遍历上限推导，不是部署真的提供了该限制——后者没有测试能证明，Node 也不读取或调整该限制 | Covered |
 
 ### 代表性证据
 
-- [at_most_nine_walks_run_at_once](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/src/hand_over/tests.rs#L20)：任意多的启动与交付遍历请求至多 9 次重叠，许可释放后全部最终运行；上限由 [`MAX_CONCURRENT_WALKS = 9`](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/src/hand_over.rs#L25) 定义。
+- [at_most_nine_walks_run_at_once](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/src/hand_over/tests.rs#L20)：同一测试实例上的 36 个启动与交付遍历请求至多 9 次重叠，许可释放后全部最终运行；上限由 [`MAX_CONCURRENT_WALKS = 9`](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/src/hand_over.rs#L25) 定义。该实例由 `isolated()` 构造，没有经过生产的 `CheckoutHandOver::new`：若 `new` 回归为每个实例各自 9 个许可，启动与交付的总并发可以超过 9，而本测试照样通过。这一缺口由 [ora-space/circus#1652](https://github.com/ora-space/circus/issues/1652) 承接。
 - `RLIMIT_NOFILE` 是文档义务：[`docs/node/agent-sessions.md` L98–99](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/docs/node/agent-sessions.md#L98) 与 [`docs/node/agent-sessions.zh.md` L71–72](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/docs/node/agent-sessions.zh.md#L71) 写明 `9 × 4,099 + 1,024 ≈ 38,000`、至少 38,000、推荐 65,536。[the_documented_descriptor_minimum_follows_the_walk_bounds](https://github.com/ora-space/desktop/blob/89b7ce375579d286f70b9bff17cf5475d9d64b22/apps/ora-node/src/hand_over/tests.rs#L197) 解析两份文档，把遍历数和每次描述符数钉到 `MAX_CONCURRENT_WALKS` 与 `MAX_OWN_TREE_DEPTH + 3`（4099），并要求每个数字覆盖前一个：常量改成 10 / 5000 而不改文档、文档最低值或 `≈` 总数改成 30,000 三种变异都被杀死。它证明的是文档里的最低值始终由遍历上限推导出来，不是部署真的提供了该限制——后者没有测试能证明，ADR 也如此声明；Node 不读取也不调整该限制（`apps/ora-node` 与 `ora-utils` 的生产代码没有 `setrlimit`）。
 
 ### 决策依据
@@ -465,14 +465,14 @@ Agent 功能启用的 Node 回复 `HelloAccepted`；同版本 `ora-controller` �
 |---|---|---|
 | wire 拼写 | `crates/node-protocol/tests/protocol/session.rs` 的 `accepts_independent_and_combined_execution_capabilities` 固定 `shared_checkout_sessions` | Covered |
 | 生产握手声明 | `apps/ora-node/tests/standalone/agent_sessions/support.rs` 的 `connect`：真实 Node 进程声明 `SharedCheckoutSessions` | Covered |
-| 同版本 Controller 解析交付失败码 | `apps/ora-controller/src/cloud/deliveries/mapping.rs` 的 `results_project_onto_the_contract` | Covered |
+| 同版本 Controller 解析交付失败码 | `apps/ora-controller/src/cloud/deliveries/mapping.rs` 的 `results_project_onto_the_contract`：验证已构造的 `CheckoutTooDeep` 映射为 `SnapshotFailed`；未直接验证 Controller 从交付结果帧解码 `checkout_too_deep`（[ora-space/circus#1652](https://github.com/ora-space/circus/issues/1652)） | Partial |
 | 混合版本边界 | 部署边界，不登记测试：`NodeCapability` 是封闭的 Serde 枚举（`crates/node-protocol/src/message/session.rs`），没有未知能力的回退分支，旧版 Rust Controller 对 `shared_checkout_sessions` 解码失败即“Controller 与 Node 必须同版本”的既有边界；Controller 在握手中按能力启用同 run 多会话由 v2 事项另行交付并登记，不计入本文 | Covered |
 
 ### 代表性证据
 
 - [accepts_independent_and_combined_execution_capabilities](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-protocol/tests/protocol/session.rs#L10)：固定 `shared_checkout_sessions` 与 `agent_session` 可独立、可同时声明。
 - [connect](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-node/tests/standalone/agent_sessions/support.rs#L155)：所有 standalone 用例共用的生产握手（`connect`，L136）断言真实 Node 进程声明 `SharedCheckoutSessions`（与 `AgentSession`、`RevisionRestore` 等同批）。
-- [results_project_onto_the_contract](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-controller/src/cloud/deliveries/mapping.rs#L516)：同版本 Controller 把 `checkout_too_deep` 映射为 `SnapshotFailed`，不解码失败。
+- [results_project_onto_the_contract](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/apps/ora-controller/src/cloud/deliveries/mapping.rs#L516)：L563 起把直接构造的 `CheckoutTooDeep` 映射为 `SnapshotFailed`（生产映射在 L154）。协议测试 `revision_failures_name_push_outcomes` 只断言 `checkout_too_deep` 的序列化拼写，交付结果的往返解码用的是 `upload_failed`，所以 Controller 能否从交付结果帧解码 `checkout_too_deep` 没有被直接验证；这一缺口由 [ora-space/circus#1652](https://github.com/ora-space/circus/issues/1652) 承接。
 - 混合版本边界不登记测试：[`NodeCapability`](https://github.com/ora-space/desktop/blob/c5265072ace476b6cdd88fc69fb58ffafec20066/crates/node-protocol/src/message/session.rs#L11) 是封闭的 Serde 枚举，没有未知能力的回退分支，旧版 Rust Controller 解码 `shared_checkout_sessions` 失败即“Controller 与 Node 必须同版本”的既有部署边界（D4）；Controller 在握手中按能力启用同 run 多会话由 v2 事项另行交付并登记。
 
 ### 决策依据
