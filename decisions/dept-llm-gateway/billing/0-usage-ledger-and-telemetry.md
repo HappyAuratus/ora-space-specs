@@ -4,11 +4,11 @@ status: approved
 
 # 权威 Token 账本双源幂等记账，遥测接收整批原子校验
 
-部门服务端以 PostgreSQL 为权威 Token 账本：网关按单次请求记私有模型用量，插件按会话轮次差分记公司模型用量，两个来源互不覆盖；写入在已认证身份范围内按幂等键与插件轮次双重幂等，重传绝不重复记账；计费汇总与私有双源对账由存储层提供；两个遥测 HTTP 入口都接收批量报文（用量与审计事件），整批原子校验、非法整批拒绝。
+部门服务端以 PostgreSQL 为权威 Token 账本：网关按单次请求记私有模型用量，插件按会话轮次差分记公司模型用量，两个来源互不覆盖；写入在记账行的 `user_account` 范围内按幂等键与插件轮次双重幂等，重传绝不重复记账；计费汇总与私有双源对账由存储层提供；两个遥测 HTTP 入口都接收批量报文（用量与审计事件），整批原子校验、非法整批拒绝。
 
-本根 ADR 为 `approved`（owner 裁定见 circus#1810），定义 `ora-space/dept-llm-gateway` 的 `internal/store/` 与 `internal/telemetry/` 契约。路由与 SLA 由[路由根 ADR](../routing/0-streaming-proxy-and-sla-routing.md) 承担，本 ADR 只继承其「账本写入不阻塞转发与策略发布」的时序边界，不重复路由决策。鉴权、身份绑定与调用方允许的来源由装配层落实（D7）。账本为新仓库新表，不承担既有数据迁移义务；`company_billing_api` 与 `sso` 是预留扩展位，不是当前承诺。
+本根 ADR 为 `approved`（owner 评审拍板），定义 `ora-space/dept-llm-gateway` 的 `internal/store/` 与 `internal/telemetry/` 契约。路由与 SLA 由[路由根 ADR](../routing/0-streaming-proxy-and-sla-routing.md) 承担，本 ADR 只继承其「账本写入不阻塞转发与策略发布」的时序边界，不重复路由决策。鉴权、身份绑定与调用方允许的来源由装配层落实（D7）。账本为新仓库新表，不承担既有数据迁移义务；`company_billing_api` 与 `sso` 是预留扩展位，不是当前承诺。
 
-消费方：网关与熔断状态机（`UsageLedgerWriter`、`EventWriter`）、插件 `telemetry.ts` 与主动拨测 `prober`（`/v1/telemetry/*` 与 `is_probe` 写账）。报文契约以 owner 在 circus#1810 的裁定为准；网关实现（circus#1791）与插件遥测（circus#1801）按 `approved` 定稿对齐。
+消费方：网关与熔断状态机（`UsageLedgerWriter`、`EventWriter`）、插件 `telemetry.ts` 与主动拨测 `prober`（`/v1/telemetry/*` 与 `is_probe` 写账）。报文契约以 owner 裁定为准；网关实现与插件遥测按本 ADR 的 `approved` 定稿对齐。
 
 ## D1 双源账本与计费口径
 
@@ -17,7 +17,7 @@ status: approved
 | 字段组 | 契约 |
 |---|---|
 | 来源 | `source ∈ {gateway, plugin, company_billing_api}`；`provider_bucket ∈ {private, company}`；`identity_source ∈ {worker_id, sso, username, git_email, machine_id}`，缺省 `worker_id`；插件如实上报实际使用的身份来源，降级链回退时不冒充 `worker_id` |
-| 身份 | `user_account`（必填，由服务端按已认证身份绑定，D7；`identity_source='worker_id'` 时为工号，其余来源为对应身份值）、`department`；插件记录另必须携带 `session_id` 与 `turn_id`（D2） |
+| 身份 | `user_account`（必填，由服务端按调用方规则绑定，D7；`identity_source='worker_id'` 时为工号，其余来源为对应身份值）、`department`；插件记录另必须携带 `session_id` 与 `turn_id`（D2） |
 | 模型 | `model_id` 必填非空，分模型报表依赖它；`stop_reason` 不入账本，报文携带按未知字段拒绝（D6） |
 | 用量 | `input / output / cached_read / cached_write / reasoning_tokens` 五项非负分量；`total_tokens` 由五项生成，调用方一般不传总量，携带时必须等于五项之和 |
 | 事实区分 | `usage_missing=true` 表示未观测到 usage，此时五项必须为零；与上游明确报告零 token 是两条不同事实 |
@@ -36,7 +36,7 @@ status: approved
 
 ## D2 幂等写入与插件轮次契约
 
-- 去重范围绑定已认证身份（D7）：`user_account` 由服务端按已认证身份绑定，唯一约束为 `(user_account, idempotency_key)`，`idempotency_key` 长度 ≤200；两个员工的相同幂等键互不冲突。写入用不带冲突目标的 `ON CONFLICT DO NOTHING`：幂等键与插件轮次两种唯一约束命中都算重复，重复不是错误。
+- 去重范围绑定记账行的 `user_account`（绑定规则见 D7：插件行即已认证调用方，经授权的内部调用方行即其观测到的员工或拨测账号），唯一约束为 `(user_account, idempotency_key)`，`idempotency_key` 长度 ≤200；两个员工的相同幂等键互不冲突。写入用不带冲突目标的 `ON CONFLICT DO NOTHING`：幂等键与插件轮次两种唯一约束命中都算重复，重复不是错误。
 - 插件记录（`source='plugin'`）必须携带非空且非纯空白的 `session_id` 与 `turn_id`（空串与纯空白同样拒绝）：存储校验按字段拒绝，数据库 `CHECK` 约束以同口径兜底。空白集合两层一致，固定为 Go `unicode.IsSpace` 的码点（ASCII 空白、U+0085、U+00A0、U+1680、U+2000–U+200A、U+2028、U+2029、U+202F、U+205F、U+3000），数据库约束显式列出码点、不依赖库的 locale（`\S` 与 `[[:space:]]` 在 `LC_CTYPE=C` 下不把 U+00A0、U+3000 当作空白），回归用例对每个空白码点分别构造仅含该码点的 `session_id` 或 `turn_id`，断言存储校验与数据库约束均拒绝。`(user_account, session_id, turn_id)` 部分唯一索引覆盖全部插件行，同一员工同一轮换了幂等键重传也不重复记账，不同员工的相同会话轮次互不冲突。
 - 批量写入是单条 INSERT 的原子操作。逐条结果按实际插入行的完整身份（工号 + 幂等键 + 来源 + 会话 + 轮次）映射回入参位置；同一身份在批内重复时只有第一条算插入。
 - 写入失败原样返回错误给调用方观测，存储层不吞错、不无限重试；账本写入及其失败处理不得阻塞模型转发或路由策略发布（继承路由根 ADR D1）。
@@ -64,7 +64,7 @@ status: approved
 
 ## D4 汇总与私有双源对账
 
-- 汇总区间左闭右开 `[From, To)`，两端必填；按 `user_account`、`department` 分别分组，输出五项分量、总量与记账条数；另按 `user_account × model_id`、`department × model_id` 分组输出分模型报表（circus#1767 验收要求）。
+- 汇总区间左闭右开 `[From, To)`，两端必填；按 `user_account`、`department` 分别分组，输出五项分量、总量与记账条数；另按 `user_account × model_id`、`department × model_id` 分组输出分模型报表（部门验收要求按工号与部门输出分模型用量）。
 - 汇总的五项分量、总量与对账差额用可超出 int64 的精确十进制类型（`TokenCount`）承载：单条记录可达 `BIGINT` 上限，同组合法记录累加会超出 int64；`SUM(bigint)` 的 numeric 结果按精确十进制读回，不截断到 int64，单一分组越界不会让整次查询失败或丢掉其他正常分组。
 - `ReconcilePrivateUsage` 按工号并列网关与插件的私有记录，`TotalDiff = 网关总量 − 插件总量`（精确差额，可超出 int64 上下界）：正值提示插件漏报，负值提示多报。只出现在一侧的工号也返回，另一侧为零。
 - 对账输入在分组前限定 `source IN ('gateway','plugin') AND is_probe=FALSE`：真实上报零 Token 的工号保留（两侧为零也是有效对账事实），区间内只有拨测记录的账号不出现。
@@ -105,22 +105,22 @@ status: approved
 
 沿用 D3 的「只报第一条非法记录」规则：一次只死信一条，其余重发后若仍有非法记录，再按新的第一条处理。
 
-整批拒绝让重传语义简单：合法批次要么整批确认、要么整批重发，不需要跟踪部分成功状态；只有被 `invalid_record` 明确判为永久无效的那一条进入死信。报文契约以 circus#1810 的 owner 裁定为准，插件轨道（circus#1801）按 `approved` 定稿对齐并实现死信。
+整批拒绝让重传语义简单：合法批次要么整批确认、要么整批重发，不需要跟踪部分成功状态；只有被 `invalid_record` 明确判为永久无效的那一条进入死信。报文契约以 owner 裁定为准，插件轨道按 `approved` 定稿对齐并实现死信。
 
 ## D7 鉴权与身份绑定由装配层落实
 
 遥测入口本身不实现鉴权机制，具体机制由接口接入设计定义（与路由根 ADR D3 对策略端点的处理一致）。但以下原则在本 ADR 写死，由装配层落实：
 
-- 服务端把 `user_account`、`department` 绑定到已认证身份，不信任客户端自报值。
+- `user_account`、`department` 不信任客户端自报值：插件调用方的 `user_account` 就是已认证的调用方本人，由服务端按其认证身份绑定；网关、拨测这类经授权的内部调用方，写入的是它们观测到的员工账号或拨测账号（服务端校验其内部调用方授权），不是内部服务自身的身份。
 - 只有经授权的内部调用方可以写 `source='gateway'` 或设置 `is_probe`；插件调用方只能以 `source='plugin'` 上报，装配层拒绝其他调用方提交拨测标记或网关来源，避免私有用量误带 `is_probe` 制造虚假双源差额。
-- 幂等键与插件轮次去重都绑定到已认证身份（D2、D5 的唯一范围），两个员工的相同键或相同会话轮次互不冲突。
+- 幂等键与插件轮次去重都绑定到记账行的 `user_account`（D2 的唯一范围），去重范围跟随这个账号：插件行即已认证调用方，内部调用方行即其观测到的员工或拨测账号；两个员工的相同键或相同会话轮次互不冲突。审计事件的幂等仍绑定已认证的写入方身份（D5）。
 - 鉴权落地前，遥测入口不对外开放。
 
 `company_billing_api` 与 `sso` 只预留枚举位与入库能力，实际对接协议、身份绑定与口径由后续 ADR 定义。
 
 ## 不变量
 
-1. 同一已认证身份下，同一幂等键重传、同一插件轮次换键重传，都不重复记账；不同身份的相同幂等键或会话轮次互不冲突。
+1. 同一 `user_account` 下，同一幂等键重传、同一插件轮次换键重传，都不重复记账；不同 `user_account` 的相同幂等键或会话轮次互不冲突。
 2. 缺会话或轮次标识（含空串与纯空白）的插件行无法入库：存储校验与数据库约束同口径双层拦截。
 3. 批内任一记录非法则整批零写入，错误带记录位置与字段；超出存储范围的值返回 `400` 而不是 `503`。
 4. 批量逐条结果与实际插入行一致，包括两种唯一约束交叉命中、批内同键不同轮次的场景。
@@ -144,24 +144,24 @@ status: approved
 | 审计 detail 存凭据原值 | 凭据随 JSONB 持久化造成泄露面；不可逆指纹 + 字段名拒绝满足追溯需求（D5） |
 | detail 只靠 map 解码判对象 | `json.Unmarshal` 把显式 `null` 无错解码成 nil map，后续校验全部通过并落库 JSONB null，违反对象契约；先按形状拒绝非对象（D5） |
 | camelCase 报文 | 与 Go/SQL 的 snake_case 口径不一致（D6） |
-| 事件入口单条上报 | 插件离线同样排队事件，单条入口迫使逐条请求与逐条确认；两入口统一 `records` 批量口径（D6，circus#1810） |
+| 事件入口单条上报 | 插件离线同样排队事件，单条入口迫使逐条请求与逐条确认；两入口统一 `records` 批量口径（D6，owner 裁定） |
 | `total_tokens` 按四项之和核对 | 含推理 token 的模型 `total > 四项之和`，合法上报被 `400` 拒绝；第五项 `reasoning_tokens` 计入总量（D1） |
 | `identity_source` 只有 `worker_id/sso` | 插件降级链的真实来源无法如实上报，未登录 W3 账号的使用不可审计；扩展枚举并保留来源标记（D1） |
 | 客户端对所有 `400` 丢弃记录 | `invalid_json`/`empty_batch` 是客户端缺陷，丢弃会静默丢账；只有 `invalid_record` 指出的记录进死信（D6） |
-| 账本契约并入路由根 ADR | owner 结论（circus#1791）：路由只保留时序边界，账本另立根决策，避免一份 ADR 承担两个领域的评审 |
+| 账本契约并入路由根 ADR | owner 结论：路由只保留时序边界，账本另立根决策，避免一份 ADR 承担两个领域的评审 |
 
 ## 本决策未解决的问题
 
 - `company_billing_api` 的实际对接协议与 `sso` 身份绑定：预留位已可入库，对接时另立 ADR。
 - 账本保留期、归档与容量治理：v1 不承诺清理策略，由后续运维决策承接。
-- CodeAgent 的输出 token 是否已包含推理 token：真机联调时确认（circus#1770）；若已包含，插件上报前须扣除，避免与 `reasoning_tokens` 重复计。
+- CodeAgent 的输出 token 是否已包含推理 token：真机联调时确认（由插件接入轨道承接）；若已包含，插件上报前须扣除，避免与 `reasoning_tokens` 重复计。
 - 装配层鉴权与来源限制的具体机制：由接口接入设计定义（D7）。
 - 多实例部署协调：迁移执行器已用 advisory lock 串行，实例级协调由部署设计承接。
 
 ## 落地顺序
 
 1. 迁移与存储层：`0001_token_usage_ledger`、`0002_sla_and_audit_events`、幂等写入、写库前校验、汇总与对账。迁移编号按 main 最新编号顺延（新仓库从 `0001` 起）。
-2. 遥测入口：两个 Handler 与报文校验，与存储层同一实现 PR（dept-llm-gateway#1，运行 circus#1791）。该 PR 按 circus#1810 定稿修订（`reasoning_tokens`、`identity_source` 扩展、事件入口批量、身份范围去重）后才合并。
-3. 装配与鉴权（circus#1772 线）、插件 `telemetry.ts` 与 `prober` 接入（circus#1770 线）按各自轨道推进，消费本 ADR 的接缝；插件按定稿对齐报文并实现 `invalid_record` 死信（circus#1801）。
+2. 遥测入口：两个 Handler 与报文校验，与存储层同一实现 PR（dept-llm-gateway#1）。该 PR 按本 ADR 定稿修订（`reasoning_tokens`、`identity_source` 扩展、事件入口批量、身份范围去重）后才合并。
+3. 装配与鉴权、插件 `telemetry.ts` 与 `prober` 接入按各自轨道推进，消费本 ADR 的接缝；插件按定稿对齐报文并实现 `invalid_record` 死信。
 
 阶段 1、2 不改变路由行为；阶段 3 起遥测入口才对外可达，鉴权边界随装配生效。

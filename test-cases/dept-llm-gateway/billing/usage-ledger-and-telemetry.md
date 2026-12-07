@@ -1,6 +1,6 @@
 # 权威 Token 账本与遥测核心用例
 
-决策依据为[账本与遥测根 ADR](../../../decisions/dept-llm-gateway/billing/0-usage-ledger-and-telemetry.md)。实现 PR（dept-llm-gateway#1）尚未按 circus#1810 定稿修订合并，证据状态全部为 `Missing`，由落地运行（运行 3）补齐。
+决策依据为[账本与遥测根 ADR](../../../decisions/dept-llm-gateway/billing/0-usage-ledger-and-telemetry.md)。实现 PR（dept-llm-gateway#1）尚未按本决策定稿修订合并，证据状态全部为 `Missing`，由落地运行（运行 3）补齐。
 
 ## Idempotent Writes Never Double Count Within An Authenticated Identity
 
@@ -105,7 +105,7 @@
 
 | 验证义务 | 证据 |
 |---|---|
-| `user_account`、`department` 由服务端按已认证身份绑定，客户端自报值不被信任。 | Missing |
+| 插件调用方的 `user_account`、`department` 由服务端按其已认证身份绑定；经授权的内部调用方（网关、拨测）写入其观测到的员工账号或拨测账号，去重范围跟随这个 `user_account`；客户端自报值不被信任。 | Missing |
 | 只有经授权的内部调用方可以写 `source='gateway'` 或设置 `is_probe`；插件调用方只能以 `source='plugin'` 上报，其他来源或拨测标记被装配层拒绝。 | Missing |
 | 鉴权落地前，遥测入口不对外开放。 | Missing |
 
