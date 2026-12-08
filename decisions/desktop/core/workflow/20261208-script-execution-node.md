@@ -14,7 +14,7 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
 | --- | --- | --- |
 | [节点运行时编排](0-node-runtime-orchestration.md) D1/D2/D5/D6 | 继承 | `script` 注册为 `AsyncNodeRuntime`，不跨越 per-run 调度锁执行 I/O；不创建或绑定 Agent ACP session（不变量 8）；变量写入经声明 owner 与类型校验；失败沿用既有默认失败传播，不引入特例分支路由。 |
 | [foreach 迭代](20260915-iteration-composite-runtime.md) / [while-Loop](20261013-while-loop-with-durable-round-scopes.md) | 继承 | `script` 节点可作为复合区域成员执行，遵守区域变量隔离、轮次作用域、重启恢复与取消边界。 |
-| [运行内局部调试](20261124-debug-from-selected-execution.md) D2/D5 | 扩展 | `script` 节点纳入运行内调试白名单（允许修改脚本内容/参数/超时与重试配置后预览并局部重算），停稳栅栏须证明旧脚本进程树已终止。 |
+| [运行内局部调试](20261124-debug-from-selected-execution.md) D2/D5 | 扩展 | `script` 节点纳入运行内调试白名单（允许修改脚本内容/参数/超时与重试配置后预览并局部重算，同样受外部导入门禁约束）；停稳栅栏须确认整个进程树（含后代进程）退出，确认不了则保持栅栏关闭；栅栏内旧脚本尝试遇重启由调试协调器按 D5.5 接管，且绝不自动重跑已认领过的脚本尝试。 |
 | [Workflow 插件包格式](../../plugin/category/workflow/0-workflow-package-format.md) D1/D4 | 继承 | 工作流文档保持纯文本、平台无关；`script` 节点仅序列化语义化 `runtime` 与相对路径，不持久化本机解释器绝对路径。 |
 
 ## 决策
@@ -49,16 +49,21 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
 2. **输出契约与强校验（只认 `ORA_OUTPUT_FILE`，不做 `stdout` 回退）**：
    - **系统内建只读输出**（所有 `script` 节点自动声明）：`{id}.stdout`（string）、`{id}.stderr`（string）、`{id}.exitCode`（number）。
    - **声明式业务输出（`scriptConfig.outputs`）**：用户声明输出变量名与类型（复用引擎支持的 `string`、`number`、`boolean`、`object`、`array` Schema 子集），禁止与系统保留名冲突。
-   - **唯一结构化通道**：函数型 wrapper 自动把 `main(inputs)` 返回的对象序列化写入宿主预创建的临时结果文件 `ORA_OUTPUT_FILE`；命令型脚本必须主动将 UTF-8 JSON 对象写入 `$ORA_OUTPUT_FILE`。**不做 `stdout` JSON 回退解析**——若节点声明了业务输出但未写入 `ORA_OUTPUT_FILE`，统一按 `ScriptOutputSchemaMismatch` 失败。
+   - **唯一结构化通道**：函数型 wrapper 自动把 `main(inputs)` 返回的对象序列化写入宿主预创建的临时结果文件 `ORA_OUTPUT_FILE`；声明了业务输出的命令型脚本必须主动将 UTF-8 JSON 对象写入 `$ORA_OUTPUT_FILE`，**未声明业务输出时允许不写（以退出码 0 结束即视为成功）**。**不做 `stdout` JSON 回退解析**——若节点声明了业务输出但未写入 `ORA_OUTPUT_FILE`，统一按 `ScriptOutputSchemaMismatch` 失败。
    - **强校验**：回传 JSON 统一经引擎 `structured_output` 校验器核对类型与必填字段；校验不通过时节点按 `ScriptOutputSchemaMismatch` 失败。
 
 ### D4：`LocalProcessBackend` 本机执行护栏与外部导入工作流确认门禁
 
 首版在当前工作区本机直接执行（无容器/沙箱），必须满足以下不可绕过的运行时与安全护栏：
 
-1. **外部导入工作流首次运行确认门禁（硬要求）**：来自外部导入（市场插件或文件导入，而非用户在本地新建）的工作流若包含任何 `script` 节点，首次运行前必须向用户展示所有脚本节点的脚本内容（`inline`）或工作区脚本路径（`workspaceFile`）并取得显式确认。**在确认机制交付前，启动前检查必须直接拒绝运行此类工作流，不得先放行。**
-2. **工作目录边界**：进程 `cwd` 默认为当前工作流运行的 workspace 根目录；支持配置相对子目录 `workingDir`，parse 期与执行前均校验规范路径位于 workspace 内（防 `..` 与符号链接越界）。脚本允许按本机权限读写工作区文件，文件变更沿用运行工作区既有 diff 语义。
-3. **进程树管控与超时回收**：所有脚本进程经 `crates/process`（`TokioProcessSpawner` / `ManagedProcess`）启动并纳入进程树归属。`timeoutMs` 默认 60,000 ms，可配置范围 `1,000..=3,600,000` ms；超时、运行取消或调试停稳时必须强杀整个进程树并等待退出确认，防止后台子进程残留。
+1. **外部导入工作流首次运行确认门禁与可信来源持久化（硬要求）**：
+   - **可信来源持久化**：由宿主在导入入口写入并持久保存工作流的导入来源记录（市场插件导入与本地文件导入均记为外部导入），不得仅存于导入瞬间的临时字段或依赖可被编辑的工作流 JSON 属性。
+   - **缺失不放行（fail-closed）**：运行门禁查不到来源记录时，**不得**当作本地新建，一律按受门禁约束处理。
+   - **副本继承规则**：同一工作流**发布**（publish）的新快照继承原工作流的导入来源；**复制**（duplicate）外部导入工作流得到的副本继承其外部导入来源，防止通过复制绕过门禁；**再导出**（re-export）的文档不携带可信免检标记，重新导入到任意实例时统一由宿主写入文件导入来源并受门禁约束。
+   - **覆盖运行入口**：门禁统一覆盖所有会执行脚本的运行入口——**正式运行**（含手动启动、失败恢复与整次运行重启）、**运行内局部调试重算**与**定时任务**。
+   - **拒绝策略**：来自外部导入（或来源记录缺失）且包含任何 `script` 节点的工作流，首次运行前必须向用户展示所有脚本节点的脚本内容（`inline`）或工作区脚本路径（`workspaceFile`）并取得显式确认。**在确认机制交付前，门禁必须直接拒绝运行此类工作流，不得先放行。**
+2. **工作目录边界**：进程 `cwd` 默认为当前工作流运行的 workspace 根目录；支持配置相对子目录 `workingDir`，parse 期校验静态路径格式，节点派发执行前校验规范路径位于 workspace 内（防 `..` 与符号链接越界）。脚本允许按本机权限读写工作区文件，文件变更沿用运行工作区既有 diff 语义。
+3. **进程树管控、后代退出确认与超时回收**：所有脚本进程经 `crates/process`（`TokioProcessSpawner` / `ManagedProcess`）启动并纳入进程树归属。`timeoutMs` 默认 60,000 ms，可配置范围 `1,000..=3,600,000` ms；由于 `crates/process` 现有 `kill()` 仅确认终止请求已提交且 `wait()` 仅等待直接子进程，`LocalProcessBackend` 落地时必须持续保留进程树归属直到确认整个进程树（含所有后代进程）退出。超时、运行取消或调试停稳时必须强杀整个进程树并等待后代进程退出确认；**在确认后代进程全部退出前不得派发自动重试或运行内局部调试重算，无法确认时必须保持停稳栅栏关闭**（调试操作按 `stop_failed` 保留栅栏，重试不得派发新尝试），防止残留后台子进程并发读写工作区。
 4. **环境变量白名单**：基于 `ProcessEnvironment::Empty` 仅显式注入操作系统运行解释器所需的最小基础环境变量（如 `PATH`、`HOME`/`USERPROFILE`、`TEMP`/`TMP`、`LANG`/`LC_ALL`、`SYSTEMROOT`、`COMSPEC` 及编码强制变量 `PYTHONUTF8=1`），**不透传**宿主进程内部持有的云端 Token、API Key 等敏感环境变量。节点可通过 `scriptConfig.env` 显式追加自定义键值对。
 5. **输出体积与临时文件清理**：`stdout` 与 `stderr` 各自截断上限默认 1 MiB（截断时明确标记），`ORA_OUTPUT_FILE` 解析上限默认 4 MiB；临时 wrapper 与输入/输出文件在每次尝试结束（无论成功、失败或取消）后清理。
 6. **跨平台编码与路径规范**：Windows 下 Python 强制 `PYTHONUTF8=1`、PowerShell 注入 UTF-8 控制台编码并以 `-NoProfile -NonInteractive -ExecutionPolicy Bypass` 启动；规范化路径向外部解释器传递前剥离 Windows `\\?\` 路径前缀。
@@ -74,20 +79,24 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
 | `ScriptRuntimeError` | 宿主启动子进程或 I/O 临时故障 | 是 |
 | `ScriptInterpreterNotFound` | 本机未找到对应解释器 | 否 |
 | `ScriptFileNotFound` | `workspaceFile` 或 `workingDir` 不存在或越界被拒 | 否 |
-| `ScriptOutputSchemaMismatch` | 未写入 `ORA_OUTPUT_FILE`、输出非合法 JSON 或违反声明 Schema | 否 |
+| `ScriptOutputSchemaMismatch` | 声明了业务输出但未写入 `ORA_OUTPUT_FILE`、输出非合法 JSON 或违反声明 Schema（未声明业务输出且以 0 退出时不写 `ORA_OUTPUT_FILE` 算成功） | 否 |
 | `ScriptInvalidConfig` | 节点配置或输入注入非法 | 否 |
 
 2. **自动重试与默认失败传播**：复用 `AsyncNodeRuntime::retry_policy()` 与 `retry_scheduler.rs`，`scriptConfig.retry` 沿用 `{ enabled, maxRetries (0..=5), initialDelaySeconds (1..=300) }` 语义，默认 `enabled = false`（与 Agent 默认开启区分，避免无意重复执行带副作用的本地脚本）。重试耗尽或遇到不可重试错误时，沿用引擎既有默认失败传播语义（外层失败使 run 失败；foreach `continue` 区域按区域策略吸收）。
-3. **重启中断不自动重跑**：脚本在执行过程中若 Desktop 进程重启，启动清理按既有语义将该节点尝试记为 `interrupted_by_restart`（并结算其所在运行/作用域），**绝不自动重跑**——因为脚本可能已产生外部或工作区副作用，自动重跑会引发不可预期的重复执行。用户需人工确认后再走恢复或重启入口。
+3. **重启中断不自动重跑与调试栅栏归属**：
+   - **调试栅栏之外的普通运行中断**：脚本在执行过程中若 Desktop 进程重启，启动清理按既有语义将该节点尝试记为 `interrupted_by_restart`（并结算其所在运行/作用域），**绝不自动重跑**——因为脚本可能已产生外部或工作区副作用，自动重跑会引发不可预期的重复执行。用户需人工确认后再走恢复或重启入口。
+   - **调试栅栏内遇到重启**：与 [运行内局部调试](20261124-debug-from-selected-execution.md) D5.5 保持一致，Desktop 启动时先读取未结束的调试操作及其持久栅栏。普通启动清理**只处理栅栏之外的工作**，不得将栅栏内处于 `stopping` 的旧脚本尝试及其所属轮/项结算为失败或写入当前账本，而由**调试协调器**接管核验。若重启后无法证明旧脚本及其后代进程已终止，调试协调器将操作记为 `stop_failed` 并保持栅栏关闭（零新修订、零新派发）；即使旧尝试可证明已终止，**被中断的旧脚本尝试绝不自动重跑**。若已生效的新修订下有脚本尝试在重启前已认领又被中断，则走普通启动清理记为 `interrupted_by_restart`，调试协调器不得再认领或自动重跑同一位置；仅已生效操作中重启前从未认领过任何尝试的位置可按 D5.5 规则（并在满足外部导入门禁前提下）正常续派。
 
-### D6：运行前 Preflight 与运行内局部调试
+### D6：运行前 Preflight、派发前校验与运行内局部调试
 
-1. **运行前 Preflight**：在工作流启动前检查阶段，静态扫描图中所有 `script` 节点（含 Loop 子图）：
-   - 核对外部导入工作流确认门禁（D4 第 1 条）；
-   - 探测所需 `runtime` 解释器在本机是否可执行；
-   - 当使用 `workspaceFile` 时验证脚本文件存在且位于工作区内。
-   任一条件不满足时在启动前明确拒绝并指出节点与原因。
-2. **运行内局部调试**：接入 [运行内局部调试](20261124-debug-from-selected-execution.md)，允许在运行页修改 `scriptConfig` 后预览影响并局部重算；旧尝试仍在执行时，停稳阶段通过进程树强杀确认终止。
+1. **运行前 Preflight 与节点派发前最终校验**：
+   - 在工作流启动前检查阶段，静态扫描图中所有 `script` 节点（含 Loop 子图）：
+     - 核对外部导入工作流确认门禁（D4 第 1 条），不满足时阻断启动；
+     - 校验 `workspaceFile` 与 `workingDir` 的静态路径格式（绝对路径、`..` 穿越等非法格式阻断启动）；
+     - 探测所需 `runtime` 解释器在本机是否可执行，缺失时阻断启动；
+     - 对当前尚未存在的 `workspaceFile` **不阻断启动**，仅作为非阻断提示返回，以允许上游节点先在工作区生成脚本文件。
+   - `workspaceFile` 与 `workingDir` 最终的文件存在性及符号链接/工作区边界校验在对应 `script` 节点**派发前**执行；派发时仍不存在或越界的，节点按 `ScriptFileNotFound` 失败（不自动重试）。
+2. **运行内局部调试**：接入 [运行内局部调试](20261124-debug-from-selected-execution.md)，允许在运行页修改 `scriptConfig` 后预览影响并局部重算（同样受 D4 第 1 条外部导入确认门禁约束）；旧尝试仍在执行时，停稳阶段必须通过进程树强杀并确认后代进程全部退出，确认不了则保持停稳栅栏关闭（`stop_failed`），不得派发重算。
 
 ### D7：跨端契约预留与兼容性
 
@@ -109,11 +118,11 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
 
 1. `script` 节点始终作为 `AsyncNodeRuntime` 执行，不跨越 per-run 调度锁执行 I/O，不创建或绑定 Agent session。
 2. `workspaceFile` 与 `workingDir` 规范化后必须位于当前运行的工作区目录内，禁止路径穿越或符号链接逃逸。
-3. 来自外部导入（市场或文件导入）且包含 `script` 节点的工作流，在首次运行前必须向用户展示脚本内容/路径并取得显式确认；确认机制未交付前一律拒绝运行。
-4. 结构化输出只认 `ORA_OUTPUT_FILE`，绝不做 `stdout` JSON 回退；声明了业务输出但未写入 `ORA_OUTPUT_FILE` 或违反 Schema 时必须按 `ScriptOutputSchemaMismatch` 失败。
-5. 每次脚本尝试超时、取消或调试停稳时，必须终止其整个进程树并清理临时 wrapper 与 I/O 文件。
+3. 宿主必须持久保存可信的工作流导入来源（覆盖市场导入与文件导入；发布与复制继承外部来源，再导出不带免检标记）；查不到来源记录时不得当作本地新建。来自外部导入或来源缺失且包含 `script` 节点的工作流，在正式运行、运行内局部调试重算及定时任务任一入口首次运行前，必须向用户展示脚本内容/路径并取得显式确认；确认机制未交付前一律拒绝运行。
+4. 结构化输出只认 `ORA_OUTPUT_FILE`，绝不做 `stdout` JSON 回退；声明了业务输出但未写入 `ORA_OUTPUT_FILE` 或违反 Schema 时必须按 `ScriptOutputSchemaMismatch` 失败；未声明业务输出的节点以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时算成功。
+5. 每次脚本尝试超时、取消或调试停稳时，必须终止其整个进程树、确认后代进程全部退出并清理临时 wrapper 与 I/O 文件；在确认后代进程退出前不得派发重试或调试重算，无法确认时保持停稳栅栏关闭。
 6. 默认不向脚本子进程透传宿主敏感环境变量；仅传递最小白名单基础环境与节点显式声明的 `env`。
-7. 配置/定义类失败（解释器缺失、文件不存在、Schema 不匹配、配置非法）绝不触发自动重试；Desktop 重启中断的脚本尝试记为 `interrupted_by_restart` 且绝不自动重跑。
+7. 配置/定义类失败（解释器缺失、文件不存在、Schema 不匹配、配置非法）绝不触发自动重试；Desktop 重启中断的脚本尝试绝不自动重跑（栅栏外由普通启动清理记为 `interrupted_by_restart`，调试栅栏内由调试协调器按 `20261124-debug-from-selected-execution.md` D5.5 接管核验，无法证明后代退出时保持 `stop_failed` 栅栏关闭）。
 8. 持久化到工作流定义的 `scriptConfig` 不包含本机解释器绝对路径，保持跨平台与 workflow 包可移植性。
 
 ## 本决策未解决的问题
@@ -126,6 +135,6 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
 ## 落地顺序
 
 1. **阶段 1（本 ADR 批准与核心用例补齐）**：本 ADR 已按 #1844 结论修订为 `approved`，同步在 `test-cases/desktop/core/workflow/script-node.md` 建立核心验证义务清单。
-2. **阶段 2（后端引擎、本机执行与外部导入门禁）**：在 `ora-space/desktop` 交付 `NodeType::Script`、配置与路径校验、`ScriptLanguageAdapter`（Python/JS/Bash/PowerShell）、`LocalProcessBackend`（基于 `crates/process`）、自动重试、Preflight（含外部导入拒绝门禁）与跨平台真进程测试。
+2. **阶段 2（后端引擎、本机执行与外部导入门禁）**：在 `ora-space/desktop` 交付 `NodeType::Script`、配置与路径校验、宿主持久化导入来源（覆盖市场/文件导入及发布/复制继承）、`ScriptLanguageAdapter`（Python/JS/Bash/PowerShell）、`LocalProcessBackend`（基于 `crates/process` 并补齐进程树后代退出确认）、自动重试、启动前 Preflight + 派发前存在性校验与跨平台真进程测试。
 3. **阶段 3（前端编辑器与运行页）**：在 `packages/app-shell` 交付 Dify 风格 `ScriptNodeDetails` 配置面板、变量目录推导、失败类型翻译与运行详情输出展示。
 4. **阶段 4（ADR 落地同步）**：实现合并后按最终行为同步本 ADR 正文并标记为 `implemented`，在 `script-node.md` 中登记完整测试证据。

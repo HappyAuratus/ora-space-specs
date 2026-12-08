@@ -79,11 +79,12 @@
 - 宿主写入 `ORA_INPUTS_FILE`（UTF-8 JSON）并向脚本传递 `ORA_OUTPUT_FILE` 路径；用户打印日志仅进入 `stdout`，不污染结构化输出。
 - 结构化业务输出只从 `ORA_OUTPUT_FILE` 读取，并强制通过引擎 Schema 校验；仅将声明字段写入变量池。
 - 声明了业务输出但未写入 `ORA_OUTPUT_FILE`（即使 `stdout` 恰好输出了合法 JSON 对象），或返回字段类型/必填项不匹配时，必须按 `ScriptOutputSchemaMismatch` 失败。
+- 未声明业务输出的脚本节点以退出码 0 结束且未写入 `ORA_OUTPUT_FILE` 时，必须按成功结算（不报 `ScriptOutputSchemaMismatch`）。
 - 跨平台（含 Windows 中文 UTF-8）下输入/输出与日志不出现编码损坏。
 
 ### 禁止结果
 
-从 `stdout` 回退解析 JSON 作为业务输出，或跳过 Schema 校验写入变量池。
+从 `stdout` 回退解析 JSON 作为业务输出、跳过 Schema 校验写入变量池，或将未声明业务输出且退出码为 0 的脚本误判为 `ScriptOutputSchemaMismatch`。
 
 ### 验证义务与证据
 
@@ -91,6 +92,7 @@
 | --- | --- | --- |
 | `stdout` 含调试日志时，`ORA_OUTPUT_FILE` 结构化输出仍正常解析并写入变量池 | 待实现 PR 合并后登记 | Missing |
 | 声明业务输出但仅打印 JSON 到 `stdout`、未写 `ORA_OUTPUT_FILE` 时按 `ScriptOutputSchemaMismatch` 失败 | 待实现 PR 合并后登记 | Missing |
+| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | 待实现 PR 合并后登记 | Missing |
 | 返回值违反声明类型/必填项时按 `ScriptOutputSchemaMismatch` 失败；Windows 中文 UTF-8 正常往返 | 待实现 PR 合并后登记 | Missing |
 
 ### 决策依据
@@ -105,27 +107,60 @@
 
 ### 前置状态与触发
 
-用户启动或重启一份来源为外部导入（非本地新建）且包含至少一个 `script` 节点的工作流运行。
+工作流包含至少一个 `script` 节点，且来源为外部导入（市场插件或本地文件导入）或缺少可信来源记录；通过正式运行（含恢复/重启）、运行内局部调试重算或定时任务任一入口触发执行。
 
 ### 必须成立
 
-- 外部导入工作流含 `script` 节点时，首次运行前必须向用户展示脚本内容或路径并取得显式确认。
-- 在确认机制交付前，启动前 Preflight 必须直接拒绝运行此类工作流并给出明确拒绝原因；本地新建工作流不受该拒绝门禁阻断。
+- 宿主持久保存可信的工作流导入来源；来源记录缺失时不得当作本地新建，必须按受门禁约束处理。
+- 外部导入工作流经发布（publish）生成的新快照与经复制（duplicate）得到的副本均继承外部导入来源；再导出（re-export）的文档不携带免检标记，重新导入时由宿主写入文件导入来源。
+- 外部导入或来源缺失的工作流含 `script` 节点时，首次运行前必须向用户展示脚本内容或路径并取得显式确认；在确认机制交付前，正式运行、运行内局部调试重算与定时任务入口均必须直接拒绝运行并给出明确原因。
+- 本地新建（具备可信本地来源记录）或不含 `script` 节点的工作流不受该拒绝门禁阻断。
 
 ### 禁止结果
 
-在缺少用户确认或确认机制尚未实现时，直接放行外部导入工作流中的脚本执行。
+在缺少用户确认、确认机制尚未实现、来源记录缺失或经发布/复制副本绕过时，于任一运行入口直接放行脚本执行。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 外部导入（市场/文件）工作流含 `script` 节点在确认机制交付前启动被 Preflight 明确拒绝 | 待实现 PR 合并后登记 | Missing |
-| 外部导入工作流不含 `script` 节点或本地新建工作流含 `script` 节点正常通过来源门禁 | 待实现 PR 合并后登记 | Missing |
+| 外部导入（市场/文件）或来源缺失的含 `script` 工作流，在正式运行、运行内局部调试重算与定时任务入口均被门禁拒绝 | 待实现 PR 合并后登记 | Missing |
+| 外部导入工作流经发布新快照或复制得到的副本仍继承外部来源并被门禁拦截 | 待实现 PR 合并后登记 | Missing |
+| 外部导入工作流不含 `script` 节点或具备可信本地来源的本地新建工作流正常通过门禁 | 待实现 PR 合并后登记 | Missing |
 
 ### 决策依据
 
 [脚本运行节点决策 D4、D6][decision] 及不变量 3。
+
+## File-Imported Workflows With Script Nodes Remain Blocked After Desktop Restart
+
+### 风险
+
+若文件导入流程仅将 `source_file` 用作临时版本派生参数而未由宿主持久保存导入来源，Desktop 重启后将无法区分文件导入与本地新建工作流，导致外部脚本绕过确认门禁直接执行。
+
+### 前置状态与触发
+
+用户通过本地文件导入一份包含 `script` 节点的工作流，随后重启 Desktop 进程，再通过正式运行、定时任务或运行内局部调试入口尝试执行该工作流。
+
+### 必须成立
+
+- 文件导入时由宿主持久写入外部导入来源记录，不随进程重启丢失。
+- Desktop 重启后，该文件导入工作流（及其发布快照或复制副本）在确认机制交付前仍被门禁拒绝执行；若历史记录缺少来源字段，同样拒绝而非回退为本地新建。
+
+### 禁止结果
+
+Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚本工作流当作本地新建直接放行。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 文件导入含 `script` 节点的工作流在 Desktop 重启后仍被确认门禁拦住 | 待实现 PR 合并后登记 | Missing |
+| 缺失来源记录的含 `script` 节点工作流在重启后按 fail-closed 拒绝，不视为本地新建 | 待实现 PR 合并后登记 | Missing |
+
+### 决策依据
+
+[脚本运行节点决策 D4 第 1 条][decision] 及不变量 3。
 
 ## Local Process Backend Enforces Environment Allowlist, Timeout Tree Kill, And Temp Cleanup
 
@@ -140,21 +175,21 @@
 ### 必须成立
 
 - 子进程以最小白名单基础环境启动，不继承未在白名单内的宿主环境变量；节点显式声明的 `env` 正确注入。
-- 超时或取消时经 `crates/process` 强杀整个进程树并按 `ScriptTimeout` / 取消结算。
+- 超时、取消或调试停稳时经 `crates/process` 强杀整个进程树并确认所有后代进程退出后才释放停稳栅栏；确认后代进程退出前不得派发自动重试或调试重算，无法确认时保持栅栏关闭。
 - `stdout`/`stderr` 超出上限时截断并标记；临时目录与输入/输出文件在每次尝试结束后清理。
-- 启动前 Preflight 探测缺失解释器或缺失 `workspaceFile` 并提前拦截。
+- 启动前 Preflight 拦截缺失解释器与非法静态路径格式，对当前尚未存在的 `workspaceFile` 仅返回非阻断提示而不拦截工作流启动；最终的文件存在性与路径边界校验在节点派发前执行，缺失或越界时按 `ScriptFileNotFound` 失败。
 
 ### 禁止结果
 
-透传宿主敏感变量、超时后进程树残留，或临时文件滞留磁盘。
+透传宿主敏感变量、在后代进程尚未确认退出前派发重试或调试重算、临时文件滞留磁盘，或启动前因上游尚未生成 `workspaceFile` 而阻断整次工作流启动。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 超时脚本被强杀进程树并返回 `ScriptTimeout`；临时目录被清理 | 待实现 PR 合并后登记 | Missing |
+| 超时脚本及其派生后代进程被强杀并确认全部退出后才结算 `ScriptTimeout` 或放行重试/调试重算；无法确认退出时保持停稳栅栏关闭；临时目录被清理 | 待实现 PR 合并后登记 | Missing |
 | 仅最小白名单与显式 `config.env` 进入子进程环境 | 待实现 PR 合并后登记 | Missing |
-| 启动前 Preflight 拦截缺失解释器或缺失 `workspaceFile` | 待实现 PR 合并后登记 | Missing |
+| 启动前 Preflight 拦截缺失解释器，但对上游节点尚未生成的 `workspaceFile` 仅提示不阻断；下游节点派发前执行最终存在性与边界校验，缺失时按 `ScriptFileNotFound` 失败 | 待实现 PR 合并后登记 | Missing |
 
 ### 决策依据
 
@@ -174,7 +209,7 @@
 
 - `scriptConfig.retry` 默认关闭；启用后仅对 `ScriptNonZeroExit`、`ScriptTimeout`、`ScriptRuntimeError` 按退避自动重试。
 - `ScriptInterpreterNotFound`、`ScriptFileNotFound`、`ScriptOutputSchemaMismatch`、`ScriptInvalidConfig` 绝不触发自动重试。
-- Desktop 启动清理遇到中断中的 `script` 运行行时，按既有语义记为 `interrupted_by_restart` 且绝不自动重跑。
+- Desktop 启动清理遇到调试栅栏之外中断中的 `script` 运行行时，按既有语义记为 `interrupted_by_restart` 且绝不自动重跑。
 
 ### 禁止结果
 
@@ -185,11 +220,43 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 机械失败分类准确区分可自动重试与不可自动重试错误，`retry` 默认关闭 | 待实现 PR 合并后登记 | Missing |
-| 重启中断的 `script` 节点记为 `interrupted_by_restart` 且不会自动重新派发 | 待实现 PR 合并后登记 | Missing |
+| 调试栅栏之外重启中断的 `script` 节点记为 `interrupted_by_restart` 且不会自动重新派发 | 待实现 PR 合并后登记 | Missing |
 
 ### 决策依据
 
 [脚本运行节点决策 D5][decision] 及不变量 7。
 
+## Script Attempts Inside A Debug Fence Follow Debug Coordinator Recovery Without Auto-Rerun
+
+### 风险
+
+若 Desktop 在用户已确认局部调试、旧脚本尝试仍处于 `stopping` 栅栏内时发生重启，普通启动清理错误结算该尝试或其所属轮/项会破坏运行内调试的栅栏所有权；而调试续办若在无法证明旧进程树退出时放行或自动重跑已认领的脚本尝试，会引发重复副作用。
+
+### 前置状态与触发
+
+工作流运行处于未结束的运行内局部调试操作中：旧 `script` 尝试位于持久调试栅栏内（`stopping`），或新修订下的 `script` 尝试已被认领执行，此时发生 Desktop 进程重启。
+
+### 必须成立
+
+- 普通启动清理必须跳过调试栅栏内的旧脚本尝试，不得将其所在轮/项结算为失败或写入当前账本；该尝试由调试协调器按[运行内局部调试 D5.5][debug]接管核验。
+- 重启后若无法证明旧脚本及其后代进程已终止，调试协调器必须将操作记为 `stop_failed` 并保持栅栏关闭（零新修订、零新派发）。
+- 无论旧尝试是否确认终止，被中断的旧脚本尝试绝不自动重跑；新修订下已认领又被重启中断的脚本尝试走普通启动清理记为 `interrupted_by_restart`，调试协调器不得再认领或自动重跑同一位置。
+
+### 禁止结果
+
+普通启动清理结算栅栏内旧脚本尝试的轮/项、无法证明后代进程退出时释放栅栏，或在重启恢复路径中自动重跑任何已认领过的脚本尝试。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| `stopping` 栅栏内的旧脚本尝试遇重启时由调试协调器接管，普通启动清理不结算其轮/项；无法证明后代退出时转 `stop_failed` 并保持栅栏关闭 | 待实现 PR 合并后登记 | Missing |
+| 调试续办与重启恢复绝不自动重跑栅栏内旧脚本尝试或新修订下已认领并中断的脚本尝试 | 待实现 PR 合并后登记 | Missing |
+
+### 决策依据
+
+[脚本运行节点决策 D4、D5][decision] 及不变量 5、7；[运行内局部调试 D5.5][debug]。
+
 [decision]: ../../../../decisions/desktop/core/workflow/20261208-script-execution-node.md
 [root]: ../../../../decisions/desktop/core/workflow/0-node-runtime-orchestration.md
+[debug]: ../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md
