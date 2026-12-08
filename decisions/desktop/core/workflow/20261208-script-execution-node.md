@@ -6,7 +6,7 @@ status: approved
 
 Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考 Dify Code 节点的统一节点体验，在单个节点内切换语义化语言运行时（首版支持 `python`、`javascript`、`bash`、`powershell`）并同时支持内联脚本（`inline`）与工作区脚本文件（`workspaceFile`）。引擎通过 `ScriptLanguageAdapter` 与 `ScriptExecutionBackend` 两层抽象解耦语言协议与执行载体；首版交付基于 `crates/process` 的 `LocalProcessBackend`，在当前工作区本机直接执行（不引入容器或 WASM 沙箱），允许脚本读写工作区文件，通过独立的 `ORA_OUTPUT_FILE` JSON 通道回传结构化输出并过引擎 Schema 校验；来自外部导入（市场或文件导入）且含 `script` 节点的工作流在首次运行前必须向用户展示脚本内容或路径并取得确认，在确认机制交付前一律拒绝运行。首版仅支持节点级自动重试（默认关闭）与默认失败传播，重启中断记为 `interrupted_by_restart` 且不自动重跑。
 
-本决策已由 owner 拍板批准（[决策 #1844](https://github.com/ora-space/circus/issues/1844)），当前状态为 `approved`，对应核心验证义务维护于[脚本运行节点核心用例](../../../../test-cases/desktop/core/workflow/script-node.md)。影响面涵盖 `crates/application`、`crates/db`、`crates/backend` 与 `packages/app-shell`（工作流编辑器与运行页）。既有 8 类节点与存量工作流图保持完全兼容；本决策不承诺 `failBranch` 失败分支（由 [#1849](https://github.com/ora-space/circus/issues/1849) 统一决策）、编辑态单节点试跑（由 [#1850](https://github.com/ora-space/circus/issues/1850) 承接）、Cloud 端执行器或容器/WASM 沙箱。
+本决策已由 owner 拍板批准（[决策 #1844](https://github.com/ora-space/circus/issues/1844)），当前状态为 `approved`，对应核心验证义务维护于[脚本运行节点核心用例](../../../../test-cases/desktop/core/workflow/script-node.md)。影响面涵盖 `crates/application`、`crates/db`、`crates/backend` 与 `packages/app-shell`（工作流编辑器与运行页）。既有 8 类节点与存量工作流图保持完全兼容；本决策不承诺 `failBranch` 失败分支（由 [#1849](https://github.com/ora-space/circus/issues/1849) 统一决策）、编辑态单节点试跑（由 [#1850](https://github.com/ora-space/circus/issues/1850) 承接）、运行内调试编辑 `scriptConfig`（由 [#1855](https://github.com/ora-space/circus/issues/1855) 承接）、Cloud 端执行器或容器/WASM 沙箱。
 
 ## 继承与修改
 
@@ -14,7 +14,7 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
 | --- | --- | --- |
 | [节点运行时编排](0-node-runtime-orchestration.md) D1/D2/D5/D6 | 继承 | `script` 注册为 `AsyncNodeRuntime`，不跨越 per-run 调度锁执行 I/O；不创建或绑定 Agent ACP session（不变量 8）；变量写入经声明 owner 与类型校验；失败沿用既有默认失败传播，不引入特例分支路由。 |
 | [foreach 迭代](20260915-iteration-composite-runtime.md) / [while-Loop](20261013-while-loop-with-durable-round-scopes.md) | 继承 | `script` 节点可作为复合区域成员执行，遵守区域变量隔离、轮次作用域、重启恢复与取消边界。 |
-| [运行内局部调试](20261124-debug-from-selected-execution.md) D2/D5 | 扩展 | `script` 节点纳入运行内调试白名单（允许修改脚本内容/参数/超时与重试配置后预览并局部重算，同样受外部导入门禁约束）；停稳栅栏须确认整个进程树（含后代进程）退出，确认不了则保持栅栏关闭；栅栏内旧脚本尝试遇重启由调试协调器按 D5.5 接管，且绝不自动重跑已认领过的脚本尝试。 |
+| [运行内局部调试](20261124-debug-from-selected-execution.md) D2/D5 | 继承 | 一期不将 `scriptConfig` 纳入运行内调试编辑白名单（移至 [#1855](https://github.com/ora-space/circus/issues/1855) 承接）；但保留脚本尝试的统一停止路径（按每次尝试注册取消句柄，停止后等待整个进程树含后代进程退出），供运行取消、Loop Exit 与调试停稳共用。上游触发的局部调试重算波及 `script` 节点时仍受外部导入门禁约束；停稳栅栏无法确认后代退出则保持关闭；栅栏内旧脚本尝试遇重启由调试协调器按 D5.5 接管，且绝不自动重跑已认领过的脚本尝试（旧修订认领记录不阻止新修订首次派发）。 |
 | [Workflow 插件包格式](../../plugin/category/workflow/0-workflow-package-format.md) D1/D4 | 继承 | 工作流文档保持纯文本、平台无关；`script` 节点仅序列化语义化 `runtime` 与相对路径，不持久化本机解释器绝对路径。 |
 
 ## 决策
@@ -62,8 +62,12 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
    - **副本继承规则**：同一工作流**发布**（publish）的新快照继承原工作流的导入来源；**复制**（duplicate）外部导入工作流得到的副本继承其外部导入来源，防止通过复制绕过门禁；**再导出**（re-export）的文档不携带可信免检标记，重新导入到任意实例时统一由宿主写入文件导入来源并受门禁约束。
    - **覆盖运行入口**：门禁统一覆盖所有会执行脚本的运行入口——**正式运行**（含手动启动、失败恢复与整次运行重启）、**运行内局部调试重算**与**定时任务**。
    - **拒绝策略**：来自外部导入（或来源记录缺失）且包含任何 `script` 节点的工作流，首次运行前必须向用户展示所有脚本节点的脚本内容（`inline`）或工作区脚本路径（`workspaceFile`）并取得显式确认。**在确认机制交付前，门禁必须直接拒绝运行此类工作流，不得先放行。**
+   - **确认绑定脚本内容与执行配置**：将来交付的确认机制必须绑定实际要执行的脚本内容（`inline` 正文或 `workspaceFile` 目标文件内容与路径）以及影响执行行为的执行配置（`runtime`、`args`、`workingDir`、`env` 等）。脚本内容或执行配置任一发生变化时必须重新向用户展示并取得确认，**旧确认绝不能放行变更后的新脚本或新配置**。
 2. **工作目录边界**：进程 `cwd` 默认为当前工作流运行的 workspace 根目录；支持配置相对子目录 `workingDir`，parse 期校验静态路径格式，节点派发执行前校验规范路径位于 workspace 内（防 `..` 与符号链接越界）。脚本允许按本机权限读写工作区文件，文件变更沿用运行工作区既有 diff 语义。
-3. **进程树管控、后代退出确认与超时回收**：所有脚本进程经 `crates/process`（`TokioProcessSpawner` / `ManagedProcess`）启动并纳入进程树归属。`timeoutMs` 默认 60,000 ms，可配置范围 `1,000..=3,600,000` ms；由于 `crates/process` 现有 `kill()` 仅确认终止请求已提交且 `wait()` 仅等待直接子进程，`LocalProcessBackend` 落地时必须持续保留进程树归属直到确认整个进程树（含所有后代进程）退出。超时、运行取消或调试停稳时必须强杀整个进程树并等待后代进程退出确认；**在确认后代进程全部退出前不得派发自动重试或运行内局部调试重算，无法确认时必须保持停稳栅栏关闭**（调试操作按 `stop_failed` 保留栅栏，重试不得派发新尝试），防止残留后台子进程并发读写工作区。
+3. **进程树管控、禁止常驻后台进程、取消句柄与超时回收**：所有脚本进程经 `crates/process`（`TokioProcessSpawner` / `ManagedProcess`）启动并纳入进程组（Unix process group）或 Job（Windows Job Object）。`timeoutMs` 默认 60,000 ms，可配置范围 `1,000..=3,600,000` ms。
+   - **按每次尝试注册取消句柄**：每次脚本尝试派发时向引擎注册独立的取消句柄；运行取消、Loop Exit 与调试停稳均通过该停止路径触发强杀并等待整个进程树（含后代进程）退出。
+   - **不允许留下常驻后台进程**：每次尝试结束（无论**成功、失败、超时还是取消**）都必须杀掉整个进程组或 Job，并在本次尝试的期限内等待 `stdout`/`stderr` 管道关闭，不允许脚本留下常驻后台进程。已知限制：在 Unix 平台上，后代进程主动调用 `setsid` 可以逃出当前进程组，本机执行模型下记为已知限制。
+   - **后代退出确认与停稳栅栏**：由于 `crates/process` 现有 `kill()` 仅确认终止请求已提交且 `wait()` 仅等待直接子进程，`LocalProcessBackend` 落地时必须持续保留进程树归属直到确认整个进程树（含所有后代进程）退出。**在确认后代进程全部退出前不得派发自动重试或运行内局部调试重算，无法确认时必须保持停稳栅栏关闭**（调试操作按 `stop_failed` 保留栅栏，重试不得派发新尝试），防止残留后台子进程并发读写工作区。
 4. **环境变量白名单**：基于 `ProcessEnvironment::Empty` 仅显式注入操作系统运行解释器所需的最小基础环境变量（如 `PATH`、`HOME`/`USERPROFILE`、`TEMP`/`TMP`、`LANG`/`LC_ALL`、`SYSTEMROOT`、`COMSPEC` 及编码强制变量 `PYTHONUTF8=1`），**不透传**宿主进程内部持有的云端 Token、API Key 等敏感环境变量。节点可通过 `scriptConfig.env` 显式追加自定义键值对。
 5. **输出体积与临时文件清理**：`stdout` 与 `stderr` 各自截断上限默认 1 MiB（截断时明确标记），`ORA_OUTPUT_FILE` 解析上限默认 4 MiB；临时 wrapper 与输入/输出文件在每次尝试结束（无论成功、失败或取消）后清理。
 6. **跨平台编码与路径规范**：Windows 下 Python 强制 `PYTHONUTF8=1`、PowerShell 注入 UTF-8 控制台编码并以 `-NoProfile -NonInteractive -ExecutionPolicy Bypass` 启动；规范化路径向外部解释器传递前剥离 Windows `\\?\` 路径前缀。
@@ -83,11 +87,12 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
 | `ScriptInvalidConfig` | 节点配置或输入注入非法 | 否 |
 
 2. **自动重试与默认失败传播**：复用 `AsyncNodeRuntime::retry_policy()` 与 `retry_scheduler.rs`，`scriptConfig.retry` 沿用 `{ enabled, maxRetries (0..=5), initialDelaySeconds (1..=300) }` 语义，默认 `enabled = false`（与 Agent 默认开启区分，避免无意重复执行带副作用的本地脚本）。重试耗尽或遇到不可重试错误时，沿用引擎既有默认失败传播语义（外层失败使 run 失败；foreach `continue` 区域按区域策略吸收）。
-3. **重启中断不自动重跑与调试栅栏归属**：
+3. **重启语义（中断不重跑、已排重试照常执行与调试栅栏归属）**：
    - **调试栅栏之外的普通运行中断**：脚本在执行过程中若 Desktop 进程重启，启动清理按既有语义将该节点尝试记为 `interrupted_by_restart`（并结算其所在运行/作用域），**绝不自动重跑**——因为脚本可能已产生外部或工作区副作用，自动重跑会引发不可预期的重复执行。用户需人工确认后再走恢复或重启入口。
-   - **调试栅栏内遇到重启**：与 [运行内局部调试](20261124-debug-from-selected-execution.md) D5.5 保持一致，Desktop 启动时先读取未结束的调试操作及其持久栅栏。普通启动清理**只处理栅栏之外的工作**，不得将栅栏内处于 `stopping` 的旧脚本尝试及其所属轮/项结算为失败或写入当前账本，而由**调试协调器**接管核验。若重启后无法证明旧脚本及其后代进程已终止，调试协调器将操作记为 `stop_failed` 并保持栅栏关闭（零新修订、零新派发）；即使旧尝试可证明已终止，**被中断的旧脚本尝试绝不自动重跑**。若已生效的新修订下有脚本尝试在重启前已认领又被中断，则走普通启动清理记为 `interrupted_by_restart`，调试协调器不得再认领或自动重跑同一位置；仅已生效操作中重启前从未认领过任何尝试的位置可按 D5.5 规则（并在满足外部导入门禁前提下）正常续派。
+   - **重启前已排好的重试照常执行**：若前一次脚本尝试已经完整结束并失败，且因用户主动开启了 `scriptConfig.retry` 已进入等待重试状态，随后发生 Desktop 重启，重启后该**已排好的重试仍照常执行**——因为前一次尝试已经结束且重试由用户显式开启，与“重启中断的运行中尝试绝不自动重跑”明确区分。
+   - **调试栅栏内遇到重启**：与 [运行内局部调试](20261124-debug-from-selected-execution.md) D5.5 保持一致，Desktop 启动时先读取未结束的调试操作及其持久栅栏。普通启动清理**只处理栅栏之外的工作**，不得将栅栏内处于 `stopping` 的旧脚本尝试及其所属轮/项结算为失败或写入当前账本，而由**调试协调器**接管核验。若重启后无法证明旧脚本及其后代进程已终止，调试协调器将操作记为 `stop_failed` 并保持栅栏关闭（零新修订、零新派发）；即使旧尝试可证明已终止，**被中断的旧脚本尝试绝不自动重跑**。若已生效的新修订下有脚本尝试在重启前已认领又被中断，则走普通启动清理记为 `interrupted_by_restart`，调试协调器不得再认领或自动重跑同一位置。对已生效且 run 仍可调度的操作，已确认范围内在新修订下尚未认领的位置按 D5.5 规则续派，并仍须满足外部导入门禁。**旧修订的认领记录不阻止新修订下的首次派发。**
 
-### D6：运行前 Preflight、派发前校验与运行内局部调试
+### D6：运行前 Preflight、派发前校验与脚本尝试停止路径
 
 1. **运行前 Preflight 与节点派发前最终校验**：
    - 在工作流启动前检查阶段，静态扫描图中所有 `script` 节点（含 Loop 子图）：
@@ -96,7 +101,9 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
      - 探测所需 `runtime` 解释器在本机是否可执行，缺失时阻断启动；
      - 对当前尚未存在的 `workspaceFile` **不阻断启动**，仅作为非阻断提示返回，以允许上游节点先在工作区生成脚本文件。
    - `workspaceFile` 与 `workingDir` 最终的文件存在性及符号链接/工作区边界校验在对应 `script` 节点**派发前**执行；派发时仍不存在或越界的，节点按 `ScriptFileNotFound` 失败（不自动重试）。
-2. **运行内局部调试**：接入 [运行内局部调试](20261124-debug-from-selected-execution.md)，允许在运行页修改 `scriptConfig` 后预览影响并局部重算（同样受 D4 第 1 条外部导入确认门禁约束）；旧尝试仍在执行时，停稳阶段必须通过进程树强杀并确认后代进程全部退出，确认不了则保持停稳栅栏关闭（`stop_failed`），不得派发重算。
+2. **脚本尝试停止路径保留在一期；运行内调试编辑 `scriptConfig` 移出一期**：
+   - **一期保留停止路径**：每次脚本尝试派发时向引擎注册独立的取消句柄，停止后强杀整个进程组/Job 并等待进程树（含后代进程）退出确认；**取消运行、Loop Exit 与运行内局部调试的停稳栅栏**均依赖该停止路径。旧尝试仍在执行时，若无法确认进程树退出，调试停稳必须保持栅栏关闭（`stop_failed`），不得派发重算。
+   - **编辑 `scriptConfig` 移出一期**：在运行页编辑 `scriptConfig` 后预览并局部重算不纳入本 ADR 一期承诺，另开 [#1855](https://github.com/ora-space/circus/issues/1855) 承接（当上游其他节点触发局部调试重算波及下游 `script` 节点时，仍受 D4 第 1 条外部导入门禁、本停止路径与 D5.5 重启接管边界约束）。
 
 ### D7：跨端契约预留与兼容性
 
@@ -118,23 +125,24 @@ Desktop 端工作流新增 `NodeType::Script`（wire kind `"script"`），参考
 
 1. `script` 节点始终作为 `AsyncNodeRuntime` 执行，不跨越 per-run 调度锁执行 I/O，不创建或绑定 Agent session。
 2. `workspaceFile` 与 `workingDir` 规范化后必须位于当前运行的工作区目录内，禁止路径穿越或符号链接逃逸。
-3. 宿主必须持久保存可信的工作流导入来源（覆盖市场导入与文件导入；发布与复制继承外部来源，再导出不带免检标记）；查不到来源记录时不得当作本地新建。来自外部导入或来源缺失且包含 `script` 节点的工作流，在正式运行、运行内局部调试重算及定时任务任一入口首次运行前，必须向用户展示脚本内容/路径并取得显式确认；确认机制未交付前一律拒绝运行。
+3. 宿主必须持久保存可信的工作流导入来源（覆盖市场导入与文件导入；发布与复制继承外部来源，再导出不带免检标记）；查不到来源记录时不得当作本地新建。来自外部导入或来源缺失且包含 `script` 节点的工作流，在正式运行、运行内局部调试重算及定时任务任一入口首次运行前，必须向用户展示脚本内容/路径并取得显式确认；确认机制未交付前一律拒绝运行。将来的确认必须绑定实际要执行的脚本内容和执行配置；内容或配置任一发生变化时必须重新确认，旧确认绝不能放行新脚本。
 4. 结构化输出只认 `ORA_OUTPUT_FILE`，绝不做 `stdout` JSON 回退；声明了业务输出但未写入 `ORA_OUTPUT_FILE` 或违反 Schema 时必须按 `ScriptOutputSchemaMismatch` 失败；未声明业务输出的节点以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时算成功。
-5. 每次脚本尝试超时、取消或调试停稳时，必须终止其整个进程树、确认后代进程全部退出并清理临时 wrapper 与 I/O 文件；在确认后代进程退出前不得派发重试或调试重算，无法确认时保持停稳栅栏关闭。
+5. 每次脚本尝试派发时必须注册独立取消句柄（支撑运行取消、Loop Exit 与调试停稳）；每次尝试结束（无论成功、失败、超时或取消）都必须杀掉整个进程组/Job、在尝试期限内等管道关闭、确认进程树退出并清理临时 wrapper 与 I/O 文件，不允许留下常驻后台进程（Unix 上后代调用 `setsid` 脱离进程组为已知限制）。在确认后代进程退出前不得派发重试或调试重算，无法确认时保持停稳栅栏关闭。
 6. 默认不向脚本子进程透传宿主敏感环境变量；仅传递最小白名单基础环境与节点显式声明的 `env`。
-7. 配置/定义类失败（解释器缺失、文件不存在、Schema 不匹配、配置非法）绝不触发自动重试；Desktop 重启中断的脚本尝试绝不自动重跑（栅栏外由普通启动清理记为 `interrupted_by_restart`，调试栅栏内由调试协调器按 `20261124-debug-from-selected-execution.md` D5.5 接管核验，无法证明后代退出时保持 `stop_failed` 栅栏关闭）。
+7. 配置/定义类失败（解释器缺失、文件不存在、Schema 不匹配、配置非法）绝不触发自动重试；Desktop 重启中断的运行中脚本尝试绝不自动重跑（栅栏外由普通启动清理记为 `interrupted_by_restart`，调试栅栏内由调试协调器按 `20261124-debug-from-selected-execution.md` D5.5 接管核验，无法证明后代退出时保持 `stop_failed` 栅栏关闭，且旧修订的认领记录不阻止新修订下的首次派发）；但失败后已进入等待的显式重试在 Desktop 重启后照常执行。
 8. 持久化到工作流定义的 `scriptConfig` 不包含本机解释器绝对路径，保持跨平台与 workflow 包可移植性。
 
 ## 本决策未解决的问题
 
 - **节点级统一失败路由（`failBranch`）**：由 [#1849](https://github.com/ora-space/circus/issues/1849) 面向全工作流节点统一决策。
 - **编辑态单节点 Mock 试跑（Dry-Run）与输出 Schema 同步**：由 [#1850](https://github.com/ora-space/circus/issues/1850) 独立承接。
+- **运行内局部调试编辑 `scriptConfig`**：移出本 ADR 一期范围，由 [#1855](https://github.com/ora-space/circus/issues/1855) 独立承接。
 - **容器/沙箱 `ScriptExecutionBackend` 实现与 Cloud 端脚本执行器**：超出首版 Desktop 本机执行范围，由后续沙箱/Cloud ADR 承接。
 - **包依赖自动安装（如 `uv` / `pip` / `npm` 运行时拉包）**：涉及离线内网与缓存治理，首版复用本机/项目已有环境，不在节点内隐式联网装包。
 
 ## 落地顺序
 
 1. **阶段 1（本 ADR 批准与核心用例补齐）**：本 ADR 已按 #1844 结论修订为 `approved`，同步在 `test-cases/desktop/core/workflow/script-node.md` 建立核心验证义务清单。
-2. **阶段 2（后端引擎、本机执行与外部导入门禁）**：在 `ora-space/desktop` 交付 `NodeType::Script`、配置与路径校验、宿主持久化导入来源（覆盖市场/文件导入及发布/复制继承）、`ScriptLanguageAdapter`（Python/JS/Bash/PowerShell）、`LocalProcessBackend`（基于 `crates/process` 并补齐进程树后代退出确认）、自动重试、启动前 Preflight + 派发前存在性校验与跨平台真进程测试。
+2. **阶段 2（后端引擎、本机执行与外部导入门禁）**：在 `ora-space/desktop` 交付 `NodeType::Script`、配置与路径校验、宿主持久化导入来源（覆盖市场/文件导入及发布/复制继承）、`ScriptLanguageAdapter`（Python/JS/Bash/PowerShell）、`LocalProcessBackend`（基于 `crates/process`，按每次尝试注册取消句柄、每次结束杀整个进程组/Job 并在期限内等管道关闭、补齐后代退出确认）、自动重试、启动前 Preflight + 派发前存在性校验与跨平台真进程测试。
 3. **阶段 3（前端编辑器与运行页）**：在 `packages/app-shell` 交付 Dify 风格 `ScriptNodeDetails` 配置面板、变量目录推导、失败类型翻译与运行详情输出展示。
 4. **阶段 4（ADR 落地同步）**：实现合并后按最终行为同步本 ADR 正文并标记为 `implemented`，在 `script-node.md` 中登记完整测试证据。
