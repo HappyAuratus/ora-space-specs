@@ -1,6 +1,6 @@
 # 脚本运行节点的解析、本机执行、安全门禁与恢复边界
 
-本文件维护[工作流脚本运行节点决策][decision]的核心验证义务。当前处于 `approved` 阶段，待实现 PR 合并后在落地运行中登记固定提交与代表性直接证据。
+本文件维护[工作流脚本运行节点决策][decision]的核心验证义务。决策已随 `ora-space/desktop#922`（提交 `3ece2cdb`）进入 `implemented` 状态；表中 `Covered` 表示有直接测试证据，`Partial` 表示已有证据仅覆盖部分义务，`Missing` 表示尚未交付或尚缺直接证据。
 
 ## Invalid Script Configurations And Path Traversals Are Rejected Before Execution
 
@@ -27,8 +27,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 合法 `inline`/`workspaceFile` 配置解析通过并声明完整变量池目录 | 待实现 PR 合并后登记 | Missing |
-| 拒绝绝对路径、`..` 路径穿越、符号链接越界、保留输出名与非法超时/重试范围 | 待实现 PR 合并后登记 | Missing |
+| 合法 `inline`/`workspaceFile` 配置解析通过并声明完整变量池目录 | `crates/application/src/workflow_run/engine/script_tests.rs::parses_inline_python_script_node_and_declares_pool_variables`、`script_output_schema_validates_all_supported_workflow_variable_types` | Covered |
+| 拒绝绝对路径、`..` 路径穿越、符号链接越界、保留输出名与非法超时/重试范围 | `crates/application/src/workflow_run/engine/script_tests.rs::rejects_workspace_path_traversal_and_reserved_output_names`、`rejects_script_inputs_referencing_downstream_undeclared_or_unused_nodes`；`crates/backend/src/workflow/run/script/tests.rs::working_dir_and_workspace_file_reject_escape_and_symlinks_outside_workspace` | Covered |
 
 ### 决策依据
 
@@ -57,8 +57,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| `node_runtime` 模块静态禁 I/O 约束在注册 `ScriptNodeRuntime` 后依然通过 | 待实现 PR 合并后登记 | Missing |
-| 脚本节点完成与失败均经 `WorkflowRunCallback` 串行重入且 `session_id` 保持为空 | 待实现 PR 合并后登记 | Missing |
+| `node_runtime` 模块静态禁 I/O 约束在注册 `ScriptNodeRuntime` 后依然通过 | `crates/application/src/workflow_run/engine/tests.rs::node_runtime_module_performs_no_io_or_waiting`；`crates/application/src/workflow_run/engine/node_runtime.rs::standard_registry_covers_exactly_the_supported_node_types` | Covered |
+| 脚本节点完成与失败均经 `WorkflowRunCallback` 串行重入且 `session_id` 保持为空 | `crates/backend/src/workflow/run/script_engine_tests.rs::engine_end_to_end_executes_script_node_and_persists_variables_to_db` | Covered |
 
 ### 决策依据
 
@@ -90,10 +90,10 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| `stdout` 含调试日志时，`ORA_OUTPUT_FILE` 结构化输出仍正常解析并写入变量池 | 待实现 PR 合并后登记 | Missing |
-| 声明业务输出但仅打印 JSON 到 `stdout`、未写 `ORA_OUTPUT_FILE` 时按 `ScriptOutputSchemaMismatch` 失败 | 待实现 PR 合并后登记 | Missing |
-| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | 待实现 PR 合并后登记 | Missing |
-| 返回值违反声明类型/必填项时按 `ScriptOutputSchemaMismatch` 失败；Windows 中文 UTF-8 正常往返 | 待实现 PR 合并后登记 | Missing |
+| `stdout` 含调试日志时，`ORA_OUTPUT_FILE` 结构化输出仍正常解析并写入变量池 | `crates/backend/src/workflow/run/script/tests.rs::javascript_inline_separates_stdout_from_structured_json_and_reads_workspace_file`；`crates/backend/src/workflow/run/script_engine_tests.rs::engine_end_to_end_executes_script_node_and_persists_variables_to_db` | Covered |
+| 声明业务输出但仅打印 JSON 到 `stdout`、未写 `ORA_OUTPUT_FILE` 时按 `ScriptOutputSchemaMismatch` 失败 | `crates/backend/src/workflow/run/script/tests.rs::workspace_file_strictly_requires_ora_output_file_and_rejects_stdout_json_fallback` | Covered |
+| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | `crates/backend/src/workflow/run/script/tests.rs::workspace_file_execution_and_nonzero_exit_classification` | Covered |
+| 返回值违反声明类型/必填项时按 `ScriptOutputSchemaMismatch` 失败；Windows 中文 UTF-8 正常往返 | `crates/application/src/workflow_run/engine/script_tests.rs::script_output_schema_validates_all_supported_workflow_variable_types`；`crates/backend/src/workflow/run/script/tests.rs::read_structured_output_strips_utf8_bom_and_enforces_size_limit`、`powershell_default_template_with_utf8_encoding_succeeds_on_windows` | Covered |
 
 ### 决策依据
 
@@ -124,9 +124,9 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 外部导入（市场/文件）或来源缺失的含 `script` 工作流，在正式运行、运行内局部调试重算与定时任务入口均被门禁拒绝 | 待实现 PR 合并后登记 | Missing |
-| 外部导入工作流经发布新快照或复制得到的副本仍继承外部来源并被门禁拦截 | 待实现 PR 合并后登记 | Missing |
-| 外部导入工作流不含 `script` 节点或具备可信本地来源的本地新建工作流正常通过门禁 | 待实现 PR 合并后登记 | Missing |
+| 外部导入（市场/文件）或来源缺失的含 `script` 工作流，在正式运行、运行内局部调试重算与定时任务入口均被门禁拒绝 | `crates/backend/src/workflow/run/script_engine_tests.rs::engine_dispatch_gate_blocks_all_non_local_origins_without_invoking_executor`、`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`、`dispatch_gate_blocks_retry_loop_and_composite_paths_when_origin_is_non_local`、`run_level_origin_refusal_records_script_origin_blocked_detail_and_settles_scopes`（覆盖预检与引擎派发统一门禁；尚缺定时任务触发器端到端专用用例） | Partial |
+| 外部导入工作流经发布新快照或复制得到的副本仍继承外部来源并被门禁拦截 | `crates/backend/src/workflow/run/script_engine_tests.rs::workflow_origin_is_written_on_create_import_and_inherited_by_copy_and_publish`、`origin_combine_migration_backfill_and_package_marketplace_imports_fail_closed` | Covered |
+| 外部导入工作流不含 `script` 节点或具备可信本地来源的本地新建工作流正常通过门禁 | `crates/backend/src/workflow/run/script_engine_tests.rs::engine_end_to_end_executes_script_node_and_persists_variables_to_db`、`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint` | Covered |
 
 ### 决策依据
 
@@ -155,9 +155,9 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| Desktop 重启后仍能从宿主持久记录读到该工作流的可信文件导入来源 | 待实现 PR 合并后登记 | Missing |
-| 文件导入含 `script` 节点的工作流在 Desktop 重启后仍被确认门禁拦住 | 待实现 PR 合并后登记 | Missing |
-| 缺失来源记录的含 `script` 节点工作流在重启后按 fail-closed 拒绝，不视为本地新建 | 待实现 PR 合并后登记 | Missing |
+| Desktop 重启后仍能从宿主持久记录读到该工作流的可信文件导入来源 | `crates/backend/src/workflow/run/script_engine_tests.rs::workflow_origin_is_written_on_create_import_and_inherited_by_copy_and_publish`、`origin_combine_migration_backfill_and_package_marketplace_imports_fail_closed`（持久化到 SQLite 并重新打开验证） | Covered |
+| 文件导入含 `script` 节点的工作流在 Desktop 重启后仍被确认门禁拦住 | `crates/backend/src/workflow/run/script_engine_tests.rs::workflow_origin_is_written_on_create_import_and_inherited_by_copy_and_publish`、`engine_dispatch_gate_blocks_all_non_local_origins_without_invoking_executor` | Covered |
+| 缺失来源记录的含 `script` 节点工作流在重启后按 fail-closed 拒绝，不视为本地新建 | `crates/backend/src/workflow/run/script_engine_tests.rs::origin_combine_migration_backfill_and_package_marketplace_imports_fail_closed`、`engine_dispatch_gate_blocks_all_non_local_origins_without_invoking_executor` | Covered |
 
 ### 决策依据
 
@@ -186,8 +186,8 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 确认记录绑定实际待执行的脚本内容与执行配置；内容或配置未变化时按已确认处理 | 待实现 PR 合并后登记 | Missing |
-| 脚本内容（`inline` 或 `workspaceFile`）或执行配置（`runtime`/`args`/`workingDir`/`env`）任一变更后，旧确认失效且未重新确认前拒绝运行 | 待实现 PR 合并后登记 | Missing |
+| 确认记录绑定实际待执行的脚本内容与执行配置；内容或配置未变化时按已确认处理 | 首版尚未交付交互式确认机制（当前外部导入一律拒绝），待确认机制实现后补齐 | Missing |
+| 脚本内容（`inline` 或 `workspaceFile`）或执行配置（`runtime`/`args`/`workingDir`/`env`）任一变更后，旧确认失效且未重新确认前拒绝运行 | 首版尚未交付交互式确认机制（当前外部导入一律拒绝），待确认机制实现后补齐 | Missing |
 
 ### 决策依据
 
@@ -220,10 +220,10 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 每次尝试注册独立取消句柄，运行取消、Loop Exit 与调试停稳均通过该停止路径强杀整个进程组/Job 并等待进程树退出；无法确认退出时保持停稳栅栏关闭 | 待实现 PR 合并后登记 | Missing |
-| 脚本无论成功、失败、超时还是取消结束，尝试结束时均杀掉整个进程组/Job 并在尝试期限内等管道关闭（不留下常驻后台进程）；临时目录被清理 | 待实现 PR 合并后登记 | Missing |
-| 仅最小白名单与显式 `config.env` 进入子进程环境 | 待实现 PR 合并后登记 | Missing |
-| 启动前 Preflight 拦截缺失解释器，但对上游节点尚未生成的 `workspaceFile` 仅提示不阻断；下游节点派发前执行最终存在性与边界校验，缺失时按 `ScriptFileNotFound` 失败 | 待实现 PR 合并后登记 | Missing |
+| 每次尝试注册独立取消句柄，运行取消、Loop Exit 与调试停稳均通过该停止路径强杀整个进程组/Job 并等待进程树退出；无法确认退出时保持停稳栅栏关闭 | `crates/backend/src/workflow/run/script/tests.rs::cancellation_stops_running_script_tree_and_is_not_auto_retried`、`script_attempt_registry_surfaces_unconfirmed_stop_outcome`、`map_wait_exit_error_returns_non_retryable_tree_termination_unconfirmed`；`crates/process/src/tokio_process.rs::lifecycle_surfaces_tree_drain_timeout_through_wait`；`crates/backend/src/workflow/run/script_engine_tests.rs::real_executor_run_cancel_stops_script_tree_does_not_report_failure_and_fences_restart`、`real_executor_loop_exit_cancels_sibling_script_attempt_promptly`、`real_executor_loop_exit_fails_when_sibling_script_stop_is_unconfirmed`、`real_executor_debug_commit_stops_running_script_and_keeps_fence_on_unconfirmed_stop`、`real_executor_cancel_fence_blocks_restart_resume_and_debug_during_stopping_and_stop_failed`、`debug_commit_checks_cancel_fence_inside_run_gate` | Covered |
+| 脚本无论成功、失败、超时还是取消结束，尝试结束时均杀掉整个进程组/Job 并在尝试期限内等管道关闭（不留下常驻后台进程）；临时目录被清理 | `crates/backend/src/workflow/run/script/tests.rs::exiting_script_kills_background_descendants_and_does_not_hang_on_open_pipes`、`script_timeout_kills_process_and_reports_timeout_kind`、`windows_script_spawning_child_immediately_is_cleaned_up_by_job_object`、`temp_script_dir_is_cleaned_up_on_drop_and_restricted_on_unix`、`explicit_env_is_injected_runtime_io_vars_are_protected_and_temp_dir_is_cleaned`、`stdout_exceeding_capture_limit_is_truncated` | Covered |
+| 仅最小白名单与显式 `config.env` 进入子进程环境 | `crates/backend/src/workflow/run/script/tests.rs::build_spec_filters_unlisted_host_env_and_protects_runtime_io_env_vars`、`explicit_env_is_injected_runtime_io_vars_are_protected_and_temp_dir_is_cleaned` | Covered |
+| 启动前 Preflight 拦截缺失解释器，但对上游节点尚未生成的 `workspaceFile` 仅提示不阻断；下游节点派发前执行最终存在性与边界校验，缺失时按 `ScriptFileNotFound` 失败 | `crates/backend/src/workflow/run/script_engine_tests.rs::precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`；`crates/backend/src/workflow/run/script/tests.rs::working_dir_and_workspace_file_reject_escape_and_symlinks_outside_workspace` | Covered |
 
 ### 决策依据
 
@@ -254,9 +254,9 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 机械失败分类准确区分可自动重试与不可自动重试错误，`retry` 默认关闭 | 待实现 PR 合并后登记 | Missing |
-| 调试栅栏之外重启中断的 `script` 节点记为 `interrupted_by_restart` 且不会自动重新派发 | 待实现 PR 合并后登记 | Missing |
-| 显式开启 `retry` 且失败后已进入等待的重试，在 Desktop 重启后照常执行 | 待实现 PR 合并后登记 | Missing |
+| 机械失败分类准确区分可自动重试与不可自动重试错误，`retry` 默认关闭 | `crates/application/src/workflow_run/engine/script_tests.rs::script_failure_kinds_classify_retryability_and_restart_is_never_retried`；`crates/backend/src/workflow/run/script_engine_tests.rs::real_executor_unconfirmed_stop_fails_with_script_stop_unconfirmed_and_never_auto_retries` | Covered |
+| 调试栅栏之外重启中断的 `script` 节点记为 `interrupted_by_restart` 且不会自动重新派发 | `crates/backend/src/workflow/run/script_engine_tests.rs::restart_sweep_fails_in_flight_script_without_retry_but_resumes_scheduled_script_retry` | Covered |
+| 显式开启 `retry` 且失败后已进入等待的重试，在 Desktop 重启后照常执行 | `crates/backend/src/workflow/run/script_engine_tests.rs::restart_sweep_fails_in_flight_script_without_retry_but_resumes_scheduled_script_retry`、`restart_sweep_preserves_scheduled_script_retry_inside_while_loop` | Covered |
 
 ### 决策依据
 
@@ -287,9 +287,9 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| `stopping` 栅栏内的旧脚本尝试遇重启时由调试协调器接管，普通启动清理不结算其轮/项；无法证明后代退出时转 `stop_failed` 并保持栅栏关闭 | 待实现 PR 合并后登记 | Missing |
-| 调试续办与重启恢复绝不自动重跑栅栏内旧脚本尝试或新修订下已认领并中断的脚本尝试 | 待实现 PR 合并后登记 | Missing |
-| 旧修订停稳并提交新修订后、新修订下尚未认领前遇重启，若 run 仍可调度且满足外部导入门禁，新修订首次派发不受旧修订认领记录阻塞 | 待实现 PR 合并后登记 | Missing |
+| `stopping` 栅栏内的旧脚本尝试遇重启时由调试协调器接管，普通启动清理不结算其轮/项；无法证明后代退出时转 `stop_failed` 并保持栅栏关闭 | `crates/backend/src/workflow/run/script_engine_tests.rs::real_executor_debug_commit_stops_running_script_and_keeps_fence_on_unconfirmed_stop`（覆盖运行内停稳与 `stop_failed` 栅栏保持；尚缺 `stopping` 栅栏内叠加 Desktop 进程重启的 `script` 专用恢复用例） | Partial |
+| 调试续办与重启恢复绝不自动重跑栅栏内旧脚本尝试或新修订下已认领并中断的脚本尝试 | `crates/backend/src/workflow/run/script_engine_tests.rs::restart_sweep_fails_in_flight_script_without_retry_but_resumes_scheduled_script_retry`（覆盖普通重启不自动重跑；尚缺调试新修订已认领后叠加重启的 `script` 专用用例） | Partial |
+| 旧修订停稳并提交新修订后、新修订下尚未认领前遇重启，若 run 仍可调度且满足外部导入门禁，新修订首次派发不受旧修订认领记录阻塞 | —（通用 D5.5 机制由调试协调器承接，尚缺 `script` 节点专用重启续派回归用例） | Missing |
 
 ### 决策依据
 
