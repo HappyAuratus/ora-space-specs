@@ -4,6 +4,8 @@ status: implemented
 
 # Desktop Cloud 连接第一版：经系统浏览器与回环地址登录 v2-server，令牌只在宿主与系统安全存储并绑定登录时的 Cloud 地址；部署身份、自签证书与内网 HTTP、会话轮换与活动上报、deep link 暂停
 
+> 历史决策：D1（粘贴整条链接时只保留 origin）、D2（回调先等结果再送回 Cloud 结果页、结果映射）和“第一版不做”里 deep link 的唤起部分（`ora://open` 只唤起主窗口）已由 [desktop 登录体验](20261209-login-result-page-default-server-and-account-display.md) 修改；其余规则保持有效。
+
 Desktop 宿主让用户填一个 Cloud 地址，点「登录」后用系统浏览器打开该 Cloud 的确认页，借浏览器里的网页会话（以及企业的
 单点登录）由用户点「允许」，再经本机回环地址和 PKCE 换到一个 desktop 令牌。令牌只在 Rust 宿主内存和操作系统的安全存储
 里，只发往登录时的那个 Cloud 地址；前端和插件只看到连接状态和显示名。Cloud 返回 `401` 时宿主清掉令牌、提示重新登录，

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: approved
 ---
 
 # Desktop 登录体验：回调后送回 Cloud 结果页、回到前台与 `ora://open`、构建时默认 Cloud 地址、侧栏显示 Ora 账号
@@ -18,7 +18,7 @@ status: proposed
 - 内网发行版装好后，Cloud 地址已经填好，用户只需点「登录」；
 - 登录后，侧栏左下角显示 Ora 显示名和所连的 Cloud。
 
-本 ADR 为 `proposed`，对应事项是 ora-space/circus#1867。owner 2026-12-10 在 ora-space/circus#1868 审过第一稿：同意注册 `ora://open`，范围只限唤起主窗口（D6）；头像先用首字母（见“头像”）。Cloud 一侧的结果页与 `ora://open` 按钮另写在 [cloud/login 的后续 ADR](../../cloud/login/20261210-desktop-authorize-result-page.md)。它是第一版 ADR 的后续 ADR；第一版 ADR 是 [宿主连接根决策](0-host-owned-cloud-connection-and-session.md) 的后续，协议权威仍是 [A6](../../cloud/login/0-idaas-or-email-login-with-shared-web-and-desktop-sessions.md) D6。读取的版本为 desktop `5fe5f83e`、cloud `09a0bdf6`。
+本 ADR 为 `approved`：owner 2026-12-10 在 ora-space/circus#1868 批准，对应事项是 ora-space/circus#1867；评审中 owner 同意注册 `ora://open`，范围只限唤起主窗口（D6），头像先用首字母（见“头像”）。核心用例见 [宿主连接、回调与本地独立](../../../test-cases/desktop/cloud-connection/host-connection-and-session.md)。Cloud 一侧的结果页与 `ora://open` 按钮另写在 [cloud/login 的后续 ADR](../../cloud/login/20261210-desktop-authorize-result-page.md)。它是第一版 ADR 的后续 ADR；第一版 ADR 是 [宿主连接根决策](0-host-owned-cloud-connection-and-session.md) 的后续，协议权威仍是 [A6](../../cloud/login/0-idaas-or-email-login-with-shared-web-and-desktop-sessions.md) D6。读取的版本为 desktop `5fe5f83e`、cloud `09a0bdf6`。
 
 ## 继承与修改
 
@@ -101,6 +101,7 @@ status: proposed
 
 - desktop 安装时注册 `ora` 协议。宿主收到 `ora://` 链接时只做一件事：唤起主窗口（取消最小化、切到前台）。它忽略路径、查询串和所有参数，不发起、不参与登录，也不接收授权码。程序没在运行时，打开它就是正常启动。
 - 已在运行时，由单实例插件把链接转给正在运行的宿主，不会起第二个实例。
+- Windows 的前台权：浏览器为 `ora://open` 启动的那个进程拿到了前台权，但真正唤起窗口的是已在运行的实例，它不一定有前台权，`SetForegroundWindow` 仍可能被拒绝。所以转发前，新启动的进程先把前台权交给运行中的实例（例如 `AllowSetForegroundWindow`）；做不到时退回 D3 的任务栏闪烁。实现时在 Windows 上实测。
 - 结果页在 `signed-in` 时提供「打开 Ora」按钮，指向 `ora://open`。浏览器会询问“要打开 Ora 吗？”，由系统把窗口带到前台，不受 D3 里后台进程抢前台的限制。
 - 协议可能没注册（例如没有做桌面集成的 AppImage、开发版）：这时按钮点了没有反应，页面上始终写着“回到 Ora 即可”，不依赖按钮。Cloud 一侧的按钮规则见 cloud/login 后续 ADR。
 
@@ -131,7 +132,7 @@ owner 2026-12-10 定：先用首字母。v2 的 `/api/v1/me` 没有头像字段�
 
 ## 落地顺序
 
-1. 本 ADR 经 owner 批准为 `approved`，同时补核心用例。
+1. 本 ADR 经 owner 批准为 `approved`，核心用例已补（证据为 Missing，由实现运行登记）。
 2. 实现运行：
    - cloud：frontend-v2 加结果页；
    - desktop：D1–D6；
