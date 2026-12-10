@@ -142,7 +142,7 @@ Desktop 端工作流已实现 `NodeType::Script`（wire kind `"script"`），参
 ## 本决策未解决的问题
 
 - **预检缺少解释器的带参数专用错误码**：首版预检已阻断缺少解释器的启动，但前端仍以通用启动失败文案展示；改为携带节点与解释器参数的专用错误码由 [#1866](https://github.com/ora-space/circus/issues/1866) 承接。
-- **外部导入脚本工作流的首次运行交互式确认机制**：首版已实现可信来源持久化与 fail-closed 拒绝门禁；交互式脚本展示与绑定内容/配置的确认流程由后续事项承接。
+- **外部导入脚本工作流的首次运行交互式确认机制**：首版已实现可信来源持久化与 fail-closed 拒绝门禁；交互式脚本展示与绑定内容/配置的确认流程由 [#1869](https://github.com/ora-space/circus/issues/1869) 承接。
 - **节点级统一失败路由（`failBranch`）**：由 [#1849](https://github.com/ora-space/circus/issues/1849) 面向全工作流节点统一决策。
 - **编辑态单节点 Mock 试跑（Dry-Run）与输出 Schema 同步**：由 [#1850](https://github.com/ora-space/circus/issues/1850) 独立承接。
 - **运行内局部调试编辑 `scriptConfig`**：移出本 ADR 一期范围，由 [#1855](https://github.com/ora-space/circus/issues/1855) 独立承接。

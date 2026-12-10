@@ -92,7 +92,7 @@
 | --- | --- | --- |
 | `stdout` 含调试日志时，`ORA_OUTPUT_FILE` 结构化输出仍正常解析并写入变量池 | `crates/backend/src/workflow/run/script/tests.rs::javascript_inline_separates_stdout_from_structured_json_and_reads_workspace_file`；`crates/backend/src/workflow/run/script_engine_tests.rs::engine_end_to_end_executes_script_node_and_persists_variables_to_db` | Covered |
 | 声明业务输出但仅打印 JSON 到 `stdout`、未写 `ORA_OUTPUT_FILE` 时按 `ScriptOutputSchemaMismatch` 失败 | `crates/backend/src/workflow/run/script/tests.rs::workspace_file_strictly_requires_ora_output_file_and_rejects_stdout_json_fallback` | Covered |
-| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | `crates/backend/src/workflow/run/script/tests.rs::workspace_file_execution_and_nonzero_exit_classification` | Covered |
+| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | `crates/backend/src/workflow/run/script/tests.rs::workspace_file_execution_and_nonzero_exit_classification`（仅覆盖声明了业务输出且写入 `ORA_OUTPUT_FILE` 的命令型脚本执行；尚缺未声明业务输出、退出码 0 且不写 `ORA_OUTPUT_FILE` 时直接成功的专用测试） | Partial |
 | 返回值违反声明类型/必填项时按 `ScriptOutputSchemaMismatch` 失败；Windows 中文 UTF-8 正常往返 | `crates/application/src/workflow_run/engine/script_tests.rs::script_output_schema_validates_all_supported_workflow_variable_types`；`crates/backend/src/workflow/run/script/tests.rs::read_structured_output_strips_utf8_bom_and_enforces_size_limit`、`powershell_default_template_with_utf8_encoding_succeeds_on_windows` | Covered |
 
 ### 决策依据
@@ -126,7 +126,7 @@
 | --- | --- | --- |
 | 外部导入（市场/文件）或来源缺失的含 `script` 工作流，在正式运行、运行内局部调试重算与定时任务入口均被门禁拒绝 | `crates/backend/src/workflow/run/script_engine_tests.rs::engine_dispatch_gate_blocks_all_non_local_origins_without_invoking_executor`、`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`、`dispatch_gate_blocks_retry_loop_and_composite_paths_when_origin_is_non_local`、`run_level_origin_refusal_records_script_origin_blocked_detail_and_settles_scopes`（覆盖预检与引擎派发统一门禁；尚缺定时任务触发器端到端专用用例） | Partial |
 | 外部导入工作流经发布新快照或复制得到的副本仍继承外部来源并被门禁拦截 | `crates/backend/src/workflow/run/script_engine_tests.rs::workflow_origin_is_written_on_create_import_and_inherited_by_copy_and_publish`、`origin_combine_migration_backfill_and_package_marketplace_imports_fail_closed` | Covered |
-| 外部导入工作流不含 `script` 节点或具备可信本地来源的本地新建工作流正常通过门禁 | `crates/backend/src/workflow/run/script_engine_tests.rs::engine_end_to_end_executes_script_node_and_persists_variables_to_db`、`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint` | Covered |
+| 外部导入工作流不含 `script` 节点或具备可信本地来源的本地新建工作流正常通过门禁 | `crates/backend/src/workflow/run/script_engine_tests.rs::engine_end_to_end_executes_script_node_and_persists_variables_to_db`、`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`（仅覆盖具备可信本地来源的工作流；尚缺外部导入（`file_import` / `package_import` / `marketplace`）且不含 `script` 节点的工作流通过门禁的专用测试） | Partial |
 
 ### 决策依据
 
@@ -186,8 +186,8 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 确认记录绑定实际待执行的脚本内容与执行配置；内容或配置未变化时按已确认处理 | 首版尚未交付交互式确认机制（当前外部导入一律拒绝），待确认机制实现后补齐 | Missing |
-| 脚本内容（`inline` 或 `workspaceFile`）或执行配置（`runtime`/`args`/`workingDir`/`env`）任一变更后，旧确认失效且未重新确认前拒绝运行 | 首版尚未交付交互式确认机制（当前外部导入一律拒绝），待确认机制实现后补齐 | Missing |
+| 确认记录绑定实际待执行的脚本内容与执行配置；内容或配置未变化时按已确认处理 | 首版尚未交付交互式确认机制（当前外部导入一律拒绝），由 [#1869](https://github.com/ora-space/circus/issues/1869) 承接实现后补齐 | Missing |
+| 脚本内容（`inline` 或 `workspaceFile`）或执行配置（`runtime`/`args`/`workingDir`/`env`）任一变更后，旧确认失效且未重新确认前拒绝运行 | 首版尚未交付交互式确认机制（当前外部导入一律拒绝），由 [#1869](https://github.com/ora-space/circus/issues/1869) 承接实现后补齐 | Missing |
 
 ### 决策依据
 
