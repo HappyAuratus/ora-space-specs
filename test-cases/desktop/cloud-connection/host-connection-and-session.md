@@ -2,8 +2,9 @@
 
 依据[宿主连接根 ADR](../../../decisions/desktop/cloud-connection/0-host-owned-cloud-connection-and-session.md) 与
 [第一版后续 ADR](../../../decisions/desktop/cloud-connection/20261121-first-version-loopback-login-and-host-held-token.md)
-（下称“第一版 ADR”）。根决策中暂停的义务（部署身份、TOFU 与能力协商、证书固定与内网 HTTP、换地址迁移、活动上报与
-轮换、60 秒发现吊销、deep link）不在本文；它们恢复时由新的后续 ADR 补回用例。
+（下称“第一版 ADR”），以及修改它的 [desktop 登录体验](../../../decisions/desktop/cloud-connection/20261209-login-result-page-default-server-and-account-display.md)
+（下称“登录体验 ADR”，文末四个用例）。根决策中暂停的义务（部署身份、TOFU 与能力协商、证书固定与内网 HTTP、换地址迁移、活动上报与
+轮换、60 秒发现吊销、deep link 回调）不在本文；它们恢复时由新的后续 ADR 补回用例。deep link 只恢复了唤起窗口（登录体验 ADR D6）。
 证据读取的是合并后的 desktop `7fc4544f`（ora-space/desktop#806）与 cloud `1635cc7d`（ora-space/cloud#432）。真实环境验证都用开发版
 （`V2_LOGIN=email`）的 debug 构建，正式安装包没有验证过，目前也没有承接的事项。Linux 真实栈跑在 desktop `e17c4f82`，之后
 `65fc2552`、`c4788689`、`8d03a4df`、`4ce28c05` 改写了协调器与安全存储，没有在最终代码上重跑；Windows 11 真机跑在 desktop
@@ -125,3 +126,83 @@
 | --- | --- | --- |
 | 退出与改地址的顺序、吊销确认与未确认两种结果、取消进行中的登录 | `app_lib::cloud_connection::tests::signing_out_offline_is_local_and_unconfirmed`（连不上时本机已清、结果为未确认；可达时为已确认）；`changing_the_server_signs_out_of_the_old_one`（改地址删旧条目、吊销未确认如实回报）；`cancelling_during_the_exchange_revokes_the_issued_token`。仍缺：“先删条目再吊销”的顺序和退出时取消进行中的登录没有直接断言 | `Partial` |
 | 真实 v2-server 上 desktop 退出后令牌 `401`、网页会话仍有效 | cloud `internal/server/desktop_login_test.go` 的 `TestDesktopLogoutAndAccountState`（真实 v2-server 与数据库：登出后该令牌 `401`，同账号另一个令牌和网页会话仍有效）；Linux 真实栈（GNOME、gnome-keyring，desktop `e17c4f82`）与 Windows 11 真机（debug 构建，ora-space/circus#1379）：退出后吊销已确认、条目删除，服务端只剩别的令牌 | `Covered` |
+
+## A Pasted Link Becomes An Origin And A Build Default Becomes The User's Setting Once
+
+- 风险：用户粘贴浏览器里的整条链接被拒；内网地址随公开构建泄露；换版本后默认地址悄悄改变生效的 origin，旧 origin 的令牌没人吊销。
+- 前置状态：一台没有设置过 Cloud 地址的 desktop，或已设置过、已登录的 desktop；构建时提供或不提供默认地址。
+- 触发：在地址框粘贴带路径、查询串、fragment 或用户名密码的链接；首次启动带默认地址的构建；之后升级到默认地址不同的构建；
+  用户清空地址后重启。
+- 必须成立：带路径、查询串、fragment 的链接规范为 origin 并显示出来，带用户名密码的仍被拒绝；从没设置过地址时，默认地址生效并写入
+  本地配置，之后启动不再读构建变量；用户改过或清空过地址时默认地址不生效；默认地址无效时被忽略并记日志；默认地址不会触发登录。
+- 禁止结果：升级后生效的 origin 改变、旧令牌留在安全存储里没人吊销；清空后重启又出现默认地址；公开 CI 的 artifact 或 Release
+  的二进制里带默认地址。
+- 决策依据：登录体验 ADR D1、D4，不变量 3、4；第一版 ADR D1。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 粘贴整条链接规范为 origin，用户名密码仍拒绝 | 待实现（ora-space/circus#1867） | `Missing` |
+| 默认地址只在从没设置过时生效、生效即写入配置；升级与清空后不再生效 | 待实现 | `Missing` |
+| 公开构建不带默认地址 | 待实现：公开 CI 不配置构建变量，内网发行流程单独构建 | `Missing` |
+
+## The Browser Learns The Settled Result Without Seeing The Code Again
+
+- 风险：浏览器停在带授权码的回环地址；回调页在令牌应用前声称已登录；desktop 侧取消时浏览器只看到连不上。
+- 前置状态：一个进行中的登录事务，Cloud 确认页已打开。
+- 触发：确认页「取消」（`error=access_denied`）；其他 `error` 值；没有 `code`；带 `code` 后换令牌成功、失败或被拒；
+  换令牌或写安全存储期间在 desktop 取消、改地址、再点「登录」、退出登录；换令牌超过 10 秒。
+- 必须成立：路径或 `state` 不对照旧回 `404`；`access_denied` 立即 `302` 到 `<origin>/desktop/authorize/done?result=cancelled`；
+  其他 `error` 或没有 `code` 立即 `302 result=failed`；带 `code` 时等换令牌与落定，令牌已应用才 `302 result=signed-in`，失败或
+  等待期间被放弃时 `302 result=failed`（被放弃的令牌照第一版 D2 删除并吊销）；10 秒内没有结果时回本地静态页，不说已登录；
+  跳转只去事务记录的 origin，URL 只带 `result`。
+- 禁止结果：令牌没应用时出现 `result=signed-in`；跳转 URL 里带授权码、原因或账号；desktop 侧取消导致浏览器显示连不上本机地址
+  （程序退出除外）；跳往事务记录以外的 origin。
+- 决策依据：登录体验 ADR D2，不变量 1、2；第一版 ADR D2。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 结果映射：`access_denied`、其他 `error`、缺 `code`、换令牌成功与失败 | 待实现（ora-space/circus#1867） | `Missing` |
+| 等待期间取消、改地址、再点「登录」、退出登录时浏览器得到 `302 result=failed` | 待实现 | `Missing` |
+| 10 秒回退页不声称已登录 | 待实现 | `Missing` |
+| 真实浏览器经回环地址落到 Cloud 结果页 | 待实现：Linux 与 Windows 真机 | `Missing` |
+
+## The Sidebar Shows The Ora Account Only From Connection State
+
+- 风险：侧栏把 Git 身份当成 Ora 账号；前端为了显示账号拿到令牌。
+- 前置状态：Git 全局身份已配置；Cloud 连接处在各个状态。
+- 触发：未配置、未登录、登录中、已登录、连不上、需要重新登录、安全存储不可用之间切换；点击侧栏账号。
+- 必须成立：已登录显示 Ora 显示名与 Cloud 主机名；连不上显示 Ora 显示名与“连不上 Cloud”；需要重新登录显示 Git 名字与“需要重新
+  登录 Ora”；登录中显示 Git 名字与“正在登录 Ora…”；其余状态显示 Git 名字与邮箱；头像为首字母；已登录时点击打开设置的「Cloud」
+  分类；设置里 Git 身份标为“Git 提交身份”。
+- 禁止结果：显示用的数据来自连接状态以外；前端读到令牌。
+- 决策依据：登录体验 ADR D5，不变量 6；第一版 ADR D3。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 各连接状态下侧栏的两行与头像 | 待实现（ora-space/circus#1867） | `Missing` |
+| 点击定位到「Cloud」、设置里的“Git 提交身份” | 待实现 | `Missing` |
+
+## Ora Links Only Raise The Window
+
+- 风险：`ora://` 成为任意网页或本机程序向 desktop 输入的通道；点了「打开 Ora」起第二个实例；Windows 拒绝切到前台。
+- 前置状态：desktop 已安装并注册 `ora` 协议，在运行或没在运行；另有协议没注册的安装（如没做桌面集成的 AppImage、开发版）。
+- 触发：打开 `ora://open`，以及带路径、查询串、伪造授权码等参数的 `ora://` 链接；desktop 已在运行且最小化或在后台。
+- 必须成立：宿主收到任何 `ora://` 链接都只唤起主窗口，忽略路径和参数，不发起或改变登录；已在运行时由单实例插件转给运行中的实例；
+  Windows 上转发前把前台权交给运行中的实例，做不到时任务栏闪烁；没在运行时正常启动。
+- 禁止结果：链接参数影响连接状态、令牌或任何设置；出现第二个实例；协议没注册的环境里登录流程因此失败。
+- 决策依据：登录体验 ADR D3、D6，不变量 5。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 宿主忽略 `ora://` 的路径与参数，只唤起主窗口 | 待实现（ora-space/circus#1867） | `Missing` |
+| 已在运行时单实例转发，不起第二个实例 | 待实现 | `Missing` |
+| Windows 真机：浏览器「打开 Ora」后窗口切到前台，做不到时闪烁 | 待实现：Windows 11 真机 | `Missing` |
+| 登录成功后宿主回到前台（D3） | 第一版实现已有 `signed_in` 取消最小化并切前台；任务栏闪烁待实现 | `Missing` |

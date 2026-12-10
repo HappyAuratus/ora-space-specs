@@ -6,7 +6,8 @@
 证据读取的是 cloud `0ca0a9a0` 的 `v2-server/`（路径相对该目录）；“Exactly One Login Method Is Open” 的 `V2_LOGIN` 必填部分读取的是
 cloud `85bc9a5f`（含 cloud#362）。IDaaS、邀请链接与移出成员已由 I2
 ora-space/circus#1052（ora-space/cloud#399、ora-space/cloud#400、ora-space/cloud#402）实现，证据由 ora-space/circus#1292 登记，在那之前这些用例保持 Missing；开发版已有的行为引用现有测试。
-desktop 令牌的三个用例（ora-space/circus#1084）读取的是合并后的 cloud `1635cc7d`（ora-space/cloud#432）。
+desktop 令牌的三个用例（ora-space/circus#1084）读取的是合并后的 cloud `1635cc7d`（ora-space/cloud#432）。最后一个用例依据
+[desktop 授权结果页](../../../decisions/cloud/login/20261210-desktop-authorize-result-page.md)（ora-space/circus#1867），尚未实现。
 
 ## Exactly One Login Method Is Open
 
@@ -162,3 +163,17 @@ desktop 令牌的三个用例（ora-space/circus#1084）读取的是合并后的
   desktop 令牌和网页会话的下一个请求都是 `401`，停用前批准的授权码也换不出令牌。仍缺：账号删除后 desktop 令牌失效的用例；
   两种会话读到的团队列表相同、以 `Bearer` 访问团队资源与权限的逐项对照。
 - 决策依据：D5、D6，不变量 7、8。
+
+## The Desktop Sign-In Result Page Needs No Session And Changes Nothing
+
+- 风险：没有网页会话的用户取消或失败后，先被要求登录才能看到结果；结果页的参数被用来改变状态；「打开 Ora」带出任何数据或在失败时诱导用户。
+- 前置状态：desktop 回环把浏览器 `302` 到 `/desktop/authorize/done?result=…`；浏览器有或没有网页会话。
+- 触发：`result` 为 `signed-in`、`cancelled`、`failed`、缺省或其他值；有会话与无会话（`/me` 返回 `401`）；`/me` 请求失败；
+  点「打开 Ora」，协议已注册或没注册。
+- 必须成立：页面不在 `SessionGate` 下，无会话也直接显示结果，不跳登录页；只在 `signed-in` 时读一次 `GET /api/v1/me`，有会话显示
+  显示名，`401` 或失败时只显示结果与本站主机名；`cancelled`、`failed` 不发请求；缺省或其他值按 `failed` 显示；只在 `signed-in`
+  时显示指向固定地址 `ora://open` 的链接，不自动跳转；协议没注册时页面不报错，“回到 Ora 即可”照样显示。
+- 禁止结果：结果页发出写请求或签发任何东西；无会话时跳登录页；`ora://` 链接带参数；`cancelled` 或 `failed` 时出现「打开 Ora」。
+- 验证义务与证据：**Missing** — 待 frontend-v2 实现（ora-space/circus#1867）：结果页的路由与三种结果的渲染、有无会话两种情况、
+  `ora://open` 链接只在 `signed-in` 出现。
+- 决策依据：[desktop 授权结果页](../../../decisions/cloud/login/20261210-desktop-authorize-result-page.md) D1、D2，不变量 1–3；D6。
