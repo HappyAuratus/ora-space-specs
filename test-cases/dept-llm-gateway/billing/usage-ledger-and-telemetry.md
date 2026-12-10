@@ -1,6 +1,6 @@
 # 权威 Token 账本与遥测核心用例
 
-决策依据为[账本与遥测根 ADR](../../../decisions/dept-llm-gateway/billing/0-usage-ledger-and-telemetry.md)。实现 PR（dept-llm-gateway#1）尚未按本决策定稿修订合并，证据状态全部为 `Missing`，由落地运行（运行 3）补齐。
+决策依据为[账本与遥测根 ADR](../../../decisions/dept-llm-gateway/billing/0-usage-ledger-and-telemetry.md)。服务端实现 PR（`dept-llm-gateway#1`）相关义务暂为 `Missing`；插件客户端错误响应、本地容量裁剪、启动迁移保护与两条直接丢弃兜底路径的证据已按 `ora-space/codeagent-agent-ora-plugin` [`c99b153`](https://github.com/ora-space/codeagent-agent-ora-plugin/commit/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6) 如实登记为 `Covered` / `Partial`（账本 ADR 整体保持 `approved`）。
 
 ## Idempotent Writes Never Double Count Within An Authenticated Identity
 
@@ -94,11 +94,13 @@
 
 | 验证义务 | 证据 |
 |---|---|
-| 服务端错误响应中只有 `400 invalid_record` 允许隔离记录：`index` 指出的那一条移入本地死信（落盘、计数、写日志，不再发送），其余记录照常重发；重发后再收到 `invalid_record` 时按新的第一条处理。 | Missing |
-| `invalid_json`/`empty_batch` 保留队列并告警，不丢弃；`batch_too_large` 与 `413` 拆小批重发；`404`、`408`、`429`、`5xx` 保留并重试。 | Missing |
-| 待发队列超出本地容量上限时，单条自身超过上限的记录无论属于哪一类均直接单独移入本地死信（不截断同类更旧且可容纳的记录）；其余超限记录按「用量记录 → 其他常规事件 → 旧队列迁移审计」三趟从高到低分配预算（每趟从新到旧保留、从旧到新移入本地死信），低优先级记录可使用高优先级保留后剩下的容量。 | Missing |
-| 死信文件已满，或死信路径不可写且待发队列超过 `2 × maxQueueBytes` 硬上限时，允许不进死信直接丢弃超限记录并计数、记日志；硬上限淘汰按「旧队列迁移审计 → 其他常规事件 → 用量记录」三趟优先级执行（每趟从旧到新），避免死信不可写时队列无界增长或先丢可计费用量。 | Missing |
-| 启动时加载旧队列，其容量原本未超过上限，但迁移审计使队列临时超限。迁移和裁剪完成后，原本在容量上限内的可计费用量仍留在待发队列，不进入本地死信。 | Missing |
+| 服务端错误响应中只有 `400 invalid_record` 允许隔离记录：`index` 指出的那一条移入本地死信（落盘、计数、写日志，不再发送），其余记录照常重发；重发后再收到 `invalid_record` 时按新的第一条处理。 | Covered：[`按 index 隔离、落盘、计数、告警并重发余下记录`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L2044)、[`连续收到拒绝时逐条隔离`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L2429) |
+| `invalid_json`/`empty_batch` 保留队列并告警，不丢弃；`batch_too_large` 与 `413` 拆小批重发；`404`、`408`、`429`、`5xx` 保留并重试。 | Covered：[`invalid_json` 与 `empty_batch` 告警、保留并重发](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L2545)、[`batch_too_large` 与 `413` 拆批并完整投递](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L2609)、[`404`、`408`、`429`、`500`、`503` 落盘保留并在恢复后重发](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1996) |
+| 待发队列总容量超限时，按「用量记录 → 其他常规事件 → 旧队列迁移审计」三趟从高到低分配预算（每趟从新到旧保留、从旧到新移入本地死信），低优先级记录可使用高优先级保留后剩下的容量。 | Covered：[`迁移审计和常规事件先于用量淘汰`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1362)、[`按队列顺序写入死信并保留较新的用量`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1429)、[`较旧用量放不下时，迁移审计仍可使用剩余容量`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1782) |
+| 单条自身超过本地容量上限的记录无论属于哪一类均单独移入本地死信，不截断同类更旧且可容纳的记录。恰好等于上限的单条记录仍可入队和重载。 | Partial：直接验证了[`超限用量`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1429)、[`超限常规事件`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1872)与[`恰好等于上限`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1282)，未直接验证单条超限的迁移审计。 |
+| 死信文件已满时，允许直接丢弃本应移入死信的记录，不再追加写入死信文件，但必须计数、记日志。 | Covered：[`死信文件满后保留原内容并对丢弃项计数、告警`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L2488) |
+| 死信路径不可写且待发队列超过 `2 × maxQueueBytes` 硬上限时，允许直接丢弃超限记录并计数、记日志，按「旧队列迁移审计 → 其他常规事件 → 用量记录」三趟淘汰（每趟从旧到新），单条自身超过硬上限则单独淘汰。 | Partial：直接验证了[`硬上限与恢复时汇报累计丢弃数`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L2238)、[`迁移审计和常规事件先于用量淘汰`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L2357)以及[`单条超过硬上限时不淘汰同类较旧记录`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L2401)，未直接验证多条用量合计超限时从旧到新淘汰。 |
+| 启动时加载旧队列，其容量原本未超过上限，但迁移审计使队列临时超限。迁移和裁剪完成后，原本在容量上限内的可计费用量仍留在待发队列，不进入本地死信。 | Covered：`codeagent-agent-ora-plugin` [`c99b153`](https://github.com/ora-space/codeagent-agent-ora-plugin/commit/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6) `tests/telemetry_test.ts` 的 [`telemetry replays both legacy records when migration expands a full queue`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1051)、[`legacy queue: second startup replays billable usage and migrated audit after going offline`](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/c99b153a6d7ef9dbe8cc3e73e2f5227e07248de6/tests/telemetry_test.ts#L1537) |
 
 依据 D6、不变量 11。
 
