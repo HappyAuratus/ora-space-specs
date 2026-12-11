@@ -63,9 +63,9 @@ Desktop 端工作流已实现 `NodeType::Script`（wire kind `"script"`），参
    - **覆盖运行入口**：门禁覆盖正式运行（手动启动、失败恢复与整次运行重启）以及运行内局部调试重算。定时任务尚无工作流目标，确认与校验由 [#1895](https://github.com/ora-space/circus/issues/1895) 承接。
    - **交互式确认**：外部导入或来源缺失的工作流包含 `script` 节点时，宿主展示全部脚本的完整正文及执行配置，文件脚本同时展示路径。文件必须可完整预览（有效 UTF-8，最多 64 KiB）；未确认、无法完整预览或确认存储不可用时拒绝运行。工作流删除时同步清理其确认记录。
    - **确认绑定脚本内容与执行配置**：确认绑定工作流、节点、完整输入绑定、脚本内容与执行配置（包括 `runtime`、`args`、`workingDir`、`env`、超时、重试和 `executionProfile`）。预览正文与指纹使用同一份字节。每次文件脚本派发时，宿主比对一次从实际执行工作区读取的文件快照，并把同一份字节作为私有临时副本交给解释器；`ORA_SCRIPT_PATH` 提供原文件路径。内容或配置有变化时必须重新确认。
-   - **解释器与工具环境限制**：确认与派发都会拒绝非本地工作流声明的代码加载、用户配置目录与凭据钩子类环境变量，包括解释器/进程加载变量（`BASH_ENV`、`ENV`、`SHELLOPTS`、`BASHOPTS`、`BASH_FUNC_*`、`NODE_OPTIONS`、`NODE_PATH`、`PYTHONPATH`、`PYTHONHOME`、`PYTHONSTARTUP`、`PYTHONUSERBASE`、`PYTHONPLATLIBDIR`、`PYTHONEXECUTABLE`、`PYTHONINSPECT`、`__PYVENV_LAUNCHER__`、`PSEXECUTIONPOLICYPREFERENCE`、`PSMODULEPATH`、`PERL5OPT`、`PERL5LIB`、`LD_*`、`DYLD_*`、`GCONV_PATH`、`GLIBC_TUNABLES`、`PATH`、`PATHEXT`、`COMSPEC`、`SYSTEMROOT`、`WINDIR`、`DOTNET_STARTUP_HOOKS`、`CORECLR_*`、`COR_*`、`DOTNET_ADDITIONAL_DEPS`）、用户目录/配置变量（`HOME`、`USERPROFILE`、`APPDATA`、`LOCALAPPDATA`、`XDG_*`）、Git 与凭据钩子变量（`GIT_*`、`*_ASKPASS`）以及宿主保留的 `ORA_*` 运行时变量；Python 启动时附带 `-s` 禁止加载用户 `site-packages`（防 `usercustomize.py` 绕过）。确认覆盖入口脚本；它运行时主动加载的其他文件可独立变化。
+   - **解释器与工具环境限制**：确认与派发都会拒绝非本地工作流声明的代码加载、用户配置目录与凭据钩子类环境变量（共享拒绝名单定义于 `ora-application`），包括解释器/进程加载变量（`BASH_ENV`、`ENV`、`SHELLOPTS`、`BASHOPTS`、`PS4`、`BASH_FUNC_*`、`NODE_*`、`PYTHON*`、`__PYVENV_LAUNCHER__`、`PSEXECUTIONPOLICYPREFERENCE`、`PSMODULEPATH`、`PERL5OPT`、`PERL5LIB`、`LD_*`、`DYLD_*`、`GCONV_PATH`、`GLIBC_TUNABLES`、`PATH`、`PATHEXT`、`COMSPEC`、`SYSTEMROOT`、`WINDIR`、`DOTNET_*`、`COMPLUS_*`、`CORECLR_*`、`COR_*`、`OPENSSL_CONF`、`OPENSSL_MODULES`、`OPENSSL_ENGINES`）、用户目录/配置变量（`HOME`、`USERPROFILE`、`APPDATA`、`LOCALAPPDATA`、`XDG_*`）、Git 与凭据钩子变量（`GIT_*`、`*_ASKPASS`）以及宿主保留的三个运行时变量（`ORA_SCRIPT_PATH`、`ORA_INPUTS_FILE`、`ORA_OUTPUT_FILE`）；非本地工作流的 Python 启动时附带 `-I -X utf8`（忽略 `PYTHON*` 环境变量、禁用用户 `site-packages` 与脚本目录搜索路径并启用 UTF-8 模式），本地工作流保持原样启动。确认覆盖入口脚本；它运行时主动加载的其他文件可独立变化。
    - **已知限制（其余工具级环境变量）**：除上述内置拒绝名单外，其余第三方 CLI 或工具特定的配置环境变量（如 `NPM_CONFIG_*`、`CURL_HOME`、`DOCKER_CONFIG` 等）不在首版拒绝名单内，记为已知限制。
-   - **已知限制（文件脚本私有副本与相对导入）**：非本地工作流的 `workspaceFile` 在派发时执行写入临时目录的私有副本而非原路径文件；依赖脚本所在目录解析相对导入或相邻模块的脚本会因此失效，`ORA_SCRIPT_PATH` 仅向脚本提供原路径信息。
+   - **已知限制（文件脚本私有副本与相对导入）**：非本地工作流的 `workspaceFile` 在派发时执行写入临时目录的私有副本而非原路径文件；依赖脚本所在目录解析相对导入、相邻模块或模块类型（如 Node.js 按临时目录向上查找 `package.json` 判定 CommonJS/ESM）的脚本会因此失效，`ORA_SCRIPT_PATH` 仅向脚本提供原路径信息。
    - **已知限制（文件编码与大小上限）**：非本地工作流的 `workspaceFile` 必须为有效 UTF-8 且不超过 64 KiB 才能完整预览、确认与执行；超过 64 KiB 或非 UTF-8 编码的文件（包括 Windows PowerShell 默认保存的 UTF-16 脚本）无法确认与运行。
    - **已知限制（上游生成脚本）**：非本地工作流的上游节点生成的文件无法提前确认；上游改写文件后的字节与已确认内容不匹配时，派发拒绝执行。运行中的调度轮次不反复读取其他文件节点的脚本。
    - **已知限制（跨工作流粘贴）**：来源记录按工作流维度持久化，画布内跨工作流粘贴可以把导入工作流中的脚本节点带进 `local` 工作流；首版不追踪单节点级别的跨工作流粘贴来源，记为已知限制。
@@ -80,7 +80,7 @@ Desktop 端工作流已实现 `NodeType::Script`（wire kind `"script"`），参
      - 在不回收孤儿进程的环境里，僵尸后代会让节点报 `ScriptStopUnconfirmed`。
 4. **环境变量白名单**：基于 `ProcessEnvironment::Empty` 仅显式注入操作系统运行解释器所需的最小基础环境变量（如 `PATH`、`HOME`/`USERPROFILE`、`TEMP`/`TMP`、`LANG`/`LC_ALL`、`SYSTEMROOT`、`COMSPEC` 及编码强制变量 `PYTHONUTF8=1`），**不透传**宿主进程内部持有的云端 Token、API Key 等敏感环境变量。节点可通过 `scriptConfig.env` 显式追加自定义键值对。
 5. **输出体积与临时文件清理**：`stdout` 与 `stderr` 各自截断上限默认 1 MiB（截断时明确标记），`ORA_OUTPUT_FILE` 解析上限默认 4 MiB；临时 wrapper 与输入/输出文件在每次尝试结束（无论成功、失败或取消）后清理。
-6. **跨平台编码与路径规范**：Windows 下 Python 强制 `PYTHONUTF8=1`（全平台均以 `-s` 启动以隔离用户 `site-packages`）、PowerShell 注入 UTF-8 控制台编码并以 `-NoProfile -NonInteractive -ExecutionPolicy Bypass` 启动；规范化路径向外部解释器传递前剥离 Windows `\\?\` 路径前缀。
+6. **跨平台编码与路径规范**：本地工作流下 Python 强制设置 `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8`，非本地工作流改以 `-I -X utf8` 启动（在隔离 `PYTHON*` 环境变量与用户 `site-packages` 的同时启用 UTF-8 模式）；PowerShell 注入 UTF-8 控制台编码并以 `-NoProfile -NonInteractive -ExecutionPolicy Bypass` 启动；规范化路径向外部解释器传递前剥离 Windows `\\?\` 路径前缀。
 
 ### D5：失败分类、自动重试与重启不重跑语义
 
