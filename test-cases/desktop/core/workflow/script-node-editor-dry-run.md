@@ -1,0 +1,169 @@
+# 脚本节点编辑态单节点 Mock 试跑与输出 Schema 同步
+
+本文件维护[工作流脚本节点编辑态单节点 Mock 试跑与输出 Schema 同步决策][decision]的核心验证义务。决策当前处于 `approved` 状态，对应实现尚未合入，表中验证义务统一记为 `Missing`，待运行 3（ADR 落地）按最终实现登记直接测试证据。
+
+## Dry Run Is Strictly Non Persistent And Relaxes Only Unbound Input Selectors
+
+### 风险
+
+若编辑态单节点试跑向 SQLite 写入运行记录、触发自动重试或创建 Agent session，会污染正式运行历史与调度状态；若对尚未连线的草稿节点强制校验 `inputs.variableSelector`，会阻塞编辑态快速试跑；若接受非 JSON 对象的 `mockInputs`，又会把畸形数据传入脚本进程。
+
+### 前置状态与触发
+
+用户在编辑器中打开 `script` 节点（草稿可未保存，且 `inputs` 允许尚未绑定上游 `variableSelector`），提供 `mockInputs` 并触发 `workflowRun.dryRunScript`。
+
+### 必须成立
+
+- 试跑绝不向 `workflow_runs`、`workflow_node_runs` 或任何调度/会话表写入记录，不创建或绑定 Agent session，也不触发自动重试（即使配置了 `scriptConfig.retry`）。
+- 试跑复用正式运行的 `runtime`、`source`、`outputs`、`timeoutMs`、`workingDir` 与 `env` 校验逻辑，仅放宽 `inputs` 的 `variableSelector` 绑定要求，运行时输入完全取自 `mockInputs`。
+- 非法 JSON 或非 JSON 对象形态的 `mockInputs`（如数组、标量、语法错误）在启动子进程前直接返回 `status = "failed"`、`failureKind = "script_invalid_config"`。
+
+### 禁止结果
+
+写入任何运行/节点/会话持久化记录、触发自动重试、因草稿未绑定 `variableSelector` 拒绝合法试跑，或把非对象形态的 `mockInputs` 送入脚本进程。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 试跑结束后 `workflow_runs`、`workflow_node_runs` 与 Agent session 表零新增记录，且忽略 `scriptConfig.retry` 仅执行单次尝试 | — | Missing |
+| 编辑态配置解析复用正式规则并仅放宽 `inputs` 的 `variableSelector` 绑定；非 JSON 对象或语法错误的 `mockInputs` 在启动子进程前以 `script_invalid_config` 拒绝 | — | Missing |
+
+### 决策依据
+
+[编辑态单节点 Mock 试跑决策 D1、D2、D3][decision] 及不变量 1、2。
+
+## Dry Run Enforces Workflow Origin Boundaries And Temporary Working Directory Rules
+
+### 风险
+
+若试跑不按后端查询的工作流来源区分边界，外部导入工作流可借编辑态试跑绕过首次运行确认门禁，执行面板不可见的 `workspaceFile` 或借解释器加载类环境变量带入未确认代码；若未绑定 `workspaceId` 时允许执行 `workspaceFile` 或自定义 `workingDir`，或未复用工作区路径防穿越校验，会导致脚本访问非预期目录。
+
+### 前置状态与触发
+
+调用 `workflowRun.dryRunScript` 携带 `workflowId`（或缺失）、可选 `workspaceId` 与 `scriptConfig`；后端依据存储中的工作流来源（不信任客户端自报）执行校验。
+
+### 必须成立
+
+- 仅当 `workflowId` 对应工作流存在且来源为 `local` 时，才允许 `inline` 与绑定 `workspaceId` 后的 `workspaceFile` 试跑。
+- 当工作流为外部导入（非 `local`）或来源缺失（未传 `workflowId`、查无记录或来源未知）时：
+  - 仅允许 `source.kind = "inline"`；
+  - 在启动子进程前拒绝解释器加载类环境变量（如 `BASH_ENV`、`ENV`、`NODE_OPTIONS`、`PYTHONPATH`、`PYTHONHOME`、`PYTHONSTARTUP`、`LD_*`、`DYLD_*`、`PATH`、`PERL5OPT`、`PSModulePath` 等）并返回明确错误原因；
+  - 直接拒绝 `source.kind = "workspaceFile"` 并给出明确原因。
+- 传入 `workspaceId` 时，`workingDir` 与 `workspaceFile.path` 沿用既有规范路径校验，拒绝绝对路径、`..` 穿越与符号链接越界。
+- 未传 `workspaceId` 时，仅允许 `inline` 且 `workingDir` 为空的脚本在本次试跑专属的临时工作目录作为 `cwd` 执行并在结束后清理该目录；`workspaceFile` 或非空 `workingDir` 必须以 `script_invalid_config` 拒绝。
+
+### 禁止结果
+
+外部导入或来源缺失的工作流试跑 `workspaceFile`、携带解释器加载类环境变量启动子进程，或在未传 `workspaceId` 时执行 `workspaceFile` / 非空 `workingDir`，以及工作区路径穿越逃逸。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 外部导入及来源缺失（未传 `workflowId` / 查无记录 / 来源未知）工作流允许 `inline` 试跑，但直接拒绝 `workspaceFile` 与解释器加载类环境变量并返回明确原因 | — | Missing |
+| `local` 来源工作流在绑定 `workspaceId` 时支持 `workspaceFile` 与 `workingDir` 并执行路径防穿越校验；未传 `workspaceId` 时仅允许 `inline` + 空 `workingDir` 在临时工作目录执行并在结束后清理 | — | Missing |
+
+### 决策依据
+
+[编辑态单节点 Mock 试跑决策 D1、D2][decision] 及不变量 2、3、4；[脚本运行节点决策 D4][script-node]。
+
+## Dry Run Cancellation Handles Pre Registration Races And Process Tree Cleanup
+
+### 风险
+
+用户点击试跑后立刻点击停止或切换节点时，取消请求可能先于试跑注册到达后端；若后端仅取消已注册任务，后到的试跑仍会启动子进程。若试跑取消或超时未强杀整个进程树，或与正式运行共享取消注册表，会留下孤儿进程或干扰正式运行的取消与调试栅栏。
+
+### 前置状态与触发
+
+前端预先生成唯一非空 `dryRunId`，发起 `workflowRun.dryRunScript` 并在注册前或运行中调用 `workflowRun.cancelScriptDryRun`；或脚本运行触发超时、正常/异常退出。
+
+### 必须成立
+
+- `dryRunId` 为必填非空字段，空白 ID 在启动前被拒绝。
+- `cancelWorkflowScriptDryRun(dryRunId)` 先于对应 `dryRunWorkflowScript(dryRunId)` 注册到达时，后端记录该 ID 为已取消；后到的同 ID 试跑在注册前检测到已取消标记后不得启动子进程，直接返回 `status = "cancelled"`。
+- 试跑运行中收到取消、发生超时或结束时，复用 `LocalProcessBackend` 强杀整个进程树并清理临时工作目录，同时遵守 1 MiB `stdout`/`stderr` 截断与 4 MiB `ORA_OUTPUT_FILE` 上限。
+- 试跑的 `ScriptDryRunRegistry` 与正式运行的 `ScriptAttemptRegistry` 完全隔离，取消试跑不会影响任何正在运行的正式工作流节点。
+
+### 禁止结果
+
+注册前取消后仍启动脚本子进程、取消或超时后遗留孤儿后代进程或临时目录、接受空 `dryRunId`，或试跑取消波及正式运行尝试。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 空白 `dryRunId` 被拒绝；取消请求先于试跑注册到达时，后到的同 `dryRunId` 试跑不启动子进程并直接返回 `cancelled` | — | Missing |
+| 运行中取消与超时均通过 `LocalProcessBackend` 终止整个进程树并清理临时工作目录，且 `ScriptDryRunRegistry` 与正式运行互不干扰 | — | Missing |
+
+### 决策依据
+
+[编辑态单节点 Mock 试跑决策 D1、D2][decision] 及不变量 2、7。
+
+## Dry Run Schema Diff Validates Raw Keys And Never Deletes Declared Outputs
+
+### 风险
+
+若 Schema 校验失败时丢弃 `rawOutput`，作者无法查看实际输出并修复声明；若像声明解析那样先裁剪 JSON 键再判断可同步，会生成与原始键不匹配的字段导致持续报错；若一键同步自动删除本次样本未返回的已声明字段，会破坏正式运行依赖该字段的下游节点绑定。
+
+### 前置状态与触发
+
+脚本以 0 退出并写出 `ORA_OUTPUT_FILE`（或未写出而在 `stdout` 打印 JSON）；后端执行 `validate_against_schema`、逐字段对照与类型推导，前端据此展示结果并在用户点击时执行一键同步。
+
+### 必须成立
+
+- 试跑严格遵守 `ORA_OUTPUT_FILE` 单一结构化输出通道，绝不将 `stdout` 中的 JSON 作为结构化输出回退。
+- 即使声明的 Schema 校验失败（`status = "schema_mismatch"`），只要 `ORA_OUTPUT_FILE` 包含合法 JSON 对象，响应仍必须原样返回 `rawOutput` 及完整的 `schemaValidation.fields`（含 `matched`、`missing`、`type_mismatch`、`extra`、推导类型与 `syncable` 标志）。
+- 后端按统一规则推导 `WorkflowVariableValueType`（整数与浮点均推导为 `number`，已有 `integer` 声明匹配整数值时保持 `matched`；空数组或混合数组推导为 `array[any]`；`null` 推导为 `any`）。
+- 可同步性检查复用 `parse_outputs` 的标识符规则与保留名表（`output`、`stdout`、`stderr`、`exitCode`、`structured_output`），但直接校验 `rawOutput` 原始键，不裁剪、不重命名；带前后空白、非法标识符或命中保留名的键必须标记 `syncable = false` 并在一键同步时跳过。
+- 一键同步仅更新内存草稿：保留既有已声明字段及顺序、修正 `type_mismatch` 字段类型、追加新增的 `syncable = true` 字段，绝不自动删除 `missing` 字段（在面板中标出由作者手动处理）。
+
+### 禁止结果
+
+从 `stdout` 回退解析 JSON 输出、Schema 校验失败时丢弃 `rawOutput`、裁剪或重命名原始键后同步非法/保留字段，或一键同步删除已声明的 `missing` 字段。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 严格坚持 `ORA_OUTPUT_FILE` 双通道无 `stdout` 回退；Schema 不匹配时仍原样返回 `rawOutput`、逐字段状态与单一事实来源类型推导 | — | Missing |
+| 原始键直接校验保留名与合法标识符（含前后空白键不裁剪不重命名），不可同步字段标记 `syncable = false` 并被同步跳过 | — | Missing |
+| 一键同步只追加新增可同步字段并修正类型不匹配，绝不自动删除本次未返回的已声明 `missing` 字段 | — | Missing |
+
+### 决策依据
+
+[编辑态单节点 Mock 试跑决策 D1、D4][decision] 及不变量 5、6。
+
+## Editor Dry Run Discards Stale Responses And Disables Sync When Inputs Change
+
+### 风险
+
+若用户在试跑进行中切换选中节点或关闭面板而不取消并忽略旧响应，旧试跑结果会覆写其他节点的面板状态；若在同节点试跑返回后作者修改了脚本配置、Mock 输入或所选工作区而仍允许点击一键同步，会把基于过期条件的结果写回当前草稿。
+
+### 前置状态与触发
+
+作者在 `ScriptNodeDetails` 中发起单节点 Mock 试跑，随后在返回前切换节点或关闭面板；或在试跑返回结果后，于同一节点修改 `scriptConfig`、Mock 输入或所选工作区。
+
+### 必须成立
+
+- 切换选中节点或关闭/卸载检查器面板时，前端必须以对应 `dryRunId` 调用 `workflowRun.cancelScriptDryRun` 并忽略该过期请求的异步返回，不得污染目标节点的面板状态。
+- 仅当当前展示的试跑结果匹配当前节点、当前 `scriptConfig`、当前 Mock 输入与当前所选工作区，且存在至少一个可同步变更（新增可同步字段或可修正的类型不匹配）时，才启用「同步返回字段到输出变量定义」。
+- 节点配置、Mock 输入或所选工作区任一项变更后，旧结果仍可查看，但同步按钮必须禁用，直至基于新条件重新试跑。
+
+### 禁止结果
+
+过期试跑响应覆写其他节点的面板状态、切换或卸载面板时漏发取消请求，或基于已过期配置/输入/工作区的旧结果执行一键同步。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 切换选中节点或卸载 `ScriptNodeDetails` 时主动发送对应 `dryRunId` 取消请求并丢弃过期响应，不污染其他节点状态 | — | Missing |
+| 仅当试跑结果对应当前节点、当前 `scriptConfig`、Mock 输入与所选工作区且存在可同步变更时启用同步按钮；任一条件变更后旧结果仅可查看且禁用同步 | — | Missing |
+
+### 决策依据
+
+[编辑态单节点 Mock 试跑决策 D5][decision] 及不变量 6、7。
+
+[decision]: ../../../../decisions/desktop/core/workflow/20261210-script-node-editor-dry-run.md
+[script-node]: ../../../../decisions/desktop/core/workflow/20261208-script-execution-node.md
