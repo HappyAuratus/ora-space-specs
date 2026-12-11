@@ -57,7 +57,7 @@ Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock
    - **`local` 来源工作流**：按本决策 D2 第 1–3 条执行（支持 `inline` 与绑定工作区后的 `workspaceFile`）。
    - **外部导入（非 `local`）或来源缺失（未传 `workflowId`、记录不存在或来源未知）工作流**：
      - 仅允许 `source.kind = "inline"`：执行的字节即作者在面板上看到并随请求发送的脚本正文；
-     - 在启动子进程前拒绝解释器加载类环境变量（与 `#1882` Q2 保持同一份清单：`BASH_ENV`、`ENV`、`NODE_OPTIONS`、`PYTHONPATH`、`PYTHONHOME`、`PYTHONSTARTUP`、`LD_*`、`DYLD_*`、`PATH`、`PERL5OPT`、`PSModulePath` 等），命中时以 `script_invalid_config` 拒绝并指明被拒变量名；
+     - 在启动子进程前检查 `scriptConfig.env`，拒绝其中的解释器加载类环境变量（与 `#1882` Q2 保持同一份清单：`BASH_ENV`、`ENV`、`NODE_OPTIONS`、`PYTHONPATH`、`PYTHONHOME`、`PYTHONSTARTUP`、`LD_*`、`DYLD_*`、`PATH`、`PERL5OPT`、`PSModulePath` 等），命中时以 `script_invalid_config` 拒绝并指明被拒变量名。此检查不改变宿主按既有白名单注入的基础环境；
      - 直接拒绝 `source.kind = "workspaceFile"` 并返回明确原因（面板未展示工作区文件完整正文且未完成首次运行内容绑定），作为本决策的已知限制。
    - 正式运行、运行内局部调试与定时任务的外部导入首次运行确认门禁不受试跑影响。
 

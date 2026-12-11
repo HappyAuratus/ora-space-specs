@@ -45,7 +45,7 @@
 
 ### 必须成立
 
-- 仅当 `workflowId` 对应工作流存在且来源为 `local` 时，才允许 `inline` 与绑定 `workspaceId` 后的 `workspaceFile` 试跑。
+- `local` 来源工作流允许 `inline` 试跑。只有 `workflowId` 对应的工作流存在、来源为 `local`，且绑定有效 `workspaceId` 并通过路径校验时，才允许试跑 `workspaceFile`。
 - 当工作流为外部导入（非 `local`）或来源缺失（未传 `workflowId`、查无记录或来源未知）时：
   - 仅允许 `source.kind = "inline"`；
   - 在启动子进程前拒绝解释器加载类环境变量（如 `BASH_ENV`、`ENV`、`NODE_OPTIONS`、`PYTHONPATH`、`PYTHONHOME`、`PYTHONSTARTUP`、`LD_*`、`DYLD_*`、`PATH`、`PERL5OPT`、`PSModulePath` 等）并返回明确错误原因；
