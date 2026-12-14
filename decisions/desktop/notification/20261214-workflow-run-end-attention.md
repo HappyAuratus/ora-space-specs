@@ -58,9 +58,9 @@ ora-space/circus#1964 承接落地。根决策保持 `approved`，其实现（or
    | 调度发现无可运行、无进行中节点（`finish_run`） | `Succeeded` | `run_status IN (Pending, Running)` | 否：返回 `()`，引擎无条件发布失效 |
    | 节点失败按 `FailurePropagation::Run` 传播（`fail_node`、瞬时节点失败、单次派发被拒、组合节点规划错误、Loop 体内成员失败） | `Failed` | `run_status = Running` | 否：运行已是终态、0 行改变时也返回 `Advanced` |
    | Iteration 按 `fail` 策略结算轮次（`fail_owner_row`） | `Failed` | 无 | 否 |
-   | Loop 轮次结算失败（`LoopRoundAdvance::Fail`：轮次状态无效、退出判断失败、达到轮次上限仍未满足退出条件） | `Failed` | `run_status = Running` | 视实现 |
+   | Loop 轮次结算失败（`LoopRoundAdvance::Fail`：轮次状态无效、退出判断失败、达到轮次上限仍未满足退出条件） | `Failed` | `run_status = Running` | 否：总是返回 `Advanced` |
    | 运行级派发门禁拒绝（`fail_run`） | `Failed`，并把同一失败写到所有未结束节点 | `run_status IN (Pending, Running)` | 是：返回是否改变 |
-   | 运行内调试提交时投影被拒（`workflow_debug` 操作） | `Failed`，不产生新的失败节点行 | `run_status = Running` | 视实现 |
+   | 运行内调试提交时投影被拒（`workflow_debug` 操作） | `Failed`，不产生新的失败节点行 | `run_status = Running` | 否：事务内知道是否改变，但只向调用方返回调试操作的阶段 |
    | 用户取消 | `Cancelled` | `run_status = Running` | 是 |
 
    引擎在这些转换之后发布不带状态的 `WorkflowRunInvalidated`，部分路径无论是否改变状态都发布。
