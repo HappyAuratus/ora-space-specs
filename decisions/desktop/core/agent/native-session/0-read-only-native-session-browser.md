@@ -199,18 +199,18 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 
 | 资源 | 上限 | 超限降级 |
 |---|---|---|
-| 单 harness 列表条数 | 2000 条，按最近活动倒序保留最新 | 丢弃更旧条目；描述符 `truncated: true`、`truncationReason: "session_cap"`，`sessionCount` 为实际返回条数；界面点名受影响的 Agent 并指引用原 Agent CLI 查看更早会话，不承诺在 Ora 内搜索能找回被丢弃条目 |
+| 单 harness 列表条数 | 2000 条，按最近活动倒序保留最新 | 丢弃更旧条目；描述符 `truncated: true`、`truncationReason: "session_cap"`，`sessionCount` 为实际返回条数；同一次查询同时耗尽扫描预算时只上报 `scan_budget`（扫描预算优先于条数上限）；界面点名受影响的 Agent 并指引用原 Agent CLI 查看更早会话，不承诺在 Ora 内搜索能找回被丢弃条目 |
 | 单个 JSONL 文件的转录读取字节数 | 64 MiB，取文件末尾窗口（从窗口内第一个完整行起读） | 响应 `truncated: true`，更早的条目不提供；界面提示仅显示最近部分历史 |
 | SQLite 快照复制大小 | 主库 + WAL 合计 256 MiB | 不复制、不打开原库；该 harness 列表状态 `read_failed`，转录读取报同类错误；其余 harness 不受影响 |
 | 单页转录条数 | 500 条（默认 200） | 请求超过上限直接拒绝（invalid request） |
 | 单个 JSONL 会话文件的列表元数据扫描 | 8 MiB，取文件头、尾各 4 MiB 窗口（均从完整行边界起读） | 身份元数据（目录、标题、首条输入、创建时间）取头窗口，最近活动时间取尾窗口；跨窗口的消息计数与用量只记为下界，契约显式标记（如 `statsTruncated: true`），界面显示「至少」；不得为列表整文件流式读完 |
-| 单 harness 单次列表查询的总扫描字节数 | 256 MiB，按文件修改时间倒序扫描 | 预算耗尽即停止扫描剩余文件，描述符 `truncated: true`、`truncationReason: "scan_budget"`；界面点名受影响的 Agent 并说明只扫描了最近修改的文件，更早内容只在原 Agent CLI 可查 |
+| 单 harness 单次列表查询的总扫描字节数 | 256 MiB，按文件修改时间倒序扫描 | 预算耗尽即停止扫描剩余文件，描述符 `truncated: true`、`truncationReason: "scan_budget"`（条数上限同时触发时仍以本原因上报）；界面点名受影响的 Agent 并说明只扫描了最近修改的文件，更早内容只在原 Agent CLI 可查 |
 
 - 列表扫描同样有界：JSONL 列表元数据只读上表的头尾窗口与总预算，逐行流式、无整文件大块分配；
   OpenCode 的列表是快照内 SQL 查询，受 256 MiB 快照上限约束，不流式读原库文件。
 - 截断是显式状态，不是静默丢弃：列表截断反映在描述符的 `truncated` 与 `truncationReason` 上（条数上限与
-  扫描预算耗尽分别标记），转录截断反映在响应上，列表统计的下界标记反映在条目上，均有界面提示；提示不暗示
-  客户端搜索或筛选能找回被丢弃的条目。
+  扫描预算耗尽分别标记，两者同时触发时只上报 `scan_budget`），转录截断反映在响应上，列表统计的下界标记
+  反映在条目上，均有界面提示；提示不暗示客户端搜索或筛选能找回被丢弃的条目。
 - 上限数值属于本决策的契约；调整上限需要修订本 ADR，不允许实现私自放宽。
 
 ## 不变量
