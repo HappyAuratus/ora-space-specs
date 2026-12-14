@@ -37,7 +37,7 @@
 
 ### 风险
 
-若试跑不按后端查询的工作流来源区分边界，外部导入工作流可借编辑态试跑绕过首次运行确认门禁，执行面板不可见的 `workspaceFile` 或借解释器加载类环境变量带入未确认代码；若未绑定 `workspaceId` 时允许执行 `workspaceFile` 或自定义 `workingDir`，或未复用工作区路径防穿越校验，会导致脚本访问非预期目录。
+若试跑不按后端查询的工作流来源区分边界，外部导入工作流可借编辑态试跑绕过首次运行确认门禁，执行面板不可见的 `workspaceFile` 或借节点自定义环境变量带入未确认代码；若未绑定 `workspaceId` 时允许执行 `workspaceFile` 或自定义 `workingDir`，或未复用工作区路径防穿越校验，会导致脚本访问非预期目录。
 
 ### 前置状态与触发
 
@@ -48,20 +48,20 @@
 - `local` 来源工作流允许 `inline` 试跑。只有 `workflowId` 对应的工作流存在、来源为 `local`，且绑定有效 `workspaceId` 并通过路径校验时，才允许试跑 `workspaceFile`。
 - 当工作流为外部导入（非 `local`）或来源缺失（未传 `workflowId`、查无记录或来源未知）时：
   - 仅允许 `source.kind = "inline"`；
-  - 在启动子进程前拒绝解释器加载类环境变量（如 `BASH_ENV`、`ENV`、`NODE_OPTIONS`、`PYTHONPATH`、`PYTHONHOME`、`PYTHONSTARTUP`、`LD_*`、`DYLD_*`、`PATH`、`PERL5OPT`、`PSModulePath` 等）并返回明确错误原因；
+  - 在启动子进程前拒绝所有节点自定义 `scriptConfig.env`，以 `script_invalid_config` 指明节点、全部键名及修正方式；
   - 直接拒绝 `source.kind = "workspaceFile"` 并给出明确原因。
 - 传入 `workspaceId` 时，`workingDir` 与 `workspaceFile.path` 沿用既有规范路径校验，拒绝绝对路径、`..` 穿越与符号链接越界。
 - 未传 `workspaceId` 时，仅允许 `inline` 且 `workingDir` 为空的脚本在本次试跑专属的临时工作目录作为 `cwd` 执行并在结束后清理该目录；`workspaceFile` 或非空 `workingDir` 必须以 `script_invalid_config` 拒绝。
 
 ### 禁止结果
 
-外部导入或来源缺失的工作流试跑 `workspaceFile`、携带解释器加载类环境变量启动子进程，或在未传 `workspaceId` 时执行 `workspaceFile` / 非空 `workingDir`，以及工作区路径穿越逃逸。
+外部导入或来源缺失的工作流试跑 `workspaceFile`、携带节点自定义环境变量启动子进程，或在未传 `workspaceId` 时执行 `workspaceFile` / 非空 `workingDir`，以及工作区路径穿越逃逸。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 外部导入及来源缺失（未传 `workflowId` / 查无记录 / 来源未知）工作流允许 `inline` 试跑，但直接拒绝 `workspaceFile` 与解释器加载类环境变量并返回明确原因 | — | Missing |
+| 外部导入及来源缺失（未传 `workflowId` / 查无记录 / 来源未知）工作流允许 `inline` 试跑，但直接拒绝 `workspaceFile` 与节点自定义环境变量并返回明确原因 | — | Missing |
 | `local` 来源工作流在绑定 `workspaceId` 时支持 `workspaceFile` 与 `workingDir` 并执行路径防穿越校验；未传 `workspaceId` 时仅允许 `inline` + 空 `workingDir` 在临时工作目录执行并在结束后清理 | — | Missing |
 
 ### 决策依据

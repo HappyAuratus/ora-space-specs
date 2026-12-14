@@ -167,7 +167,7 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 ### 风险
 
-若确认仅按工作流标识记录“已确认”，用户在确认过原脚本后，若工作流修改了内联脚本、替换或改写了 `workspaceFile` 目标脚本、或调整了 `runtime` / `args` / `workingDir` / `env` 等执行配置，旧确认会静默放行未经用户审查的新脚本或新配置。
+若确认仅按工作流标识记录“已确认”，用户在确认过原脚本后，若工作流修改了内联脚本、替换或改写了 `workspaceFile` 目标脚本、或调整了 `runtime` / `args` / `workingDir` 等执行配置，旧确认会静默放行未经用户审查的新脚本或新配置。
 
 ### 前置状态与触发
 
@@ -176,11 +176,12 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 ### 必须成立
 
 - 确认记录必须绑定实际要执行的脚本内容和执行配置。
+- 非 `local`（含 `unknown`）节点声明自定义 `env` 时，预览、确认、启动与派发均拒绝，并指明节点、全部键名及修正方式。声明为空的节点可在确认后执行。
 - 脚本内容或执行配置任一发生变化时，旧确认失效并必须重新向用户展示变更后的脚本与配置并取得确认；未重新确认前必须拒绝执行。
 
 ### 禁止结果
 
-沿用旧确认直接放行变更后的脚本内容或执行配置。
+沿用旧确认直接放行变更后的脚本内容或执行配置，或让非本地节点使用自定义 `env`。
 
 ### 验证义务与证据
 
@@ -188,11 +189,13 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 | --- | --- | --- |
 | 确认记录绑定实际待执行的脚本内容与执行配置；内容或配置未变化时按已确认处理 | `crates/backend/src/workflow/run/script_confirmation_tests.rs::external_and_unknown_script_workflows_confirm_persist_across_restart_and_execute`、`workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit` | Covered |
 | 脚本内容或执行配置发生变化后，旧确认失效且未重新确认前拒绝执行 | `crates/backend/src/workflow/run/script_confirmation_tests.rs::confirmation_invalidates_on_any_code_or_config_mutation_and_does_not_leak_to_copies`、`workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit` | Covered |
-| 无法完整预览或声明受限环境变量的外部脚本无法确认与执行 | `crates/application/src/workflow_run/engine/script_tests.rs::restricted_script_env_key_matches_loader_profile_and_runtime_overrides`；`crates/backend/src/workflow/run/script_confirmation_tests.rs::workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit`、`non_utf8_workspace_file_is_rejected_at_preview_confirm_start_and_dispatch`、`external_script_confirmation_refuses_interpreter_environment_overrides`、`external_script_confirmation_refuses_home_and_profile_environment_overrides`、`external_script_confirmation_refuses_git_environment_overrides`、`external_script_confirmation_refuses_python_shell_node_dotnet_and_openssl_overrides`、`python_workflow_origin_controls_user_site_isolation_end_to_end`；`crates/backend/src/workflow/run/script/tests.rs::python_adapter_isolates_only_non_local_launches_with_flags_before_script_path`、`local_python_imports_user_site_while_isolated_inline_and_file_scripts_block_it` | Covered |
+| 无法完整预览的外部文件脚本无法确认与执行 | `crates/backend/src/workflow/run/script_confirmation_tests.rs::workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit`、`non_utf8_workspace_file_is_rejected_at_preview_confirm_start_and_dispatch` | Covered |
+| 非 `local`（含 `unknown`）节点声明任意自定义 `env` 时，预览、确认、启动和派发均返回 `script_invalid_config`；错误指明节点和全部键名 | `crates/backend/src/workflow/run/script_confirmation_tests.rs::non_local_custom_env_is_rejected_at_preview_confirm_start_and_dispatch` | Covered |
+| 非 `local` 节点的 `env` 为空时，完成确认后可正常执行 | `crates/backend/src/workflow/run/script_confirmation_tests.rs::external_and_unknown_script_workflows_confirm_persist_across_restart_and_execute` | Covered |
 
 ### 决策依据
 
-[脚本运行节点决策 D4 第 1 条][decision] 及不变量 3。
+[脚本运行节点决策][decision] D4 第 1、4 条及不变量 3。
 
 ## Local Process Backend Enforces Environment Allowlist, Process Tree Cleanup, Cancellation Handle, And Temp Cleanup
 
@@ -206,7 +209,7 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 ### 必须成立
 
-- 子进程以最小白名单基础环境启动，不继承未在白名单内的宿主环境变量；节点显式声明的 `env` 正确注入。
+- 子进程以最小白名单基础环境启动，不继承未在白名单内的宿主环境变量；仅本地工作流节点显式声明的 `env` 注入子进程。非本地 Python 以隔离 UTF-8 模式启动。
 - 每次脚本尝试派发时向引擎注册独立取消句柄，供运行取消、Loop Exit 与调试停稳触发停止并等待进程树退出。
 - 每次尝试结束（无论成功、失败、超时还是取消）都必须杀掉整个进程组（Unix）或 Job（Windows），并在本次尝试期限内等待 `stdout`/`stderr` 管道关闭，不允许留下常驻后台进程（Unix 上后代调用 `setsid` 逃出进程组记为已知限制）。
 - 确认所有后代进程退出前不得派发自动重试或调试重算，无法确认时必须保持停稳栅栏关闭。
@@ -223,7 +226,8 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 | --- | --- | --- |
 | 每次尝试注册独立取消句柄，运行取消、Loop Exit 与调试停稳均通过该停止路径强杀整个进程组/Job 并等待进程树退出；无法确认退出时保持停稳栅栏关闭 | `crates/backend/src/workflow/run/script/tests.rs::cancellation_stops_running_script_tree_and_is_not_auto_retried`、`script_attempt_registry_surfaces_unconfirmed_stop_outcome`、`map_wait_exit_error_returns_non_retryable_tree_termination_unconfirmed`；`crates/process/src/tokio_process.rs::lifecycle_surfaces_tree_drain_timeout_through_wait`；`crates/backend/src/workflow/run/script_engine_tests.rs::real_executor_run_cancel_stops_script_tree_does_not_report_failure_and_fences_restart`、`real_executor_loop_exit_cancels_sibling_script_attempt_promptly`、`real_executor_loop_exit_fails_when_sibling_script_stop_is_unconfirmed`、`real_executor_debug_commit_stops_running_script_and_keeps_fence_on_unconfirmed_stop`、`real_executor_cancel_fence_blocks_restart_resume_and_debug_during_stopping_and_stop_failed`、`debug_commit_checks_cancel_fence_inside_run_gate` | Covered |
 | 脚本无论成功、失败、超时还是取消结束，尝试结束时均杀掉整个进程组/Job 并在尝试期限内等管道关闭（不留下常驻后台进程）；临时目录被清理 | `crates/backend/src/workflow/run/script/tests.rs::exiting_script_kills_background_descendants_and_does_not_hang_on_open_pipes`、`script_timeout_kills_process_and_reports_timeout_kind`、`windows_script_spawning_child_immediately_is_cleaned_up_by_job_object`、`temp_script_dir_is_cleaned_up_on_drop_and_restricted_on_unix`、`explicit_env_is_injected_runtime_io_vars_are_protected_and_temp_dir_is_cleaned`、`stdout_exceeding_capture_limit_is_truncated` | Covered |
-| 仅最小白名单与显式 `config.env` 进入子进程环境 | `crates/backend/src/workflow/run/script/tests.rs::build_spec_filters_unlisted_host_env_and_protects_runtime_io_env_vars`、`explicit_env_is_injected_runtime_io_vars_are_protected_and_temp_dir_is_cleaned` | Covered |
+| 子进程只接收最小白名单环境及运行时注入变量，本地节点的自定义 `env` 仍然生效 | `crates/backend/src/workflow/run/script/tests.rs::build_spec_filters_unlisted_host_env_and_protects_runtime_io_env_vars`、`explicit_env_is_injected_runtime_io_vars_are_protected_and_temp_dir_is_cleaned`；`crates/backend/src/workflow/run/script_confirmation_tests.rs::local_script_receives_custom_environment` | Covered |
+| 非本地 Python 的内联与文件脚本以 `-I -X utf8` 启动，本地 Python 仍可使用用户 site-packages | `crates/backend/src/workflow/run/script/tests.rs::python_adapter_isolates_only_non_local_launches_with_flags_before_script_path`；`crates/backend/src/workflow/run/script_confirmation_tests.rs::python_workflow_origin_controls_user_site_isolation_end_to_end` | Covered |
 | 启动前 Preflight 拦截缺失解释器，但对本地工作流中上游尚未生成的 `workspaceFile` 仅提示不阻断；下游节点派发前执行最终存在性与边界校验，缺失时按 `ScriptFileNotFound` 失败 | `crates/backend/src/workflow/run/script_engine_tests.rs::precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`；`crates/backend/src/workflow/run/script/tests.rs::working_dir_and_workspace_file_reject_escape_and_symlinks_outside_workspace` | Covered |
 
 ### 决策依据
