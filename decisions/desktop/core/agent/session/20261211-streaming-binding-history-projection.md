@@ -10,7 +10,7 @@ status: implemented
 
 - **涉及**：`ora-backend` 会话域绑定投影（`session/bindings.rs`）与原生会话归属消费（`native_session.rs`）、会话诊断公共契约（`ora-contracts`）、前端会话信息 / 诊断面板（`session-information.tsx`）。
 - **兼容边界**：不修改历史 JSONL 路径或格式，不新增数据库表或迁移，不改变公开 `Session` 载荷，不暴露宿主绝对路径或原始 JSONL 内容；既有历史文件零回填即生效。诊断查询 `SessionBindings::Available` 新增可选字段 `fileLimitExceeded`（受控相对历史文件名与触发的上限字节数），缺省不出现，未升级的客户端忽略该字段即可。
-- **不涉及**：同 Agent `session/load` 失败后重建绑定（`commit_rebuilt_binding`）是否补写历史记录属于既有边界，另由 [circus#1907](https://github.com/ora-space/circus/issues/1907) 单独评估；不改变原生会话浏览器的 D1–D4、D6 及未登记 `agent_ref` 按 id 收窄规则。
+- **不涉及**：同 Agent `session/load` 失败后重建绑定（`commit_rebuilt_binding`）的历史补写由[同 Agent 重建绑定历史决策](20261211-record-rebuilt-binding-in-history.md)（`implemented`）决定，本决策不涉及；不改变原生会话浏览器的 D1–D4、D6 及未登记 `agent_ref` 按 id 收窄规则。
 
 ## 背景
 
@@ -90,7 +90,7 @@ status: implemented
 ### D4：归属投影的进程内 `(path, len, mtime)` 只读缓存
 
 1. 原生会话归属投影（`owned_agent_session_ids`）在遍历全部可见 Ora 会话时，按 `(path, len, mtime)` 在进程内缓存每份历史文件的投影结果（`BindingHistoryState` 与提取出的 `(agent_ref, agent_session_id)` 对）。
-2. **缓存内容只来自历史文件**：缓存项只保存能从该文件解析出的内容（投影状态与历史 `(agent_ref, agent_session_id)` 对）。当前绑定与 `live` 段每次投影都必须从 `sessions` 当前行重新读取，不进缓存——同 Agent 重建（`commit_rebuilt_binding`，另由 [circus#1907](https://github.com/ora-space/circus/issues/1907) 评估）只更新会话行、不改历史文件，把当前绑定缓存下来会用旧值遮蔽重建后的新 provider 会话 id。
+2. **缓存内容只来自历史文件**：缓存项只保存能从该文件解析出的内容（投影状态与历史 `(agent_ref, agent_session_id)` 对）。当前绑定与 `live` 段每次投影都必须从 `sessions` 当前行重新读取，不进缓存——同 Agent 重建（`commit_rebuilt_binding`）先更新会话行，历史记录按[同 Agent 重建绑定历史决策](20261211-record-rebuilt-binding-in-history.md)在行更新成功后才追加，行更新与追加之间崩溃、以及升级前未记录重建的历史仍只有会话行变化，把当前绑定缓存下来会用旧值遮蔽重建后的新 provider 会话 id。
 3. **命中与失效规则**：
    - 每次投影前先以只读方式打开目标文件，再从同一个已打开句柄取 `metadata` 判定缓存是否命中；命中才复用缓存、不读取或扫描文件正文，未命中时从同一个句柄扫描。撤销读权限不改变 `len` 与 `mtime`（`metadata` 仍可能成功），因此必须先验证能只读打开，只凭 `metadata` 不足以判定可读。
    - 缓存项还须与会话身份（`session_id`、`workspace_id`）和当次使用的上限一致，否则视为未命中。
@@ -125,7 +125,7 @@ status: implemented
 
 ## 风险和未解决的问题
 
-1. **同 Agent 重建不写历史记录**：`commit_rebuilt_binding`（`session/load` 失败后同 Agent 重建）目前仅更新 `sessions` 当前行、不写 `AgentSwitched`，本 ADR 不改变该写入边界，由 [circus#1907](https://github.com/ora-space/circus/issues/1907) 单独评估。
+1. **同 Agent 重建的历史记录已由后续决策补齐**：`commit_rebuilt_binding`（`session/load` 失败后同 Agent 重建）在本决策定稿时仅更新 `sessions` 当前行、不写 `AgentSwitched`；该边界已由[同 Agent 重建绑定历史决策](20261211-record-rebuilt-binding-in-history.md)（`implemented`，[circus#1907](https://github.com/ora-space/circus/issues/1907)）收口：行更新成功后追加 `AgentSwitched { from == to }` 与恰好一条 `HandoffDelivered`。行更新与追加之间的崩溃窗口仍由 `live` 段兜底。
 2. **外部原地等长篡改与缓存**：进程内缓存依赖 `(path, len, mtime)`；Ora 自身只追加写不会出现等长原地修改，但若外部工具在文件系统时间戳同一精度刻度内对历史文件做等长原地覆写，缓存可能短暂未察觉，直至长度或 `mtime` 变化或进程重启。这是进程内只读缓存与全量哈希重读之间的有意取舍。
 3. **首次冷启动与诊断面板的大文件扫描**：新启动进程首次查询原生会话时，对每份未命中缓存的历史文件仍需顺序流式扫描一次；会话诊断面板的单会话读取不经过该缓存，每次打开都会重扫一次。两者都受三层上限与 1 GiB 单文件预算约束。
 4. **超长行校验的吞吐**：超长行尾校验虽为线性时间，但每个超长行仍需整行读取一遍；活跃会话每追加一次即让缓存失效，下一次原生会话列表、恢复命令或诊断查询都要重扫该文件。

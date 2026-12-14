@@ -13,7 +13,7 @@
 | --- | --- |
 | [streaming-binding-history-projection.md](streaming-binding-history-projection.md) | > 8 MiB 长历史流式绑定投影与读取缓冲高水位、`Update` 同 `seq` 兼容与绑定及跨类型同 `seq` 冲突失败关闭、三层资源上限与扫描期 1 GiB 字节预算及诊断定位、超长行常量内存与线性时间语法校验、进程内 `(path, len, mtime)` 缓存命中可读性核验、失效与回收 |
 
-[同 Agent 重建绑定历史决策](../../../../../decisions/desktop/core/agent/session/20261211-record-rebuilt-binding-in-history.md)（`approved`，待 circus#1907 运行 2 实现）的验证义务：
+[同 Agent 重建绑定历史决策](../../../../../decisions/desktop/core/agent/session/20261211-record-rebuilt-binding-in-history.md)（`implemented`，代表性证据固定于 desktop 合并提交 `c050fb4773ee19f98b99e640b2ae912201518d94`，对应 [desktop#931](https://github.com/ora-space/desktop/pull/931)）的验证义务：
 
 | 用例文件 | 风险面 |
 | --- | --- |
