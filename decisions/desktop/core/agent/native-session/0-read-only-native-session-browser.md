@@ -226,7 +226,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 | 单个 JSONL 文件的转录读取字节数 | 64 MiB，取文件末尾窗口（从窗口内第一个完整行起读） | 响应 `truncated: true`，更早的条目不提供；界面提示仅显示最近部分历史 |
 | SQLite 快照复制大小 | 主库 + WAL 合计 256 MiB | 不复制、不打开原库；该 harness 列表状态 `read_failed`，转录读取报同类错误；其余 harness 不受影响 |
 | 单页转录条数 | 500 条（默认 200） | 请求超过上限直接拒绝（invalid request） |
-| 单个 JSONL 会话文件的列表元数据扫描 | 8 MiB，取文件头、尾各 4 MiB 窗口（均从完整行边界起读） | 身份元数据（标题、首条输入、创建时间）取头窗口，最近活动时间取尾窗口；目录（`cwd`）头窗读不到时回退取尾窗，仍读不到则以文件名作 id 保留该行、`cwd` 为空并标 `statsTruncated`（恢复命令因空目录被拒绝），窗口化文件不因缺身份元数据被静默隐藏；跨窗口的消息计数与用量只记为下界，契约显式标记（如 `statsTruncated: true`），界面显示「至少」；不得为列表整文件流式读完 |
+| 单个 JSONL 会话文件的列表元数据扫描 | 8 MiB，取文件头、尾各 4 MiB 窗口（均从完整行边界起读） | 身份元数据（标题、首条输入、创建时间）取头窗口，最近活动时间取尾窗口；Claude Code 的 `cwd` 头窗读不到时回退取尾窗，仍读不到则以文件名作 id 保留该行、`cwd` 为空；Pi 仅从头窗会话头读取 `cwd` 和权威 id，缺少头部 id 时沿用文件名推导的 id。窗口化文件标 `statsTruncated: true`，不因缺身份元数据被静默隐藏，`cwd` 为空时拒绝生成恢复命令；跨窗口的消息计数与用量只记为下界，契约显式标记（如 `statsTruncated: true`），界面显示「至少」；不得为列表整文件流式读完 |
 | 单 harness 单次列表查询的总扫描字节数 | 256 MiB，按文件修改时间倒序扫描 | 预算耗尽即停止扫描剩余文件，描述符 `truncated: true`、`truncationReason: "scan_budget"`（条数上限同时触发时仍以本原因上报）；界面点名受影响的 Agent 并说明只扫描了最近修改的文件，更早内容只在原 Agent CLI 可查 |
 
 - 列表扫描同样有界：JSONL 列表元数据只读上表的头尾窗口与总预算，逐行流式、无整文件大块分配；单行读取与
@@ -286,7 +286,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
    checkpoint 序号 / salt 与 DB change counter / version-valid-for（checkpoint + WAL 重启可复现拒绝）、头部读取 I/O 错误不吞、
    主库/WAL 为符号链接或非普通 WAL 文件整库报 `unsupported_layout`、Pi 窗口化分支数为整文件分支数的下界
    （只计尾窗未见子节点的条目，反序列化失败行的例外见 D3）、单行读取按剩余预算严格封顶、
-   尾窗口起点在行首不丢行、窗口化文件 cwd 回退尾窗且缺身份不静默隐藏、混合时区时间戳归一化为 UTC
+   尾窗口起点在行首不丢行、Claude Code 窗口化文件 cwd 回退尾窗且缺身份不静默隐藏、混合时区时间戳归一化为 UTC
    （越界或格式化失败退回原串）且排序为全序、存储根内符号链接与目录联接点跳过、SQLite URI 百分号编码（含 UNC）、
    Pi 身份以会话头 id 为权威、POSIX cwd 保留首尾空格并拒绝 bidi
    控制字符、Claude Code 的 `generation` 从读取前 stamps 推导（Pi 与 OpenCode 的代际构成见 D4）。转录读取总量与缓存、OpenCode 快照复用与清理时机（原第 4、6
