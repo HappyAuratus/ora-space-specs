@@ -99,10 +99,6 @@ status: implemented
 2. **写库与写盘之间的崩溃窗口**：若进程在 `update_session_binding` 提交成功之后、追加 `AgentSwitched` 之前崩溃，该次重建的绑定仍仅存在于 `sessions` 当前行（诊断面板显示为 `live` 段），属于会话根 ADR D2 已接受的崩溃窗口边界。owner 在 [circus#1914](https://github.com/ora-space/circus/issues/1914) 第 1 轮检视结论中确认该窗口不阻塞实现（沿用 D1.4 与本条的既有兜底），是否进一步收口与写入端残行一起在 [circus#1915](https://github.com/ora-space/circus/issues/1915) 评估。
 3. **历史写入端的残行拼接（非本决策引入）**：写入端直接在文件尾追加整行，第二行（`HandoffDelivered`）只写入一部分时，下一次追加会与残行拼成一行无效 JSON，读取端按 `Damaged` 丢弃该行，残行与新记录一起丢失；这与 `ora-space/desktop#930` 审查里的撕裂行问题同源。该问题由写入端原有行为导致，不由本 ADR 引入，本 ADR 不改变写入端行为；由 [circus#1915](https://github.com/ora-space/circus/issues/1915) 跟踪。
 
-## 落地顺序
+## 落地与验证
 
-本 ADR 由 [circus#1907](https://github.com/ora-space/circus/issues/1907) 的三个运行交付，核心验证义务与证据见[同 Agent 重建绑定历史核心用例](../../../../../test-cases/desktop/core/agent/session/rebuilt-binding-history.md)：
-
-1. **运行 1（ADR 与核心用例）**：本 ADR 经评审合并为 `approved`（[specs#415](https://github.com/ora-space/specs/pull/415)，[circus#1913](https://github.com/ora-space/circus/issues/1913)），在会话根 ADR 标题下补充 `> 历史决策：` 指针，并登记核心用例（初始证据状态 `Missing`）。
-2. **运行 2（Desktop 实现）**：在 `ora-space/desktop` 实现 `commit_rebuilt_binding` / `actor_prompt` 补写逻辑与 `render_handoff` 按 `HandoffReason` 区分的同 Agent 重建表述，补齐核心测试并同步 `docs/agents/session-history.md`、`docs/agents/session-history.zh.md`、`docs/agents/agent-runtime{,.zh}.md` 与 `crates/history/README.md`（[desktop#931](https://github.com/ora-space/desktop/pull/931)，[circus#1914](https://github.com/ora-space/circus/issues/1914)）。合并排在 `ora-space/desktop#930`（长历史流式绑定投影）之后，已在其进程内缓存测试上复核兼容性。
-3. **运行 3（Specs 落地）**：本 ADR 转为 `implemented`，按最终实现同步正文（`HandoffReason` 由调用方传入、`pending_handoff_reason` 的判定规则、回合内注释与转写前言的依据分开表述），回填 `rebuilt-binding-history.md` 的固定提交直接证据，并同步会话根 ADR 指针与流式投影 ADR 中对本边界的旧表述。合并顺序：先合产品 PR `desktop#931`，再合本 specs PR；证据已固定于 `desktop#931` 的合并提交 `c050fb47`（owner 两轮检视通过的 head 为 `7d2e03ae`，证据文件在两者上内容完全一致）。
+同 Agent 重建绑定的历史补写与交接转写规则已在 [desktop#931](https://github.com/ora-space/desktop/pull/931) 实现，沿用[长历史流式绑定投影](20261211-streaming-binding-history-projection.md)的缓存与 `live` 段兜底规则。核心验证义务与直接证据见[同 Agent 重建绑定历史核心用例](../../../../../test-cases/desktop/core/agent/session/rebuilt-binding-history.md)。
