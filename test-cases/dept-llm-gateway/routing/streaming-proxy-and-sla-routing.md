@@ -4,15 +4,15 @@
 
 ## Concurrent Requests Keep Credentials Isolated And Stream Immediately
 
-风险是并发流量串用个人凭据、SSE 分片被缓冲，或旁路写入故障拖住用户请求。使用凭据不同的并发请求访问同一假上游，让其分段发送 SSE，同时阻塞账本及事件接收端。
+风险是并发流量串用个人凭据、SSE 分片被缓冲、未预留空间便转发，或把数据库等待带入模型与策略路径。使用不同凭据并发访问分段发送 SSE 的上游，分别阻塞本地持久化、数据库写入和事件接收端。
 
 | 验证义务 | 证据 |
 |---|---|
 | 上游逐请求收到原方法、路径、查询参数和对应的 `Authorization`。其他请求与日志、指标、事件均不收到该凭据原值。 | Partial · [并发请求逐一对照方法、路径、查询和凭据](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/gateway/gateway_test.go#L44)；[逐请求认证身份和短指纹落账](https://github.com/ora-space/dept-llm-gateway/blob/6094df6a09dfb293fb9414371d31a1d43ad3a7b9/cmd/gateway/accounting_test.go#L66)。缺日志、指标及事件均无原凭据的组合测试 |
 | 下游可在上游保持连接期间读取已到达的分片。异常断流保留已发出的 HTTP 状态与内容，并记录流失败。 | Covered · [分段流式转发](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/gateway/gateway_test.go#L44)；[部分流异常中断和故障归类](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/gateway/gateway_test.go#L119) |
-| 账本写入延迟和失败可独立观测，转发及策略发布均可继续。事件和告警接收端失败时，策略仍按状态切换发布。 | Partial · [账本等待和队列满时模型流继续，策略切换仍可读取](https://github.com/ora-space/dept-llm-gateway/blob/6094df6a09dfb293fb9414371d31a1d43ad3a7b9/cmd/gateway/accounting_test.go#L241)；[告警回调在途时继续拨测和发布结果](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/prober/prober_test.go#L792)。缺少接收端投递失败与策略发布同时发生的直接测试 |
+| 私有请求转发前同步预留，完成时同步落盘，无法预留时返回 503 且不调用上游。转发不等待 PostgreSQL，事件队列满和告警接收失败不阻止策略发布。 | Missing · 由落地运行固定到网关合并后的提交 |
 
-依据 D1、D3。
+依据根 ADR D1、D3 及[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D1、D2、不变量 1、5。
 
 ## Gateway Bounds Upstream Stalls And Attributes Client Cancellation
 

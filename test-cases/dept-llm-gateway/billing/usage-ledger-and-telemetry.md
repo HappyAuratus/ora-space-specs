@@ -11,11 +11,70 @@
 | 同一工号同一幂等键重传返回 duplicate，不产生第二行；同一工号同一 `(session_id, turn_id)` 换幂等键重传同样返回 duplicate。 | Covered：[`TestRecordUsageIsIdempotentByKey`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L70)、[`TestPluginTurnIsIdempotentAcrossKeys`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L89) |
 | 两个不同工号使用相同幂等键、相同会话轮次分别写入，两行都插入，互不冲突。 | Covered：[`TestIdempotencyIsScopedToUserAccount`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L121) |
 | 批内两种唯一约束交叉命中（换键重传旧轮次 + 同键新轮次）时，逐条结果按实际插入行的完整身份（工号 + 幂等键 + 来源 + 会话 + 轮次）映射，不把重传标成 inserted、新轮次标成 duplicate；批内同身份重复只有第一条算插入。 | Covered：[`TestBatchCrossConstraintOutcomes`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L299)、[`TestBatchReportsPerRecordOutcome`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L159) |
-| 账本写入受阻或异步队列已满时，模型转发和策略发布继续。队列满时丢弃新任务并计数。 | Covered：[`TestAccountingFailureDoesNotDelayModelOrPolicy`](https://github.com/ora-space/dept-llm-gateway/blob/6094df6a09dfb293fb9414371d31a1d43ad3a7b9/cmd/gateway/accounting_test.go#L241) |
-| 存储层向调用方返回写入错误，网关异步写入失败时记日志并标明任务类型。 | Missing：处理器将替身错误映射为 503 的用例未经过真实存储或异步写入路径。 |
-| 模型用量与内部事件队列饱和或写入失败后不自动补写，关停排空 5 秒后取消剩余工作并等待工作协程退出。 | Missing：现有队列测试断言饱和丢弃计数和转发不受阻，尚无直接断言覆盖不补写、超时取消及退出顺序。 |
+| 内部事件队列满时丢弃新事件并计数，策略发布仍然继续。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 存储层向调用方返回写入错误，网关记录任务类型，私有用量遇到临时失败按原键重试。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 内部事件队列饱和或写入失败后不自动补写，关停排空 5 秒后取消剩余工作并等待工作协程退出。 | Missing · 由落地运行固定到网关合并后的提交 |
 
-依据 D2、不变量 1、4、9。
+依据根 ADR D2、不变量 1、4、9 及[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md)。
+
+## Private Requests Reserve Capacity Before Forwarding
+
+风险是上游已经消费而网关没有空间记账。启用账本和可信入口，在可写、槽满、磁盘故障及持久化重试期间分别发起私有请求，记录上游调用数及本地同步顺序。
+
+| 验证义务 | 证据 |
+|---|---|
+| 预写并同步预留成功才允许转发。槽满或预写失败返回 503 `private_usage_capacity_unavailable`，上游调用数为零，拒绝按原因累计。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 在途与待确认记录均计入占用率。放弃空预留释放槽位，关停时拒绝预留。拨测、策略查询及遥测不占私有槽位。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 结束或中断时先同步已观测的计费字段，未观测与显式零用量可区分。完成写入失败时保留预留、暂停新请求，存储恢复后放行。 | Missing · 由落地运行固定到网关合并后的提交 |
+
+依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D1、D2，不变量 1、3。
+
+## Private Replays Confirm Original Billing Facts
+
+风险是提交确认丢失导致重复收费，或插件占键导致错误清理。让数据库中断、写入积压或确认丢失，恢复并重启，分别预置匹配与冲突行。
+
+| 验证义务 | 证据 |
+|---|---|
+| 逐笔恢复原工号、请求 ID、幂等键、发生时间、部门、模型、五项用量及缺失标记。重启不回放指纹、状态码和时延。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 只在插入成功或同键网关非拨测私有行的全部计费事实一致时清理。查证读取失败保留重试，不得误隔离、删除或改键。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 插件占键、拨测占键或任何计费事实不一致时保留隔离原件并告警。私有插件行仅对账，重放不重复计费。 | Missing · 由落地运行固定到网关合并后的提交 |
+
+依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D2、D4，不变量 2、3、6。
+
+## Quarantine Preserves Evidence And Distinguishes Storage Failures
+
+风险是坏记录长期占槽或读盘失败被误当作坏数据。混合合法行、撕裂文件、缺字段和总量溢出的记录，分别在恢复和运行时注入 I/O 与隔离失败。
+
+| 验证义务 | 证据 |
+|---|---|
+| 状态码或时延越界记为未测量。永久非法或损坏记录按原文件名隔离成功后释放容量并继续处理其他行。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 仅成功隔离发出 critical 日志并按原因计数。恢复结束有隔离文件则告警，提醒不重复计数。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 恢复读盘或隔离失败时拒绝启动并保留原件。运行时隔离失败保留槽位、暂停新私有请求并采样记录重试失败，临时读错不隔离。 | Missing · 由落地运行固定到网关合并后的提交 |
+
+依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D3、D4，不变量 4。
+
+## Event Queue Drops Only New Events Under Pressure
+
+风险是把事件丢弃策略误用于私有用量，或关停后继续写库。暂停事件写入，填满等待队列，再提交可区别的新事件和一笔私有用量，触发关停。
+
+| 验证义务 | 证据 |
+|---|---|
+| 只丢弃新事件并计数，不淘汰已等待的事件。事件写入失败记日志且不自动补写，私有用量仍按原键恢复。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 关停共用 5 秒排空期限，到期取消事件写入并等待协程退出，私有未确认文件仍留在卷上。 | Missing · 由落地运行固定到网关合并后的提交 |
+
+依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D2、不变量 5 及计费根 ADR D2。
+
+## Volume And Backlog Gate Ledger Startup
+
+风险是挂载丢失后在空目录接流量或恢复时阻塞。预先设置独占持久卷，分别移除标记、并发打开、预置全零预留及恰满或超额的待写记录。
+
+| 验证义务 | 证据 |
+|---|---|
+| 配置或挂载标记缺失、卷被占用、数据库不可连接或迁移失败时拒绝启动。不得自动创建缺失的卷父目录。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 只回放本实例卷。清除全零预留且不计入积压。有效积压等于容量可启动，超过容量明确失败并保留原件，不得挂死。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 满载恢复耗时与至少 24 小时正常请求量在目标卷上验证，缩容和回滚前确认占用率为零并核查隔离目录。 | Missing · 由落地运行固定到网关合并后的提交 |
+
+依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D2、D5，不变量 1、3。
 
 ## Plugin Turn Identifiers Reject Empty And Whitespace Only Values
 
