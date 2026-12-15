@@ -179,7 +179,7 @@ ADR 当前为 `approved`（正在修订 D1、D6，将「导出全部日志」迁
 ## Slow Exports Must Show a Delayed Progress Toast That Converges on Completion
 
 - **风险：** 大包导出耗时较长时界面毫无反馈，用户误以为卡死；短耗时导出闪烁一闪而过的 loading 提示；导出结束后 loading 计时器未清理或 loading toast 残留，导致界面一直停留在“导出中”。
-- **前置状态：** 导出在短阈值（约 1.5 秒）内完成，或超过阈值才完成（最终成功、失败或取消）。
+- **前置状态：** 导出在短阈值（约 1.5 秒）内完成，或超过阈值才完成（最终成功或失败）。
 - **触发：** 用户确认保存路径，进入宿主打包阶段。
 - **必须成立：** 在阈值内完成时不出现 loading toast，直接展示结果；超过阈值后展示进行中提示，且在导出结束（无论成功或失败）时就地更新或关闭替换为对应终态提示；结束后清除延迟计时器，不残留常驻 loading toast。
 - **禁止结果：** 快速导出闪烁 loading toast；导出完成后仍延迟弹出或残留 loading toast；导出失败未复用/关闭已展示的 loading toast。
