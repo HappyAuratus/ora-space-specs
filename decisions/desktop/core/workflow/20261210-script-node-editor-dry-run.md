@@ -53,11 +53,11 @@ Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock
      - 若 `source` 为 `inline` 且 `workingDir` 为空，后端使用本次试跑专属的临时工作目录作为 `cwd`，试跑结束后清理该目录。临时 `cwd` 不是文件系统沙箱，脚本仍以 Desktop 用户权限执行，可能读写目录外的文件，清理不会回滚脚本产生的副作用；
      - 若 `source` 为 `workspaceFile` 或配置了非空 `workingDir`，必须指定 `workspaceId`，否则直接以 `script_invalid_config` 拒绝执行。
 3. **本机进程护栏完全复用**：通过 `LocalProcessBackend` 启动子进程并纳入进程组 / Job Object，遵守相同的环境变量白名单、超时限制、1 MiB `stdout`/`stderr` 截断、4 MiB `ORA_OUTPUT_FILE` 上限，并在成功、失败、超时或取消结束时强杀整个进程树并清理临时目录。
-4. **外部导入与来源缺失工作流的试跑边界**：编辑态单节点试跑仅由用户主动点击触发，系统绝不自动执行；同时后端必须根据请求携带的 `workflowId` 查询工作流来源，防止试跑绕过外部导入首次运行确认门禁（`#1869`、`#1882`）：
+4. **外部导入与来源缺失工作流的试跑边界**：编辑态单节点试跑仅由用户主动点击触发，系统绝不自动执行；同时后端必须根据请求携带的 `workflowId` 查询工作流来源，防止试跑绕过外部导入首次运行确认门禁（[#1869](https://github.com/ora-space/circus/issues/1869)、[#1882](https://github.com/ora-space/circus/issues/1882)）：
    - **`local` 来源工作流**：按本决策 D2 第 1–3 条执行（支持 `inline` 与绑定工作区后的 `workspaceFile`）。
    - **外部导入（非 `local`）或来源缺失（未传 `workflowId`、记录不存在或来源未知）工作流**：
      - 仅允许 `source.kind = "inline"`：执行的字节即作者在面板上看到并随请求发送的脚本正文；
-     - 试跑复用[脚本运行节点决策 D4 第 4 条](20261208-script-execution-node.md)的环境规则与非本地 Python 隔离（`-I`）。环境变量门禁仅检查 `scriptConfig.env`，保留宿主白名单注入的 `PATH`；非本地工作流试跑携带任意自定义 `scriptConfig.env`（含节点自定义 `PATH`）的脚本时，以 `script_invalid_config` 拒绝并给出试跑入口标识（`"Mock dry-run"`）、全部键名及修正方式；
+     - 试跑复用[脚本运行节点决策 D4 第 4 条](20261208-script-execution-node.md)的环境规则与非本地 Python 隔离（`-I`）。环境变量门禁仅检查 `scriptConfig.env`，保留宿主白名单注入的 `PATH`；非本地工作流试跑携带任意自定义 `scriptConfig.env`（含节点自定义 `PATH`）的脚本时，以 `script_invalid_config` 拒绝并给出试跑入口标识（`"Mock dry-run"`）、全部键名及修正方式（较 `approved` 决策中「给出节点」的表述有所调整：试跑请求不携带节点 ID 和标题，且报错直接显示在该节点的面板里，因此改为给出试跑入口标识 `"Mock dry-run"`）；
      - 直接拒绝 `source.kind = "workspaceFile"` 并返回明确原因（面板未展示工作区文件完整正文且未完成首次运行内容绑定），作为本决策的已知限制。
    - 正式运行、运行内局部调试与定时任务的外部导入首次运行确认门禁不受试跑影响。
 
@@ -125,14 +125,8 @@ Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock
 
 ## 已知限制与本决策未解决的问题
 
-- **外部导入或来源缺失工作流不支持编辑态试跑 `workspaceFile`**：面板未展示工作区文件完整正文且未经过首次运行内容绑定确认，后端直接拒绝并给出原因；允许试跑的 `inline` 脚本若自行加载其他本地文件，不在试跑静态检查范围内（与 `#1882` Q2 一致）。
+- **外部导入或来源缺失工作流不支持编辑态试跑 `workspaceFile`**：面板未展示工作区文件完整正文且未经过首次运行内容绑定确认，后端直接拒绝并给出原因；允许试跑的 `inline` 脚本若自行加载其他本地文件，不在试跑静态检查范围内（与 [#1882](https://github.com/ora-space/circus/issues/1882) Q2 一致）。
 - **临时工作目录不提供文件系统隔离**：未选工作区时的临时 `cwd` 仅用于隔离默认工作目录与临时输入输出文件，脚本仍以 Desktop 用户权限执行，清理临时目录不会回滚脚本产生的副作用。
-- **多节点子图试跑与非脚本节点（Agent/Tool/Condition）单节点试跑**：涉及上游变量传递与外部模型/工具副作用，超出 `#1850` 范围。
+- **多节点子图试跑与非脚本节点（Agent/Tool/Condition）单节点试跑**：涉及上游变量传递与外部模型/工具副作用，超出 [#1850](https://github.com/ora-space/circus/issues/1850) 范围。
 - **Mock 输入样例持久化到工作流定义或本地用户偏好**：首版仅在编辑会话内存中保留，避免污染可移植工作流文档格式。
 - **交互式 stdin 输入与流式实时 stdout 推送**：首版采用 unary 试跑返回完整截断输出，满足短脚本快速验证。
-
-## 落地顺序
-
-1. **运行 1（ADR 评审，#1884）**：已完成评审并转为 `approved`，同步建档 `test-cases/desktop/core/workflow/script-node-editor-dry-run.md` 核心测试用例。
-2. **运行 2（Desktop 实现，#1885 / `ora-space/desktop#926`）**：已在 `ora-application`、`ora-contracts`、`xtask`、`apps/desktop/src-tauri`、`ora-backend` 与 `packages/app-shell` 完成无持久化试跑、注册前取消、来源与环境变量门禁、Schema 逐字段对照与非破坏性一键同步实现及测试。
-3. **运行 3（ADR 落地，#1995）**：已将本 ADR 同步为 `implemented`，并登记 5 组核心测试用例的直接测试证据。
