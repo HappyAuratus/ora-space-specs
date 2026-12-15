@@ -10,7 +10,8 @@
 |---|---|
 | 上游逐请求收到原方法、路径、查询参数和对应的 `Authorization`。其他请求与日志、指标、事件均不收到该凭据原值。 | Partial · [并发请求逐一对照方法、路径、查询和凭据](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/gateway/gateway_test.go#L44)；[逐请求认证身份和短指纹落账](https://github.com/ora-space/dept-llm-gateway/blob/6094df6a09dfb293fb9414371d31a1d43ad3a7b9/cmd/gateway/accounting_test.go#L66)。缺日志、指标及事件均无原凭据的组合测试 |
 | 下游可在上游保持连接期间读取已到达的分片。异常断流保留已发出的 HTTP 状态与内容，并记录流失败。 | Covered · [分段流式转发](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/gateway/gateway_test.go#L44)；[部分流异常中断和故障归类](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/gateway/gateway_test.go#L119) |
-| 私有请求转发前同步预留，完成时同步落盘，无法预留时返回 503 且不调用上游。转发不等待 PostgreSQL，事件队列满和告警接收失败不阻止策略发布。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 私有请求转发前同步预留，完成时同步落盘，无法预留时返回 503 且不调用上游。转发不等待 PostgreSQL，事件队列满不阻止策略发布。 | Partial · [事件队列饱和时读取策略与私有准入](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_test.go#L254)、[预留耗尽前端拒绝与其他入口隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_test.go#L82)、[持久化失败闸门及拒绝计数](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L238)。缺两次本地同步与转发时序的直接断言。 |
+| 事件和告警接收端失败时，策略仍按状态切换发布。 | Partial · [告警回调在途时继续拨测和发布结果](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/prober/prober_test.go#L792)。缺少接收端投递失败与策略发布同时发生的直接测试。 |
 
 依据根 ADR D1、D3 及[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D1、D2、不变量 1、5。
 

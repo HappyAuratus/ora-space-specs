@@ -1,6 +1,6 @@
 # 权威 Token 账本与遥测核心用例
 
-决策依据为[账本与遥测根 ADR](../../../decisions/dept-llm-gateway/billing/0-usage-ledger-and-telemetry.md)。各项证据链接固定到验证过的提交。生产入口证书签发、用户身份供应与真实终端联调由接入验收承接。
+决策依据为[账本与遥测根 ADR](../../../decisions/dept-llm-gateway/billing/0-usage-ledger-and-telemetry.md)和[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md)。各项证据链接固定到验证过的提交。生产入口证书签发、用户身份供应与真实终端联调由接入验收承接。
 
 ## Idempotent Writes Never Double Count Within An Authenticated Identity
 
@@ -11,9 +11,9 @@
 | 同一工号同一幂等键重传返回 duplicate，不产生第二行；同一工号同一 `(session_id, turn_id)` 换幂等键重传同样返回 duplicate。 | Covered：[`TestRecordUsageIsIdempotentByKey`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L70)、[`TestPluginTurnIsIdempotentAcrossKeys`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L89) |
 | 两个不同工号使用相同幂等键、相同会话轮次分别写入，两行都插入，互不冲突。 | Covered：[`TestIdempotencyIsScopedToUserAccount`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L121) |
 | 批内两种唯一约束交叉命中（换键重传旧轮次 + 同键新轮次）时，逐条结果按实际插入行的完整身份（工号 + 幂等键 + 来源 + 会话 + 轮次）映射，不把重传标成 inserted、新轮次标成 duplicate；批内同身份重复只有第一条算插入。 | Covered：[`TestBatchCrossConstraintOutcomes`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L299)、[`TestBatchReportsPerRecordOutcome`](https://github.com/ora-space/dept-llm-gateway/blob/3eb93df4fc31acffa1ea2581a72f26ce8de72592/internal/store/usage_test.go#L159) |
-| 内部事件队列满时丢弃新事件并计数，策略发布仍然继续。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 存储层向调用方返回写入错误，网关记录任务类型，私有用量遇到临时失败按原键重试。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 内部事件队列饱和或写入失败后不自动补写，关停排空 5 秒后取消剩余工作并等待工作协程退出。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 内部事件队列满时丢弃新事件并计数，策略发布仍然继续。 | Partial · [事件队列饱和时读取策略与私有准入](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_test.go#L254)。未直接验证事件队列满后被丢弃的是新事件及对应计数。 |
+| 存储层向调用方返回写入错误，网关记录任务类型，私有用量遇到临时失败按原键重试。 | Partial · [断库与积压逐笔恢复、对账和重放](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_gap_test.go#L56)、[任务类型与失败分类](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_integration_test.go#L87)。缺真实写入错误日志的任务类型断言。 |
+| 内部事件队列饱和或写入失败后不自动补写，关停排空 5 秒后取消剩余工作并等待工作协程退出。 | Missing · 缺事件写入失败后不补写、五秒到期取消及等待退出顺序的直接断言。 |
 
 依据根 ADR D2、不变量 1、4、9 及[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md)。
 
@@ -23,9 +23,9 @@
 
 | 验证义务 | 证据 |
 |---|---|
-| 预写并同步预留成功才允许转发。槽满或预写失败返回 503 `private_usage_capacity_unavailable`，上游调用数为零，拒绝按原因累计。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 在途与待确认记录均计入占用率。放弃空预留释放槽位，关停时拒绝预留。拨测、策略查询及遥测不占私有槽位。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 结束或中断时先同步已观测的计费字段，未观测与显式零用量可区分。完成写入失败时保留预留、暂停新请求，存储恢复后放行。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 预写并同步预留成功才允许转发。槽满或预写失败返回 503 `private_usage_capacity_unavailable`，上游调用数为零，拒绝按原因累计。 | Partial · [预留耗尽前端拒绝与其他入口隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_test.go#L82)、[持久化失败闸门及拒绝计数](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L238)。未直接验证预写同步先于上游首字节和预写失败时上游零调用。 |
+| 在途与待确认记录均计入占用率。放弃空预留释放槽位，关停时拒绝预留。拨测、策略查询及遥测不占私有槽位。 | Partial · [空预留与停止准入](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L198)、[预留耗尽前端拒绝与其他入口隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_test.go#L82)、[持久化失败闸门及拒绝计数](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L238)。缺拨测与满槽同时发生的直接断言。 |
+| 结束或中断时先同步已观测的计费字段，未观测与显式零用量可区分。完成写入失败时保留预留、暂停新请求，存储恢复后放行。 | Partial · [断库与积压逐笔恢复、对账和重放](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_gap_test.go#L56)、[持久化失败闸门及拒绝计数](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L238)、[全零清理、满额回放与损坏隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L33)。缺中断流的同步顺序和明确零用量的对照。 |
 
 依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D1、D2，不变量 1、3。
 
@@ -35,9 +35,9 @@
 
 | 验证义务 | 证据 |
 |---|---|
-| 逐笔恢复原工号、请求 ID、幂等键、发生时间、部门、模型、五项用量及缺失标记。重启不回放指纹、状态码和时延。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 只在插入成功或同键网关非拨测私有行的全部计费事实一致时清理。查证读取失败保留重试，不得误隔离、删除或改键。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 插件占键、拨测占键或任何计费事实不一致时保留隔离原件并告警。私有插件行仅对账，重放不重复计费。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 逐笔恢复原工号、请求 ID、幂等键、发生时间、部门、模型、五项用量及缺失标记。重启不回放指纹、状态码和时延。 | Partial · [重启保留计费事实并排除非计费观测](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_test.go#L24)、[全零清理、满额回放与损坏隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L33)、[断库与积压逐笔恢复、对账和重放](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_gap_test.go#L56)。缺同一次重启对五项非零分量及全部时延字段的直接核对。 |
+| 只在插入成功或同键网关非拨测私有行的全部计费事实一致时清理。查证读取失败保留重试，不得误隔离、删除或改键。 | Covered · [提交后失去确认的重启判重](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_test.go#L113)、[跨来源及计费字段冲突保留原件](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L308)、[查证读取失败保留原件并重试](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_fault_test.go#L167)。 |
+| 插件占键、拨测占键或任何计费事实不一致时保留隔离原件并告警。私有插件行仅对账，重放不重复计费。 | Covered · [跨来源及计费字段冲突保留原件](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L308)、[两条隔离路径的失败、恢复及告警](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_fault_test.go#L93)、[断库与积压逐笔恢复、对账和重放](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_gap_test.go#L56)。 |
 
 依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D2、D4，不变量 2、3、6。
 
@@ -47,9 +47,10 @@
 
 | 验证义务 | 证据 |
 |---|---|
-| 状态码或时延越界记为未测量。永久非法或损坏记录按原文件名隔离成功后释放容量并继续处理其他行。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 仅成功隔离发出 critical 日志并按原因计数。恢复结束有隔离文件则告警，提醒不重复计数。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 恢复读盘或隔离失败时拒绝启动并保留原件。运行时隔离失败保留槽位、暂停新私有请求并采样记录重试失败，临时读错不隔离。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 状态码或时延越界记为未测量。永久非法或损坏记录按原文件名隔离成功后释放容量并继续处理其他行。 | Covered · [越界观测和溢出隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L167)、[真实上游 HTTP 600 与单槽复用](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_gap_test.go#L232)、[全零清理、满额回放与损坏隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L33)。 |
+| 仅成功隔离发出 critical 日志并按原因计数。恢复结束有隔离文件则告警，提醒不重复计数。 | Covered · [两条隔离路径的失败、恢复及告警](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_fault_test.go#L93)、[本次恢复新增隔离件仅提醒一次](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_test.go#L166)、[全零清理、满额回放与损坏隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L33)。 |
+| 恢复读盘或隔离失败时拒绝启动并保留原件。运行时隔离失败保留槽位、暂停新私有请求并采样记录重试失败，临时读错不隔离。 | Partial · [恢复读取与隔离权限失败](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_fault_test.go#L30)、[两条隔离路径的失败、恢复及告警](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_fault_test.go#L93)、[写库读错与损坏分类](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_fault_test.go#L251)。缺长时间连续失败时日志采样频次及写库读到坏记录后隔离又失败的直接断言。 |
+| 运行中隔离失败时，执行隔离的写库协程暂停消费后续记录。隔离成功后，该协程恢复处理。 | Missing · 现有用例验证了新请求被拒绝和恢复后释放槽位，尚未直接验证同一协程处理后续记录的顺序。 |
 
 依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D3、D4，不变量 4。
 
@@ -59,8 +60,8 @@
 
 | 验证义务 | 证据 |
 |---|---|
-| 只丢弃新事件并计数，不淘汰已等待的事件。事件写入失败记日志且不自动补写，私有用量仍按原键恢复。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 关停共用 5 秒排空期限，到期取消事件写入并等待协程退出，私有未确认文件仍留在卷上。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 只丢弃新事件并计数，不淘汰已等待的事件。事件写入失败记日志且不自动补写，私有用量仍按原键恢复。 | Partial · [事件队列饱和时读取策略与私有准入](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_test.go#L254)、[断库与积压逐笔恢复、对账和重放](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/accounting_gap_test.go#L56)。未验证事件新旧顺序、丢弃计数及失败事件不再重试。 |
+| 关停共用 5 秒排空期限，到期取消事件写入并等待协程退出，私有未确认文件仍留在卷上。 | Partial · [关停保留未确认原件](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_fault_test.go#L293)、[提交后失去确认的重启判重](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_test.go#L113)。未验证事件与用量共用五秒期限及事件协程退出顺序。 |
 
 依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D2、不变量 5 及计费根 ADR D2。
 
@@ -70,9 +71,9 @@
 
 | 验证义务 | 证据 |
 |---|---|
-| 配置或挂载标记缺失、卷被占用、数据库不可连接或迁移失败时拒绝启动。不得自动创建缺失的卷父目录。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 只回放本实例卷。清除全零预留且不计入积压。有效积压等于容量可启动，超过容量明确失败并保留原件，不得挂死。 | Missing · 由落地运行固定到网关合并后的提交 |
-| 满载恢复耗时与至少 24 小时正常请求量在目标卷上验证，缩容和回滚前确认占用率为零并核查隔离目录。 | Missing · 由落地运行固定到网关合并后的提交 |
+| 配置或挂载标记缺失、卷被占用、数据库不可连接或迁移失败时拒绝启动。不得自动创建缺失的卷父目录。 | Partial · [配置及可信入口](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/run_test.go#L74)、[卷标记和缺失父目录](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L288)、[同卷互斥](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_test.go#L24)。缺数据库不可达和迁移失败时整个网关拒绝启动的直接断言。 |
+| 只回放本实例卷。清除全零预留且不计入积压。有效积压等于容量可启动，超过容量明确失败并保留原件，不得挂死。 | Partial · [全零清理、满额回放与损坏隔离](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L33)、[超额启动失败并保留积压](https://github.com/ora-space/dept-llm-gateway/blob/e0aa52e9aaad72294785dee0a90771d2bdfea7aa/cmd/gateway/spool_recovery_test.go#L133)。缺多实例独立卷之间的回放隔离断言。 |
+| 满载恢复耗时与至少 24 小时正常请求量在目标卷上验证，缩容和回滚前确认占用率为零并核查隔离目录。 | Missing · 目标持久卷上的真实日请求量、满载恢复时长及缩容回滚演练尚无直接证据。 |
 
 依据[私有用量持久化决策](../../../decisions/dept-llm-gateway/billing/20261214-durable-private-usage.md) D2、D5，不变量 1、3。
 
