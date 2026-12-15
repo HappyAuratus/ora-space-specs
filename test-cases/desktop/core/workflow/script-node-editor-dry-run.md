@@ -1,6 +1,6 @@
 # 脚本节点编辑态单节点 Mock 试跑与输出 Schema 同步
 
-本文件维护[工作流脚本节点编辑态单节点 Mock 试跑与输出 Schema 同步决策][decision]的核心验证义务。决策当前处于 `approved` 状态，对应实现尚未合入，表中验证义务统一记为 `Missing`，待运行 3（ADR 落地）按最终实现登记直接测试证据。
+本文件维护[工作流脚本节点编辑态单节点 Mock 试跑与输出 Schema 同步决策][decision]的核心验证义务。决策已进入 `implemented` 阶段，当前代表性直接证据指向 `ora-space/desktop` `main` 提交 `9d158261`（来自 `ora-space/desktop#926`）。
 
 ## Dry Run Is Strictly Non Persistent And Relaxes Only Unbound Input Selectors
 
@@ -26,8 +26,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 试跑结束后 `workflow_runs`、`workflow_node_runs` 与 Agent session 表零新增记录，且忽略 `scriptConfig.retry` 仅执行单次尝试 | — | Missing |
-| 编辑态配置解析复用正式规则并仅放宽 `inputs` 的 `variableSelector` 绑定；非 JSON 对象或语法错误的 `mockInputs` 在启动子进程前以 `script_invalid_config` 拒绝 | — | Missing |
+| 试跑结束后 `workflow_runs`、`workflow_node_runs` 与 Agent session 表零新增记录，且忽略 `scriptConfig.retry` 仅执行单次尝试 | [`dry_run_script_writes_no_tables_and_ignores_retry`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/operations/script_dry_run.rs#L127) | Covered |
+| 编辑态配置解析复用正式规则并仅放宽 `inputs` 的 `variableSelector` 绑定；非 JSON 对象或语法错误的 `mockInputs` 在启动子进程前以 `script_invalid_config` 拒绝 | [`dry_run_config_allows_unbound_input_selectors_and_enforces_guardrails`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/application/src/workflow_run/engine/script_dry_run.rs#L189)、[`dry_run_rejects_non_object_mock_inputs`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L480)、[`rejects malformed mock inputs JSON before calling the backend`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/packages/app-shell/src/features/workflow-editor/script-node-details.test.tsx#L279) | Covered |
 
 ### 决策依据
 
@@ -45,24 +45,24 @@
 
 ### 必须成立
 
-- `local` 来源工作流允许 `inline` 试跑。只有 `workflowId` 对应的工作流存在、来源为 `local`，且绑定有效 `workspaceId` 并通过路径校验时，才允许试跑 `workspaceFile`。
-- 当工作流为外部导入（非 `local`）或来源缺失（未传 `workflowId`、查无记录或来源未知）时：
+- `local` 来源工作流允许 `inline` 试跑并透传节点自定义 `scriptConfig.env`。只有 `workflowId` 对应的工作流存在、来源为 `local`，且绑定有效 `workspaceId` 并通过路径校验时，才允许试跑 `workspaceFile`。
+- 环境变量门禁仅检查节点配置的 `scriptConfig.env`：宿主白名单注入的 `PATH` 保留；当工作流为外部导入（非 `local`）或来源缺失（未传 `workflowId`、查无记录或来源未知）时：
   - 仅允许 `source.kind = "inline"`；
-  - 在启动子进程前拒绝所有节点自定义 `scriptConfig.env`，以 `script_invalid_config` 指明节点、全部键名及修正方式；
+  - 在启动子进程前拒绝所有节点自定义 `scriptConfig.env`（含节点自定义的 `PATH`），以 `script_invalid_config` 指明试跑入口、全部键名及修正方式，同时复用非 `local` Python `-I` 隔离；
   - 直接拒绝 `source.kind = "workspaceFile"` 并给出明确原因。
 - 传入 `workspaceId` 时，`workingDir` 与 `workspaceFile.path` 沿用既有规范路径校验，拒绝绝对路径、`..` 穿越与符号链接越界。
 - 未传 `workspaceId` 时，仅允许 `inline` 且 `workingDir` 为空的脚本在本次试跑专属的临时工作目录作为 `cwd` 执行并在结束后清理该目录；`workspaceFile` 或非空 `workingDir` 必须以 `script_invalid_config` 拒绝。
 
 ### 禁止结果
 
-外部导入或来源缺失的工作流试跑 `workspaceFile`、携带节点自定义环境变量启动子进程，或在未传 `workspaceId` 时执行 `workspaceFile` / 非空 `workingDir`，以及工作区路径穿越逃逸。
+外部导入或来源缺失的工作流试跑 `workspaceFile`、携带节点自定义 `scriptConfig.env`（含节点自定义的 `PATH`）启动子进程、误删宿主白名单注入的 `PATH`，或在未传 `workspaceId` 时执行 `workspaceFile` / 非空 `workingDir`，以及工作区路径穿越逃逸。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 外部导入及来源缺失（未传 `workflowId` / 查无记录 / 来源未知）工作流允许 `inline` 试跑，但直接拒绝 `workspaceFile` 与节点自定义环境变量并返回明确原因 | — | Missing |
-| `local` 来源工作流在绑定 `workspaceId` 时支持 `workspaceFile` 与 `workingDir` 并执行路径防穿越校验；未传 `workspaceId` 时仅允许 `inline` + 空 `workingDir` 在临时工作目录执行并在结束后清理 | — | Missing |
+| 外部导入及来源缺失（未传 `workflowId` / 查无记录 / 来源未知）工作流允许 `inline` 试跑并保留宿主注入的 `PATH`，但直接拒绝 `workspaceFile` 与所有节点自定义 `scriptConfig.env`（含节点自定义 `PATH`）且隔离 Python；`local` 来源透传自定义 `env` | [`dry_run_script_resolves_stored_workflow_origin`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/operations/script_dry_run.rs#L83)、[`dry_run_rejects_implicit_code_loading_for_restricted_origins`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L634)、[`dry_run_preserves_host_path_for_restricted_inline_script`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L688)、[`dry_run_passes_custom_env_for_local_workflow`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L748)、[`dry_run_isolates_python_for_restricted_origins`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L794) | Covered |
+| `local` 来源工作流在绑定 `workspaceId` 时支持 `workspaceFile` 与 `workingDir` 并执行路径防穿越校验；未传 `workspaceId` 时仅允许 `inline` + 空 `workingDir` 在临时工作目录执行并在结束后清理 | [`dry_run_rejects_workspace_file_without_workspace_id`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L450)、[`dry_run_rejects_blank_id_and_custom_cwd_without_workspace`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L510)、[`dry_run_executes_real_javascript_script_end_to_end`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L843)、[`working_dir_and_workspace_file_reject_escape_and_symlinks_outside_workspace`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/tests.rs#L115)、[`disables running workspaceFile scripts when no workspace is selected`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/packages/app-shell/src/features/workflow-editor/script-node-details.test.tsx#L410) | Covered |
 
 ### 决策依据
 
@@ -93,8 +93,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 空白 `dryRunId` 被拒绝；取消请求先于试跑注册到达时，后到的同 `dryRunId` 试跑不启动子进程并直接返回 `cancelled` | — | Missing |
-| 运行中取消与超时均通过 `LocalProcessBackend` 终止整个进程树并清理临时工作目录，且 `ScriptDryRunRegistry` 与正式运行互不干扰 | — | Missing |
+| 空白 `dryRunId` 被拒绝；取消请求先于试跑注册到达时，后到的同 `dryRunId` 试跑不启动子进程并直接返回 `cancelled` | [`dry_run_rejects_blank_id_and_custom_cwd_without_workspace`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L510)、[`dry_run_cancelled_before_registration_never_executes`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L605)、[`dry_run_rejects_expired_requests_after_pruning`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run_registry.rs#L244)、[`dry_run_accepts_fresh_requests_after_clock_rollback`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run_registry.rs#L270) | Covered |
+| 运行中取消与超时均通过 `LocalProcessBackend` 终止整个进程树并清理临时工作目录，且 `ScriptDryRunRegistry` 与正式运行互不干扰 | [`dry_run_can_be_cancelled_via_registry`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L548)、[`cancellation_stops_running_script_tree_and_is_not_auto_retried`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/tests.rs#L608)、[`script_timeout_kills_process_and_reports_timeout_kind`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/tests.rs#L766)、[`temp_script_dir_is_cleaned_up_on_drop_and_restricted_on_unix`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/tests.rs#L61) | Covered |
 
 ### 决策依据
 
@@ -126,9 +126,9 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 严格坚持 `ORA_OUTPUT_FILE` 双通道无 `stdout` 回退；Schema 不匹配时仍原样返回 `rawOutput`、逐字段状态与单一事实来源类型推导 | — | Missing |
-| 原始键直接校验保留名与合法标识符（含前后空白键不裁剪不重命名），不可同步字段标记 `syncable = false` 并被同步跳过 | — | Missing |
-| 一键同步只追加新增可同步字段并修正类型不匹配，绝不自动删除本次未返回的已声明 `missing` 字段 | — | Missing |
+| 严格坚持 `ORA_OUTPUT_FILE` 双通道无 `stdout` 回退；Schema 不匹配时仍原样返回 `rawOutput`、逐字段状态与单一事实来源类型推导 | [`dry_run_preserves_raw_output_and_field_checks_on_schema_mismatch`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L363)、[`infers_workflow_variable_types_for_all_json_shapes`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/application/src/workflow_run/engine/script_dry_run.rs#L226)、[`workspace_file_strictly_requires_ora_output_file_and_rejects_stdout_json_fallback`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/tests.rs#L218) | Covered |
+| 原始键直接校验保留名与合法标识符（含前后空白键不裁剪不重命名），不可同步字段标记 `syncable = false` 并被同步跳过 | [`inspects_matched_missing_mismatch_extra_and_reserved_fields`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/application/src/workflow_run/engine/script_dry_run.rs#L247)、[`dry_run_preserves_raw_output_and_field_checks_on_schema_mismatch`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/crates/backend/src/workflow/run/script/dry_run.rs#L363) | Covered |
+| 一键同步只追加新增可同步字段并修正类型不匹配，绝不自动删除本次未返回的已声明 `missing` 字段 | [`runs a single-node mock dry-run, renders schema mismatch details, and syncs syncable outputs`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/packages/app-shell/src/features/workflow-editor/script-node-details.test.tsx#L105) | Covered |
 
 ### 决策依据
 
@@ -158,8 +158,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 切换选中节点或卸载 `ScriptNodeDetails` 时主动发送对应 `dryRunId` 取消请求并丢弃过期响应，不污染其他节点状态 | — | Missing |
-| 仅当试跑结果对应当前节点、当前 `scriptConfig`、Mock 输入与所选工作区且存在可同步变更时启用同步按钮；任一条件变更后旧结果仅可查看且禁用同步 | — | Missing |
+| 切换选中节点或卸载 `ScriptNodeDetails` 时主动发送对应 `dryRunId` 取消请求并丢弃过期响应，不污染其他节点状态 | [`cancels an in-flight dry-run when unmounting/stopping/switching`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/packages/app-shell/src/features/workflow-editor/script-node-details.test.tsx#L319) | Covered |
+| 仅当试跑结果对应当前节点、当前 `scriptConfig`、Mock 输入与所选工作区且存在可同步变更时启用同步按钮；任一条件变更后旧结果仅可查看且禁用同步 | [`runs a single-node mock dry-run, renders schema mismatch details, and syncs syncable outputs`](https://github.com/ora-space/desktop/blob/9d158261d4888cb1c78c74ae007ca9c59107a5f2/packages/app-shell/src/features/workflow-editor/script-node-details.test.tsx#L105) | Covered |
 
 ### 决策依据
 
