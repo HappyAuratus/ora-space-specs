@@ -1,6 +1,6 @@
 # 本地诊断导出
 
-决策依据：[诊断导出 ADR](../../../decisions/desktop/diagnostics/0-local-diagnostic-export.md)。
+决策依据：[诊断导出 ADR](../../../decisions/desktop/diagnostics/0-local-diagnostic-export.md)、[诊断导出反馈 ADR](../../../decisions/desktop/diagnostics/20261215-diagnostic-export-feedback.md)。
 本文记录长期验证义务及代表性直接测试。`Missing` 表示尚无对应直接证据，不能以相邻测试替代。
 ADR 当前为 `approved`（正在修订 D1、D6，将「导出全部日志」迁回「开发者选项」页最上方并同步报错提示跳转目标）。既有证据链接固定到 desktop 的具体提交：首版诊断导出本体固定在 `35568c32`，Ora 日志泄露的修复固定在已合并的 `69ea6f9f`；本次入口迁移与跳转改动的证据待对应 Desktop PR 合并后回填。
 本文不登记所有测试，只列直接证明验证义务的代表性测试，缺口如实标出。
@@ -139,3 +139,55 @@ ADR 当前为 `approved`（正在修订 D1、D6，将「导出全部日志」迁
 | 旧命令、平台方法和文案已删除，报错提示跳转到设置 → 开发者选项且不直接导出，单个插件日志下载保留 | Partial | [downloads the plugin log through the platform save flow when the host offers it](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/plugin-log-menu.test.tsx#L185) 与 [omits the download item when the host cannot export logs](https://github.com/ora-space/desktop/blob/35568c3251cbfc320d8a149d5987fdf32b715c10/packages/app-shell/src/features/settings/plugin-log-menu.test.tsx#L212) 断言单个插件日志下载保留。缺口：报错提示跳转目标改为「设置 → 开发者选项」的新测试待对应 Desktop PR 合并后回填；`download_today_log` 命令、`diagnosticLogs.downloadToday` 方法和旧文案的删除没有断言测试，由命令绑定、平台类型和文案同时删除后仍能编译与通过全部测试保证。 |
 
 - **决策依据：** D1、D3、D6，不变量 9。
+
+## Export Failures Must Report Typed Contract Errors and Host Logs Without Leaking Paths
+
+- **风险：** 导出失败时用户只看到笼统的失败提示，不知道是受保护目录、权限不足、磁盘满还是已有导出在进行；发布前复检因包装成 `PermissionDenied` 而丢失受保护目录或目录缺失的原始分类；宿主日志没有 `requestId` 难以对照排查，或日志把用户保存位置的绝对路径写进将被分享的诊断日志里。
+- **前置状态：** 导出目标落在 Ora 受保护目录（开始前或打包期间目录被切换/移除）、目标缺少文件名、父目录不存在或因权限不足无法解析、目标目录无写权限或位于只读文件系统、磁盘空间不足或配额超限、已有导出占用并发槽、会话 ID 无效或不存在，或导出尚未到达宿主命令就在保存对话框阶段失败。
+- **触发：** 用户触发日志包或会话诊断包导出并命中上述任一失败条件。
+- **必须成立：** 每次进入宿主导出命令（`export_logs` / `export_session_diagnostics`）的失败都经 `RequestLifecycle` 提交带 `requestId` 的失败事件（实际落盘受运行时日志级别约束），且宿主日志不含用户保存位置的绝对路径；开始前校验与发布前复检按实际原因返回一致的契约错误码（受保护目录 → `diagnostic_export_destination_protected`、父目录权限不足或只读文件系统 → `diagnostic_export_permission_denied`、缺少文件名或父目录不存在/非权限不可解析 → `diagnostic_export_destination_unavailable`）；并发占用 → `diagnostic_export_in_progress`、磁盘空间不足或配额超限 → `diagnostic_export_storage_full`、会话无效/不存在 → `diagnostic_export_session_unavailable`、其余失败 → `internal_error`（附带 `requestId`）；前端只按契约错误码本地化提示，未到达宿主的本地交互失败不产生 `requestId` 并展示通用失败提示。
+- **禁止结果：** 发布前复检把受保护目录或目录消失误报为普通权限不足；磁盘满（含 `ZipError::Io` 包装的 `ENOSPC` / `ERROR_DISK_FULL`）或配额超限回退成 `internal_error`；宿主日志记录用户保存位置的绝对路径；前端解析或直接展示后端英文原始错误文本。
+- **验证义务与证据：**
+
+| 验证义务 | 状态 | 代表性证据 |
+|---|---|---|
+| 宿主导出命令失败经 `RequestLifecycle` 提交带 `requestId` 的事件，且宿主日志不含用户保存位置的绝对路径 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+| 开始前校验与发布前复检保持一致的错误分类（受保护目录、父目录权限不足、父目录不存在/缺少文件名），不被内部包装掩盖 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+| 并发占用、权限不足/只读文件系统、磁盘空间不足/配额超限（含 `ZipExport` 条目写入阶段）、会话不可导出、其他内部错误分别映射到对应契约错误码 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+| 前端按契约错误码展示本地化提示（`internal_error` 附带 `requestId`），未到达宿主的本地失败走通用失败提示且不直接展示后端英文原文 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+
+- **决策依据：** [诊断导出反馈 ADR](../../../decisions/desktop/diagnostics/20261215-diagnostic-export-feedback.md) D1，不变量 1、2、3。
+
+## Export Success Must Distinguish Package Kinds, Show Saved Path, and Gate Folder Reveal on Host Support
+
+- **风险：** 日志包与会话诊断包共用模糊文案，用户分不清导出了什么或存到了哪里；在不支持文件管理器定位的宿主（如 Linux）上仍展示「在文件夹中显示」按钮，导致用户每次点击都失败；定位失败后误导用户以为导出本身失败。
+- **前置状态：** 支持与不支持文件定位的宿主（`LocationActionsCapability.canRevealInFileManager` 为 `true`、`false` 或未提供）；用户选择保存路径或取消保存对话框；支持定位的宿主上 `open_location` 成功或失败。
+- **触发：** 用户完成或取消日志包/会话诊断包导出，或在成功提示上点击「在文件夹中显示」。
+- **必须成立：** 取消保存对话框返回 `null` 且保持静默（无 loading、成功或失败提示）；成功时仅返回用户选定的保存路径（不暴露 Ora 内部目录）；成功提示按入口区分「日志包已导出。」/ `Log package exported.` 与「诊断包已导出。」/ `Diagnostic package exported.`，并在所有平台的副文本展示保存路径；仅当 `locationActions?.canRevealInFileManager === true` 时展示「在文件夹中显示」/ `Show in folder` 按钮并调用 `locationActions.open("explorer", savedPath)`；定位失败时展示专门的手动打开提示且不撤销导出成功状态。
+- **禁止结果：** 取消保存对话框触发任何提示；Linux 等不支持文件定位的宿主上出现永远失败的「在文件夹中显示」按钮；通过 `windowControls` 或 UA 推断操作系统而非能力位；返回或展示宿主私有数据目录路径。
+- **验证义务与证据：**
+
+| 验证义务 | 状态 | 代表性证据 |
+|---|---|---|
+| 取消保存对话框返回 `null` 且不弹 loading、成功或失败提示 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+| 日志包与会话诊断包成功提示标题相互区分，所有平台副文本展示用户选定的保存路径 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+| 仅当 `locationActions?.canRevealInFileManager === true` 时展示「在文件夹中显示」并调用 `locationActions.open("explorer", savedPath)`；不支持时不展示按钮但仍展示保存路径 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+| 支持定位的宿主上点击定位失败时展示专门的手动打开提示（非通用契约错误提示），不改变导出成功状态 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+
+- **决策依据：** [诊断导出反馈 ADR](../../../decisions/desktop/diagnostics/20261215-diagnostic-export-feedback.md) D2，不变量 4、5。
+
+## Slow Exports Must Show a Delayed Progress Toast That Converges on Completion
+
+- **风险：** 大包导出耗时较长时界面毫无反馈，用户误以为卡死；短耗时导出闪烁一闪而过的 loading 提示；导出结束后 loading 计时器未清理或 loading toast 残留，导致界面一直停留在“导出中”。
+- **前置状态：** 导出在短阈值（约 1.5 秒）内完成，或超过阈值才完成（最终成功、失败或取消）。
+- **触发：** 用户确认保存路径，进入宿主打包阶段。
+- **必须成立：** 在阈值内完成时不出现 loading toast，直接展示结果；超过阈值后展示进行中提示，且在导出结束（无论成功或失败）时就地更新或关闭替换为对应终态提示；结束后清除延迟计时器，不残留常驻 loading toast。
+- **禁止结果：** 快速导出闪烁 loading toast；导出完成后仍延迟弹出或残留 loading toast；导出失败未复用/关闭已展示的 loading toast。
+- **验证义务与证据：**
+
+| 验证义务 | 状态 | 代表性证据 |
+|---|---|---|
+| 导出在短阈值内完成时不弹出进行中提示，且完成后清除计时器不再延迟触发 | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+| 导出超过短阈值后展示进行中提示，并在成功或失败结束时收敛为终态提示（复用同一 toast id 或关闭替换），不残留 loading toast | Missing | 待 Desktop 实现 PR 合并后在落地运行回填。 |
+
+- **决策依据：** [诊断导出反馈 ADR](../../../decisions/desktop/diagnostics/20261215-diagnostic-export-feedback.md) D3，不变量 6。
