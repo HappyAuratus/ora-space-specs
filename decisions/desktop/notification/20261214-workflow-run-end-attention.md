@@ -28,7 +28,7 @@ status: approved
 5. **`fail_owner_row` 补上运行状态守卫**，旧 `node_run_id` 被软删除时按 `node_id` 打开节点（D2、D3）。
 
 - **涉及**：应用事件契约 `AttentionRequired` 的目标与类别、`ora-application` 工作流运行引擎中运行进入终态的各条路径及其运行事件端口、
-  `crates/db` 中对应的终态写入、`user_config` 偏好、`packages/app-shell` 的通知模块与设置页。
+  backend 调试协调器（`crates/backend/src/workflow/run/debug.rs`）、`crates/db` 中对应的终态写入、`user_config` 偏好、`packages/app-shell` 的通知模块与设置页。
 - **不涉及**：运行与节点状态机、自动重试策略、启动清扫与对账、恢复、重跑和调试的语义、运行结果页本身。本文只在运行进入终态之后
   发布提醒，不改变这些转换写入的状态。唯一例外：Iteration 按 `fail` 策略结算时的 `fail_owner_row` 补上与其他终态写入一致的运行
   状态守卫（`run_status IN (Pending, Running)`），使迟到的结算不再改写已结束的运行（D2）。
@@ -63,8 +63,8 @@ status: approved
    | 路径 | 写入 | 运行状态守卫 | 能否知道本次是否改变了运行 |
    |---|---|---|---|
    | 调度发现无可运行、无进行中节点（`finish_run`） | `Succeeded` | `run_status IN (Pending, Running)` | 否：返回 `()`，引擎无条件发布失效 |
-   | 节点失败按 `FailurePropagation::Run` 传播（`fail_node`、瞬时节点失败、单次派发被拒、组合节点规划错误、Loop 体内成员失败） | `Failed` | `run_status = Running` | 否：运行已是终态、0 行改变时也返回 `Advanced` |
-   | Iteration 按 `fail` 策略结算轮次（`fail_owner_row`，含 collect 目标本轮未运行、账本重放时 Iteration 自身失败） | `Failed` | 无（目前由 `engine.rs:415` 前置检查挡住，仓储写入本身不带守卫） | 否 |
+   | 节点失败按 `FailurePropagation::Run` 传播（`fail_node`、瞬时节点失败、单次派发被拒、组合节点规划错误及账本重放时 Iteration 自身失败（`FailNode`）、Loop 体内成员失败） | `Failed` | `run_status = Running` | 否：运行已是终态、0 行改变时也返回 `Advanced` |
+   | Iteration 按 `fail` 策略结算轮次（`fail_owner_row`，含 collect 目标本轮未运行） | `Failed` | 无（目前由 `crates/application/src/workflow_run/engine/engine.rs:415` 前置检查挡住，仓储写入本身不带守卫） | 否 |
    | Loop 轮次结算失败（`LoopRoundAdvance::Fail`：轮次状态无效、退出判断或退出清理失败、下一轮变量绑定失败、达到轮次上限仍未满足退出条件） | `Failed` | `run_status = Running` | 否：总是返回 `Advanced` |
    | 运行级派发门禁拒绝（`fail_run`） | `Failed`，并把同一失败写到所有未结束节点 | `run_status IN (Pending, Running)` | 是：返回是否改变 |
    | 调试仍在运行的运行时投影被拒（由 backend 调试协调器提交，`crates/backend/src/workflow/run/debug.rs`；启动时也经 `recover_stopping`） | `Failed`，不产生新的失败节点行 | `run_status = Running` | 否：事务内知道是否改变，但只向调用方返回调试操作的阶段；不经应用层引擎 |
@@ -175,8 +175,8 @@ enum AttentionKind {
 - **先落盘后发布**：事务提交之后发布，事务失败不发布，与根决策 D2 一致。
 - **出错节点执行由结束运行的转换给出**，不在事后从全运行的失败行里挑选：
   - 节点失败按 `Run` 传播：该节点执行。
-  - Iteration 按 `fail` 策略结算、Loop 因成员失败结束运行：引起失败的成员节点执行。Iteration 的轮次结果（`RoundOutcome::Failed`）
-    目前不带成员行 id，实现要扩展它带出引起失败的成员节点执行。
+  - Iteration 按 `fail` 策略结算、Loop 因成员失败结束运行：引起失败的成员节点执行。Iteration 由结算计划带出该
+    成员节点执行；`RoundOutcome` 是持久化在运行 payload 里的账本条目，不为此增加字段，旧账本照常读取。
   - Loop 自身结算失败（达到轮次上限仍未满足退出条件、退出判断或退出清理失败、下一轮变量绑定失败、轮次状态无效）：Loop 节点自身
     的执行，没有成员节点要归因。
   - Iteration 自身结算失败（collect 目标本轮没有运行、账本重放时 Iteration 行失败）：Iteration 节点自身的执行，比照 Loop。
