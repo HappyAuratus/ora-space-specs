@@ -1,12 +1,12 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 工作流脚本节点编辑态单节点 Mock 试跑与输出 Schema 同步
 
 Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock 试跑（Dry-Run）与输出 Schema 一键同步能力：作者在 `ScriptNodeDetails` 面板中无需保存工作流或运行整条工作流，即可提供 JSON 形态的 Mock 输入、可选绑定一个目标工作区并直接试跑当前脚本配置，即时查看 `stdout`、`stderr`、`exitCode`、耗时、`ORA_OUTPUT_FILE` 原始 JSON 结果以及与声明 `outputs` 的逐字段 Schema 对照，并可将返回对象的新增可同步顶层字段与类型修正一键同步到节点的 `scriptConfig.outputs`（不自动删除已有声明字段）。后端在 `workflowRun` 命名空间与 `WorkflowRuns` 领域句柄上提供 `dryRunScript` 与 `cancelScriptDryRun` 两个 unary 操作，复用既有 `ScriptLanguageAdapter` 与 `LocalProcessBackend` 执行与安全护栏，按工作流来源实施安全边界，严格不写入数据库、不触发自动重试、不创建 Agent 会话。
 
-本决策已通过评审并进入 `approved` 阶段，基于已落地的[脚本运行节点决策](20261208-script-execution-node.md)扩展编辑态体验，承接 [circus #1850](https://github.com/ora-space/circus/issues/1850)。影响面涵盖 `crates/application`、`crates/contracts`、`crates/backend`、`xtask`、`apps/desktop/src-tauri` 与 `packages/app-shell`（工作流编辑器）。既有工作流图格式、持久化表结构与正式运行语义保持完全兼容，本 ADR 不引入任何数据库迁移，也不承担多节点子图试跑、Agent/Tool 节点试跑、外部导入工作流首次运行交互式确认（由 [#1869](https://github.com/ora-space/circus/issues/1869) 承接）或运行内局部调试编辑 `scriptConfig`（由 [#1855](https://github.com/ora-space/circus/issues/1855) 承接）。
+本决策已落地并进入 `implemented` 阶段，基于已落地的[脚本运行节点决策](20261208-script-execution-node.md)扩展编辑态体验，承接 [circus #1850](https://github.com/ora-space/circus/issues/1850)。影响面涵盖 `crates/application`、`crates/contracts`、`crates/backend`、`xtask`、`apps/desktop/src-tauri` 与 `packages/app-shell`（工作流编辑器）。既有工作流图格式、持久化表结构与正式运行语义保持完全兼容，本 ADR 不引入任何数据库迁移，也不承担多节点子图试跑、Agent/Tool 节点试跑、外部导入工作流首次运行交互式确认（由 [#1869](https://github.com/ora-space/circus/issues/1869) 承接）或运行内局部调试编辑 `scriptConfig`（由 [#1855](https://github.com/ora-space/circus/issues/1855) 承接）。
 
 ## 继承与修改
 
@@ -57,7 +57,7 @@ Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock
    - **`local` 来源工作流**：按本决策 D2 第 1–3 条执行（支持 `inline` 与绑定工作区后的 `workspaceFile`）。
    - **外部导入（非 `local`）或来源缺失（未传 `workflowId`、记录不存在或来源未知）工作流**：
      - 仅允许 `source.kind = "inline"`：执行的字节即作者在面板上看到并随请求发送的脚本正文；
-     - 试跑复用[脚本运行节点决策 D4 第 4 条](20261208-script-execution-node.md)的环境规则。非本地工作流试跑携带自定义 `scriptConfig.env` 的脚本时，以 `script_invalid_config` 拒绝并给出节点、全部键名及修正方式；
+     - 试跑复用[脚本运行节点决策 D4 第 4 条](20261208-script-execution-node.md)的环境规则与非本地 Python 隔离（`-I`）。环境变量门禁仅检查 `scriptConfig.env`，保留宿主白名单注入的 `PATH`；非本地工作流试跑携带任意自定义 `scriptConfig.env`（含节点自定义 `PATH`）的脚本时，以 `script_invalid_config` 拒绝并给出试跑入口标识（`"Mock dry-run"`）、全部键名及修正方式；
      - 直接拒绝 `source.kind = "workspaceFile"` 并返回明确原因（面板未展示工作区文件完整正文且未完成首次运行内容绑定），作为本决策的已知限制。
    - 正式运行、运行内局部调试与定时任务的外部导入首次运行确认门禁不受试跑影响。
 
@@ -133,9 +133,6 @@ Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock
 
 ## 落地顺序
 
-1. **运行 1（ADR 评审）**：已完成评审并转为 `approved`，同步补齐 `test-cases/desktop/core/workflow/script-node-editor-dry-run.md` 核心测试用例。
-2. **运行 2（Desktop 实现）**：
-   - 在 `ora-application` 抽出编辑态脚本配置解析、来源/环境变量校验与 Schema 字段对照/类型推导；
-   - 在 `ora-contracts`、`xtask`、`apps/desktop/src-tauri` 与 `ora-backend` 落地 `dryRunWorkflowScript` / `cancelWorkflowScriptDryRun` 与支持注册前取消的 `ScriptDryRunRegistry`，补齐后端单测与集成测试；
-   - 在 `packages/app-shell` 的 `ScriptNodeDetails` 实现 Mock 试跑、工作区选择、停止取消、结果对照与非破坏性一键同步输出 Schema，补齐 clean-stderr 前端组件测试。
-3. **运行 3（ADR 落地）**：Desktop PR review 通过后将本 ADR 同步为 `implemented` 并登记核心用例证据。
+1. **运行 1（ADR 评审，#1884）**：已完成评审并转为 `approved`，同步建档 `test-cases/desktop/core/workflow/script-node-editor-dry-run.md` 核心测试用例。
+2. **运行 2（Desktop 实现，#1885 / `ora-space/desktop#926`）**：已在 `ora-application`、`ora-contracts`、`xtask`、`apps/desktop/src-tauri`、`ora-backend` 与 `packages/app-shell` 完成无持久化试跑、注册前取消、来源与环境变量门禁、Schema 逐字段对照与非破坏性一键同步实现及测试。
+3. **运行 3（ADR 落地，#1995）**：已将本 ADR 同步为 `implemented`，并登记 5 组核心测试用例的直接测试证据。
