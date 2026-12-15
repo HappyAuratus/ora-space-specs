@@ -148,7 +148,6 @@ Desktop 端工作流已实现 `NodeType::Script`（wire kind `"script"`），参
 
 - **预检缺少解释器的带参数专用错误码**：首版预检已阻断缺少解释器的启动，但前端仍以通用启动失败文案展示；改为携带节点与解释器参数的专用错误码由 [#1866](https://github.com/ora-space/circus/issues/1866) 承接。
 - **工作流定时触发的确认**：配置时取得显式确认、触发时校验，由 [#1895](https://github.com/ora-space/circus/issues/1895) 承接。
-- ~~**调试提交的确认时序**~~：已通过 [#1896](https://github.com/ora-space/circus/issues/1896)（`ora-space/desktop#946`、`ora-space/desktop#952`）解决，规则已合入 D4 第 1 条。
 - **回滚续跑的确认对象**：按回滚计划审阅并确认将恢复的脚本，由 [#1897](https://github.com/ora-space/circus/issues/1897) 承接。
 - **节点级统一失败路由（`failBranch`）**：由 [#1849](https://github.com/ora-space/circus/issues/1849) 面向全工作流节点统一决策。
 - **编辑态单节点 Mock 试跑（Dry-Run）与输出 Schema 同步**：由 [#1850](https://github.com/ora-space/circus/issues/1850) 独立承接。
