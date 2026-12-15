@@ -14,7 +14,7 @@ Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock
 | --- | --- | --- |
 | [脚本运行节点](20261208-script-execution-node.md) D1/D2/D3 | 继承 | 复用统一 `script` 节点配置、四类语义化 `runtime`、`ScriptLanguageAdapter`、`LocalProcessBackend` 以及严格分离的 `ORA_INPUTS_FILE` / `ORA_OUTPUT_FILE` 双通道输出契约，不做 `stdout` JSON 回退。 |
 | [脚本运行节点](20261208-script-execution-node.md) D4（本机执行护栏） | 继承并补充编辑态工作区规则 | 环境变量白名单、工作区路径边界、超时范围（`1,000..=3,600,000` ms）、`stdout`/`stderr` 1 MiB 截断、`ORA_OUTPUT_FILE` 4 MiB 上限、进程树强杀与临时目录清理全部原样复用；新增编辑态未绑定工作区时的临时工作目录 `cwd` 规则（D2，明确其不是文件系统沙箱）。 |
-| [脚本运行节点](20261208-script-execution-node.md) D4 第 1 条（外部导入确认门禁） | 保持正式运行门禁并定义编辑态边界 | 正式运行、运行内局部调试重算与定时任务的外部导入工作流 fail-closed 门禁不变。编辑态单节点试跑请求携带工作流 ID，由后端按来源判定：`local` 来源按本决策正常试跑；外部导入或来源缺失时仅允许 `inline`（执行面板可见并随请求发送的正文）且拒绝解释器加载类环境变量，直接拒绝 `workspaceFile`（D2 第 4 条）。 |
+| [脚本运行节点](20261208-script-execution-node.md) D4 第 1 条（外部导入确认门禁） | 保持正式运行门禁并定义编辑态边界 | 正式运行、运行内局部调试重算与定时任务的外部导入工作流 fail-closed 门禁不变。编辑态单节点试跑请求携带工作流 ID，由后端按来源判定：`local` 来源按本决策正常试跑；外部导入或来源缺失时仅允许 `inline`（执行面板可见并随请求发送的正文）且拒绝节点自定义环境变量，直接拒绝 `workspaceFile`（D2 第 4 条）。 |
 | [脚本运行节点](20261208-script-execution-node.md) D5（重试与重启） | 继承 | 试跑仅执行单次尝试，忽略 `scriptConfig.retry`；无持久化记录，不参与重启恢复。 |
 
 ## 决策
@@ -57,7 +57,7 @@ Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock
    - **`local` 来源工作流**：按本决策 D2 第 1–3 条执行（支持 `inline` 与绑定工作区后的 `workspaceFile`）。
    - **外部导入（非 `local`）或来源缺失（未传 `workflowId`、记录不存在或来源未知）工作流**：
      - 仅允许 `source.kind = "inline"`：执行的字节即作者在面板上看到并随请求发送的脚本正文；
-     - 在启动子进程前检查 `scriptConfig.env`，拒绝其中的解释器加载类环境变量（与 `#1882` Q2 保持同一份清单：`BASH_ENV`、`ENV`、`NODE_OPTIONS`、`PYTHONPATH`、`PYTHONHOME`、`PYTHONSTARTUP`、`LD_*`、`DYLD_*`、`PATH`、`PERL5OPT`、`PSModulePath` 等），命中时以 `script_invalid_config` 拒绝并指明被拒变量名。此检查不改变宿主按既有白名单注入的基础环境；
+     - 试跑复用[脚本运行节点决策 D4 第 4 条](20261208-script-execution-node.md)的环境规则。非本地工作流试跑携带自定义 `scriptConfig.env` 的脚本时，以 `script_invalid_config` 拒绝并给出节点、全部键名及修正方式；
      - 直接拒绝 `source.kind = "workspaceFile"` 并返回明确原因（面板未展示工作区文件完整正文且未完成首次运行内容绑定），作为本决策的已知限制。
    - 正式运行、运行内局部调试与定时任务的外部导入首次运行确认门禁不受试跑影响。
 
@@ -118,7 +118,7 @@ Desktop 工作流编辑器为 `script` 节点新增无持久化的单节点 Mock
 1. 单节点 Mock 试跑严格无持久化：不写入 `workflow_runs` / `workflow_node_runs`，不触发自动重试，不创建或绑定 Agent session。
 2. 试跑执行路径必须复用 `ScriptLanguageAdapter` 与 `LocalProcessBackend`，遵守与正式运行完全一致的环境变量白名单、`timeoutMs` 范围、`stdout`/`stderr` 与 `ORA_OUTPUT_FILE` 体积上限、进程树强杀与临时文件清理护栏。
 3. 未指定 `workspaceId` 时，仅允许 `inline` 且 `workingDir` 为空的脚本在试跑专属临时工作目录中执行（该目录不是文件系统沙箱，不回滚脚本副作用）；`workspaceFile` 或非空 `workingDir` 必须绑定有效 `workspaceId` 并通过工作区边界校验。
-4. 后端必须按请求携带的 `workflowId` 判定工作流来源：外部导入或来源缺失的工作流仅允许 `inline` 试跑，必须拒绝解释器加载类环境变量，且直接拒绝 `workspaceFile`。
+4. 后端必须按请求携带的 `workflowId` 判定工作流来源：外部导入或来源缺失的工作流仅允许 `inline` 试跑，必须拒绝节点自定义环境变量，且直接拒绝 `workspaceFile`。
 5. 试跑仍严格遵守 `ORA_OUTPUT_FILE` 单一结构化输出通道，绝不做 `stdout` JSON 回退；即使声明的 Schema 校验失败，只要 `ORA_OUTPUT_FILE` 包含合法 JSON 对象，响应仍必须返回 `rawOutput` 与逐字段对照结果。
 6. 一键同步直接校验 `rawOutput` 原始键（不裁剪、不重命名），生成的 `scriptConfig.outputs` 绝不包含系统保留名或非法标识符，绝不自动删除已有声明字段；且仅在结果匹配当前节点、配置、Mock 输入与所选工作区时才允许同步。
 7. 编辑器必传唯一 `dryRunId`；取消先于试跑注册到达时，后到的同 ID 试跑不得启动子进程；运行中取消或切换/卸载编辑面板必须触发后端取消并清理子进程树，过期试跑响应不得覆写其他节点的面板状态。
