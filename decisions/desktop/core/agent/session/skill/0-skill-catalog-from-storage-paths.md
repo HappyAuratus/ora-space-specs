@@ -5,6 +5,8 @@ status: implemented
 # Skill 按存储路径以会话清单交给 Agent，取代 Effect 物化
 
 > 历史决策：D8 第 2 条与「本决策未解决的问题」中留待后续决定的「工作流编辑器存 catalog ID」，已由[工作流 Skill 绑定改存 Catalog ID](../../../../plugin/category/workflow/20261126-workflow-skill-binding-by-catalog-id.md)定下：编辑器新选择的绑定写 Catalog ID，裸名称继续兼容。该文还在 D8 的解析规则中加入插件 ID 引用 `<namespace>/<identifier>`：插件只贡献一个 Skill 时解析到它，贡献多个时同样以 `workflow_skill_ambiguous` 拒绝；D8 的冻结、预检时机、不回落与调用名冲突规则不变。
+>
+> D1 第 1 条与不变量 7 中「发送 prompt 不读取任何 Skill 状态」，已由[聊天中选中的 Skill 按 Catalog ID 交给 Agent](20261216-chat-selected-skill.md)修改：带有选中 Skill 的消息在发送前校验选中项，不可用时拒绝；其余仍然有效。
 
 Desktop 退役 Effect 机制，Skill 不再物化到 Workspace。Skill 目录就是它的存储位置：本地导入的 Skill 在应用数据
 目录（数据根）的 `atoms/skills/<name>/`，插件提供的 Skill 在插件安装目录内。新会话的第一条用户 prompt 前附一份

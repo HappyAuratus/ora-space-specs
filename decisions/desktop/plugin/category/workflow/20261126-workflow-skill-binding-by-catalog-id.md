@@ -192,8 +192,9 @@ ID 绑定插件 Skill 的引用一定失败，按名称匹配又可能因大小�
 
 ## 本决策未解决的问题
 
-- 聊天输入框 `/` 菜单的同名 Skill 来源：聊天发送的是 `$<name>` 文本，没有 binding，需要另行设计引用的携带
-  和解析。
+- 聊天输入框 `/` 菜单的同名 Skill 来源：引用的携带和解析已由
+  [聊天中选中的 Skill 按 Catalog ID 交给 Agent](../../../core/agent/session/skill/20261216-chat-selected-skill.md)定下；历史中
+  显示来源仍未解决。
 - Agent 插件被工作流引用时的卸载检查。
 - 删除本地 Skill 时的工作流影响提示：本文只处理插件卸载，本地 Skill 删除沿用 Skills 设置页现有行为。
 - 两端市场的插件 ID 是否指向同一个插件：本文只统一引用的写法，同一插件在 desktop 与 cloud 是否得到相同的
