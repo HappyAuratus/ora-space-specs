@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: approved
 ---
 
 # 包含子项的插件展示来源插件：名称优先，来源另起一行
@@ -8,7 +8,9 @@ status: proposed
 由集合包带入的插件写集合包名，市场工作流写来源插件名。名称独占一行，来源放在下一行；文字被截断时，
 悬停能看到完整内容。tooltip 因此从“只有类型和说明”改为“完整来源 + 说明”。
 
-本决策处于 `proposed`，等待评审。涉及 desktop 的 `packages/app-shell`（来源标签、`/` 菜单、技能页、插件市场、
+本决策处于 `approved`，核心用例见
+[包含子项的插件展示来源插件用例](../../../../test-cases/desktop/plugin/registry/contained-item-source-presentation.md)。
+涉及 desktop 的 `packages/app-shell`（来源标签、`/` 菜单、技能页、插件市场、
 已安装插件列表、集合包区、工作流编辑器与工作流列表）和 `packages/workflow-mock`（选项的名称与来源分段）。
 
 - **不改变**：`PluginOrigin` 契约、市场标签的后端计算、namespace 与 Canonical Plugin ID 的身份语义、集合包所有权日志，
@@ -100,7 +102,8 @@ status: proposed
 3. 被截断的名称和来源都能通过悬停看到全文。
 4. 来源文字和 tooltip 不显示 namespace；除 D4 第 4 条的集合包外，也不显示带协议的 URL。
 5. 只有所有权日志记为 `managed_by_pack` 的插件才标注来源集合包。
-6. 两个不同的已安装插件，其 Skill 的完整来源文字不相同。
+6. 市场标签未降级时，两个不同的已安装插件，其 Skill 的完整来源文字不相同。绑定缺失或读取失败时沿用来源展示决策
+   D2 的降级规则，不保证跨市场的同名插件仍可区分。
 
 ## 风险
 

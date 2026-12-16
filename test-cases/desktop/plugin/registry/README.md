@@ -12,7 +12,8 @@
 已 `superseded`，对应 pack 用例改挂到
 [Extension Pack 核心测试用例](../extension-pack/README.md)。
 namespace 相关的身份、绑定与去重规则以来源派生 Namespace 决策为准。来源展示与市场标签规则以
-[插件来源展示决策](../../../../decisions/desktop/plugin/registry/20261127-plugin-origin-presentation.md)为准。
+[插件来源展示决策](../../../../decisions/desktop/plugin/registry/20261127-plugin-origin-presentation.md)为准，插件内子项的来源文字以
+[包含子项的插件展示来源插件](../../../../decisions/desktop/plugin/registry/20261216-contained-item-source-presentation.md)为准。
 
 ## 阅读与维护规则
 
@@ -72,3 +73,9 @@ namespace 相关的身份、绑定与去重规则以来源派生 Namespace 决�
 - [All Origin-Bearing Responses Agree on the Label for the Same Source](origin-presentation.md#all-origin-bearing-responses-agree-on-the-label-for-the-same-source)
 - [Missing or Unreadable Bindings Degrade Origin Without Failing the Query](origin-presentation.md#missing-or-unreadable-bindings-degrade-origin-without-failing-the-query)
 - [Adding a Same-Name Source Changes Labels but Never Plugin Identity](origin-presentation.md#adding-a-same-name-source-changes-labels-but-never-plugin-identity)
+
+### [contained-item-source-presentation.md](contained-item-source-presentation.md)
+
+- [Skills of Different Plugins Never Share a Source Line](contained-item-source-presentation.md#skills-of-different-plugins-never-share-a-source-line)
+- [Cut-Off Names and Sources Remain Readable in Full](contained-item-source-presentation.md#cut-off-names-and-sources-remain-readable-in-full)
+- [Pack Attribution Follows the Ownership Journal and Survives Delisting](contained-item-source-presentation.md#pack-attribution-follows-the-ownership-journal-and-survives-delisting)

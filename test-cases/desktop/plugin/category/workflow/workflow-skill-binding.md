@@ -29,7 +29,7 @@ cloud 侧适配及证据由独立的 cloud 决策和用例承接。
 
 ### 必须成立
 
-- 选择器列出所有 Available Skill，同名条目并列并标出来源（「本地」或插件显示名）；选中后写入的
+- 选择器列出所有 Available Skill，同名条目并列并标出来源（「本地」，或含插件显示名的插件来源）；选中后写入的
   `binding.skillId` 是 Catalog ID：本地写 UUID，插件写 `plugin:<canonical-plugin-id>:<canonical-skill-name>`。
 - 已有的裸名称、`ns:name` 和插件 ID 引用在保存时不被改写；只有用户重新选择后才变成 Catalog ID。
 - 绑定按解析结果显示名称和来源；解析不到时显示原始引用值并标为缺失。
