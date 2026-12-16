@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: approved
 ---
 
 # 聊天中选中的 Skill 按 Catalog ID 交给 Agent
@@ -9,6 +9,9 @@ Skill 标签里保存它的 Catalog ID，发送请求在正文之外按提及顺
 当前的 `SKILL.md` 绝对路径，追加到发给 Agent 的内容末尾；发给 Agent 的正文里，选中的提及改写成带序号的
 标记，与路径一一对应，历史和界面不变。任何一个选中的 Skill 已卸载或包不可用时，整条消息拒绝发送并退回输入框，
 不改用同名 Skill。
+
+本决策处于 `approved`，核心用例见
+[聊天中选中的 Skill 用例](../../../../../../test-cases/desktop/core/agent/session/skill/chat-selected-skill.md)。
 
 行为变化：
 
@@ -120,7 +123,7 @@ desktop 打包的 0.177.4：工作区里有同名 Skill 时，即使附上了路
 | --- | --- | --- |
 | 前端把路径写进正文，如 `[$review](/…/SKILL.md)` | 不改发送协议 | 路径进入历史和界面；插件升级后草稿里的路径失效；前端要自己拼存储路径 |
 | 保留正文中的 `$<名称>`，只靠说明文字要求忽略同名 Skill | 不改写正文 | 实测 Codex 仍执行自己的同名 Skill |
-| 只对 Codex 改写提及 | 其他 Agent 收到的正文不变 | 后端或前端要按 Agent 分支；Claude 对两种写法都正确，没有区分的必要 |
+| 只对 Codex 改写提及 | 其他 Agent 收到的正文不变 | 后端或前端要按 Agent 分支；标记写法对 Claude Code 同样有效，没有区分的必要 |
 | 同名时给 Skill 改名，如 `$review@pack` | 正文自身可区分 | Agent 的清单和原生 Skill 机制不认识这个名称，仍需要另一处对应关系；违反同名不改名的约定 |
 | 只靠清单，提示 Agent 遇到同名时询问用户 | 改动最小 | 用户已经选过一次，不应再答一遍；是否询问仍由 Agent 决定，没有保证 |
 | 选中的 Skill 不可用时，不带路径继续发送 | 消息不会被挡住 | Agent 可能改用同名 Skill，或在没有该 Skill 的情况下自行发挥 |
@@ -142,14 +145,13 @@ desktop 打包的 0.177.4：工作区里有同名 Skill 时，即使附上了路
 
 ## 本决策未解决的问题
 
-- 历史记录不保存选中的是哪个来源，重新打开会话后只能看到 `$<名称>`；切换 Agent 时的交接内容同样只有名称。这属于
-  展示，不影响 Agent 用对 Skill，还涉及历史格式和已卸载 Skill 的显示方式，因此与发送正确性分开决定。
+- 历史记录不保存选中的是哪个来源，重新打开会话后只能看到 `$<名称>`。来源展示涉及历史格式和已卸载 Skill 的显示方式，
+  与发送正确性分开决定。切换 Agent 时的交接内容同样只有名称，可能触发同名 Skill，见上文「风险」。
 - 手打的 `$<名称>` 在同名时仍由 Agent 自行选择。
 
 ## 落地顺序
 
-1. 本文评审通过后标为 `approved`，在
-   [`test-cases/desktop/core/agent/session/skill/`](../../../../../../test-cases/desktop/core/agent/session/skill/) 增加核心用例。
+1. 本文评审通过后标为 `approved`，并增加[核心用例](../../../../../../test-cases/desktop/core/agent/session/skill/chat-selected-skill.md)。
 2. desktop 在一个版本内同时交付标签（含富文本复制时保留 ID）、发送协议、后端解析和拒绝提示。完成条件：D1–D3 和各条不变量
    有自动化测试，且不带选择的消息发送内容不变。
 3. 在真实的 Claude Code、Codex 和 OpenCode 会话中各验证一次同名场景，并确认 Codex 自己有同名 Skill 时不会误用。
