@@ -1,0 +1,303 @@
+# 自动 Agent 节点任务未达标时阻塞工作流
+
+本文件是[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)的核心用例。ADR 已批准，桌面端实现尚未合入，当前所有验证义务的证据状态均记为 `Missing`。
+
+## Failure Block Configuration Schema And Scope Gate
+
+### 风险
+
+低版本客户端静默丢弃 `failureBlock` 导致门禁失效，或在暂不支持的交互式节点与复合容器内配置 `failureBlock` 破坏既有状态机边界。
+
+### 前置状态
+
+- 构造外层平图自动 Agent 节点、交互式 Agent 节点（`interactive: true`）以及 `foreach` / `while` 容器内自动 Agent 节点；
+- 分别构造携带 `failureBlock` 但 `agentConfig.schemaVersion < 5` 的图、携带空或超长 `criteria` 的图，以及同时包含 v4 字段与 `schemaVersion: 5` 的图。
+
+### 触发
+
+图保存、导入校验、启动解析与编辑器切换开关。
+
+### 必须成立
+
+- 未配置 `failureBlock`（含缺省或 `failureBlock: null`）的自动节点保持既有行为与版本号，不受版本门槛约束，也不触发任何新门禁；
+- `criteria` 去首尾空白为空或超过 4000 字符、`schemaVersion < 5` 却携带非空 `failureBlock`、`interactive: true` 与 `failureBlock` 组合、以及 `foreach`/`while` 容器内携带 `failureBlock` 均在图校验阶段被显式拒绝；
+- `agentConfig.schemaVersion` 按超集兼容校验：既有 v4 字段在 `schemaVersion: 5` 下继续合法；
+- 关闭开关时直接移除 `failureBlock` 字段，不持久化 `{ enabled: false }` 等半残对象。
+
+### 禁止结果
+
+- 低版本图静默丢弃 `failureBlock` 后继续执行；或交互节点、复合容器内节点带着 `failureBlock` 通过校验。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| `failureBlock` 字段与 `criteria` 合法性校验（非空、长度上限、关闭移除） | 待实现阶段补齐 | `Missing` |
+| `agentConfig.schemaVersion: 5` 超集兼容与低版本（`< 5`）携带 `failureBlock` 拒绝 | 待实现阶段补齐 | `Missing` |
+| `interactive: true` 与 `foreach`/`while` 容器内配置 `failureBlock` 在前后端被拒绝 | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D1、不变量 1、2。
+
+## Isolated Host Verdict MCP Tool And Attempt Token Seal
+
+### 风险
+
+判定工具泄露到普通会话或未开启 `failureBlock` 的节点、污染插件 MCP 白名单或数据库 `sessions.host_capabilities` 约束，或旧 attempt/非法调用覆盖有效判定。
+
+### 前置状态
+
+- 自动 Agent 节点分别处于未开启 `failureBlock`、开启 `failureBlock` 正常初始化、以及宿主 MCP 初始化失败三种场景；
+- 同一 attempt 内存在合法调用、参数非法/错误 token 调用，以及结算或取消后的迟到调用。
+
+### 触发
+
+启动自动节点会话、下发 prompt、调用 `ora_report_task_verdict` 与结算/取消 attempt。
+
+### 必须成立
+
+- 未配置 `failureBlock` 的自动 Agent 节点不注入 `ora_report_task_verdict`、不签发判定 token，行为与升级前完全一致；
+- 开启 `failureBlock` 的自动节点会话仅在本次启动的内存 `session_mcp` 视图中以 `SessionHostCapabilities::WorkflowTaskVerdict` 暴露独立端点（仅返回 `ora_report_task_verdict`），持久化 `sessions.host_capabilities` 列保持 `'none'`，不修改 DB `CHECK` 约束；
+- `ora_report_task_verdict` 不进入 `SessionMcpSelection::Explicit`，不污染插件 MCP 白名单与用户 `outputContract`；
+- 宿主 MCP 初始化或注入失败按运行期基础设施故障报错走自动重试/失败，绝不伪装为 `missing`；
+- 同一 attempt 内多次合法调用以最后一次为准；非法参数或错误 token 调用返回错误且不覆盖先前已接受的合法判定；
+- attempt 结算、失败、取消或超时时原子封存最终判定并撤销 token，迟到调用一律返回 `stale_attempt` / `not_awaiting`。
+
+### 禁止结果
+
+- 向数据库写入触发 `CHECK` 违例或旧二进制解码失败的新 `host_capabilities` 值；宿主 MCP 故障落入 `missing` 阻塞态；或非法/迟到调用篡改已接受判定。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 未配置 `failureBlock` 的自动 Agent 节点不注入 `ora_report_task_verdict` 且不签发判定 token | 待实现阶段补齐 | `Missing` |
+| `WorkflowTaskVerdict` 仅运行期生效、独立端点隔离且不持久化进 `sessions.host_capabilities` | 待实现阶段补齐 | `Missing` |
+| 宿主 MCP 初始化/注入失败 fail-fast 走运行期故障而不伪装为 `missing` | 待实现阶段补齐 | `Missing` |
+| per-attempt token 绑定、多次合法覆盖、非法调用隔离与结算原子封存撤销 | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D2、不变量 1、3、4。
+
+## Verdict Blocking State Machine And Fail Closed Settlement
+
+### 风险
+
+任务未达标或模型漏报判定时下游被静默放行、候选产出提前污染变量池、引擎偷偷发起隐藏补问或自动重试，或阻塞节点误锁独立并行分支。
+
+### 前置状态
+
+- 工作流包含开启 `failureBlock` 的自动 Agent 节点（带下游节点）及独立并行分支；
+- 分别构造正常回合（`EndTurn` / `MaxTokens` / `MaxTurnRequests`）下：判定 `passed == false`（含输出契约不满足）、未收到有效判定、判定 `passed == true` 且输出契约通过、判定 `passed == true` 但 `Structured` 输出契约失败。
+
+### 触发
+
+主回合收到 `PromptSessionEvent::Completed` 并进入 attempt 结算。
+
+### 必须成立
+
+- 结算前先停止会话释放进程资源，不追加隐藏收尾自检，也不对语义失败/缺失触发自动重试；
+- `passed == false` 优先于 `outputContract` 失败，经 `park_node_run` 原子提交 `Running -> Pending`，写入 `payload.taskVerdict`（`status: "failed"`）与 `payload.blockedOutcome`，不写入下游可见变量池；
+- 未收到有效判定按 Fail-Closed 经 `park_node_run` 进入 `Pending`，写入 `status: "missing"` 与 `payload.blockedOutcome`；
+- `passed == true` 且输出契约通过时正常 `complete_node` 并派发下游；`passed == true` 但输出契约失败时走既有 `StructuredOutput` 技术失败路径；
+- 节点进入阻塞态时，独立并行分支继续运行，`run.status` 保持 `Running`，不触发 `finish_run`。
+
+### 禁止结果
+
+- 缺判定或判定失败时静默推进下游；阻塞态候选产出提前写入变量池；或隐藏补问导致额外费用与输出覆盖。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| `EndTurn`/`MaxTokens`/`MaxTurnRequests` 下 `passed == false` 优先于输出契约失败并进入阻塞态 | 待实现阶段补齐 | `Missing` |
+| 缺判定 Fail-Closed 进入 `missing` 阻塞态、无隐藏补问、无自动重试且不提前写变量池 | 待实现阶段补齐 | `Missing` |
+| `passed == true` 下输出契约通过正常推进、失败走 `StructuredOutput` 技术失败，且阻塞不影响并行分支 | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D3、不变量 5、6、7。
+
+## Blocked Node Retry Preserves Rollback Chain And Prompt Injection
+
+### 风险
+
+阻塞重试丢失该次尝试修改过的文件导致回滚链静默遗漏、丢失历史失败记录、误重跑上游节点，或忽略 `inject_last_failure` 开关与调试停稳栅栏。
+
+### 前置状态
+
+- 自动 Agent 节点处于 `Pending` 阻塞态，且 `payload.blockedOutcome.fileChanges` 包含文件修改记录；上游节点已 `Succeeded`，存在独立并行分支；
+- 分别构造无活跃调试栅栏与存在 `stopping`/`stop_failed` 调试栅栏、以及 `inject_last_failure` 开启与关闭的场景。
+
+### 触发
+
+调用 `retryBlockedWorkflowNode({ runId, nodeRunId, additionalPrompt? })`。
+
+### 必须成立
+
+- 活跃调试栅栏存在时拒绝并返回 `workflow_debug_operation_active`；`nodeRunId` 过期或非阻塞行时返回 `WorkflowNodeNotAwaitingInput` 要求刷新；
+- 事务内先以 `TaskVerdictFailed` / `TaskVerdictMissing`（`auto_retry() == false`、`inject_into_prompt() == true`）调用 `persist_failed_node_run` 结算为 `Failed`，并**将 `blockedOutcome.fileChanges` 写入 `NodeFailure.file_changes`（持久化到 `payload.file_changes`）**，随后软删旧行；
+- 同一事务内新建全新 `nodeRunId` 的 `Running` 行：重置自动重试预算（`retry = 0`）、将刚软删的旧 `node_run_id` 追加进 `retry_chain` 延续回滚基线；
+- 派发新会话时，上次判定失败摘要通过 `previous_failure` 注入并受 run 级 `inject_last_failure` 约束；用户显式输入的 `additionalPrompt` 作为 host-only 注入块独立生效、不受 `inject_last_failure` 抑制；
+- 绝不修改上游 `Succeeded` 节点、不撤回上游变量、不中断并行分支；新尝试判定通过后正常推进下游。
+
+### 禁止结果
+
+- 结算为 `Failed` 时漏写 `blockedOutcome.fileChanges` 导致回滚链缺失；直接软删 `Pending` 导致历史失败列表丢失该尝试；或重跑上游已完成节点。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 活跃调试栅栏与过期 `nodeRunId` 拒绝校验 | 待实现阶段补齐 | `Missing` |
+| 单事务先结 `Failed`（携带 `blockedOutcome.fileChanges` 进回滚链）再软删建新行、重置重试预算并延续 `retry_chain` | 待实现阶段补齐 | `Missing` |
+| `previous_failure` 受 `inject_last_failure` 控制、`additionalPrompt` 独立注入且上游与并行分支隔离 | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D4.1、不变量 8。
+
+## Force Completion Escape Hatch And Pending Interaction Guards
+
+### 风险
+
+用户通过普通聊天 prompt 或非 `force` 完成绕过阻塞门禁、携带不合法 `Structured` 输出被强制放行导致下游崩溃，或多窗口旧 `force` 请求放行新一轮未复核产出。
+
+### 前置状态
+
+- 自动 Agent 节点处于 `Pending` 阻塞态，分别构造 `blockedOutcome.outputContractSatisfied == true` 与 `false` 两种场景；
+- 另构造用户发起重试生成新 `nodeRunId` 后，旧窗口仍持旧 `nodeRunId` 发起 `force` 请求的场景。
+
+### 触发
+
+调用 `begin_human_turn`（发送普通人类 prompt）或 `completeWorkflowNode`。
+
+### 必须成立
+
+- `begin_human_turn` 显式校验 `config.interactive == true`，拒绝一切针对非交互阻塞节点的普通人类 prompt（返回 `node_not_awaiting`）；
+- `completeWorkflowNode` 面向阻塞自动节点时要求 `nodeRunId` 必填，并拒绝携带 `confirmInitialTurn: true` 或 `confirmAgentCompletion`（返回 `InvalidRequest`）；
+- 非 `force` 完成请求一律拒绝并返回 `WorkflowNodeIncomplete`（列出 `task_verdict_failed` / `task_verdict_missing` blocker）；
+- `force == true` 在无活跃调试栅栏、`nodeRunId` 匹配当前阻塞行且 `blockedOutcome.outputContractSatisfied == true` 时，按正常完成语义原子提交候选输出及变量、置节点为 `Succeeded`、写入 `payload.completion_forced` 审计（含对应 blocker），再派发下游；
+- `outputContractSatisfied == false` 或 `nodeRunId` 已过期时拒绝 `force`。
+
+### 禁止结果
+
+- 普通 prompt 或非 `force` 请求绕过阻塞门禁；非法结构化输出经 `force` 流入变量池；或过期 `nodeRunId` 放行新一轮尝试。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| `begin_human_turn` 拒绝非交互阻塞节点的普通人类 prompt | 待实现阶段补齐 | `Missing` |
+| `completeWorkflowNode` 对阻塞自动节点的参数约束（`nodeRunId` 必填、拒 `confirm*`、非 `force` 返回 `WorkflowNodeIncomplete`）与过期 `nodeRunId` 拒绝 | 待实现阶段补齐 | `Missing` |
+| `force` 放行校验 `outputContractSatisfied == true`、原子提交 `blockedOutcome` 与 `completion_forced` 审计 | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D4.2、D5、不变量 6、8。
+
+## Restart Recovery Cancellation And Parallel Failure Convergence
+
+### 风险
+
+重启后阻塞态被误判为孤儿失败，或并行在途重启、并行分支失败、阻塞态下取消整次运行时节点与运行状态未正确收敛。
+
+### 前置状态
+
+- 构造四种运行态：① 仅含阻塞自动节点（无其他 `Running` 行）重启；② 含阻塞自动节点与并行 `Running` 行同时重启；③ 运行中另一并行分支失败触发 `fail_run`；④ 含阻塞自动节点的运行收到整次取消请求。
+
+### 触发
+
+应用重启 reconcile、并行分支失败与 `cancel_run` 取消整次运行。
+
+### 必须成立
+
+- 无其他在途 `Running` 行时，`is_awaiting_input` 识别阻塞自动节点并在重启后保留 `Pending` 阻塞态；
+- 存在并行 `Running` 行重启或并行分支失败触发 `fail_run` 时，阻塞行随整图转为 `Failed`；
+- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled` 且不残留有效判定 token。
+
+### 禁止结果
+
+- 无在途 `Running` 行重启时阻塞行被误杀；或取消整次运行后阻塞行仍停留在 `Pending`。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 无在途 `Running` 行重启时 `is_awaiting_input` 保留阻塞态 | 待实现阶段补齐 | `Missing` |
+| 并行在途重启与并行失败 `fail_run` 将阻塞行随整图转为 `Failed` | 待实现阶段补齐 | `Missing` |
+| 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D5、不变量 7。
+
+## Debug Editing Whitelist For Failure Block Criteria
+
+### 风险
+
+局部调试越权开启或删除 `failureBlock`，或调试重算错误地将软删的阻塞尝试写入历史失败尝试列表并污染 `previous_failure` 注入。
+
+### 前置状态
+
+- 构造已开启 `failureBlock` 与未开启 `failureBlock` 的自动 Agent 节点，分别处于运行中或阻塞态。
+
+### 触发
+
+经局部调试提交针对 `/agentConfig/failureBlock/criteria` 或 `/agentConfig/failureBlock` 的 patch 并触发局部重算。
+
+### 必须成立
+
+- 局部调试仅允许对已开启 `failureBlock` 的节点 `replace` `/agentConfig/failureBlock/criteria`，拒绝经局部调试开启或删除 `failureBlock`；
+- 局部调试触发重算时直接软删当前阻塞 `Pending` 行（不结算为 `Failed`），该次被替换的阻塞尝试不进入历史失败尝试列表，也不触发 `previous_failure` 注入。
+
+### 禁止结果
+
+- 局部调试允许新增或删除 `failureBlock`；或调试重算的阻塞行污染历史失败尝试与 `previous_failure`。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 局部调试 `/agentConfig/failureBlock/criteria` 白名单边界（仅 `replace` 已有路径，不支持开启/删除） | 待实现阶段补齐 | `Missing` |
+| 局部调试重算直接软删阻塞 `Pending` 行，不入历史失败列表也不触发 `previous_failure` 注入 | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D4.3、D6.2。
+
+## Payload Only Projection And Privacy Safe Attention Notification
+
+### 风险
+
+运行视图读取投影触发会话或工作区额外 IO、混淆交互停靠与任务阻塞展示态，或桌面通知泄露失败原文、破坏去重规则与偏好开关边界。
+
+### 前置状态
+
+- 工作流包含因 `taskVerdict` 失败或缺失进入 `Pending` 阻塞态的自动 Agent 节点，并带有非空 `reason`、`unmetCriteria` 与候选输出。
+
+### 触发
+
+`park_node_run` 提交阻塞态触发通知发布，以及前端调用 `GetWorkflowRun` 读取运行投影。
+
+### 必须成立
+
+- `GetWorkflowRun` 仅解析持久化 `payload`，不读会话历史、不做模型调用、不做 workspace 扫描；run 级投影仍为等待处理（`AwaitingInput`），节点级通过 `projectNodeStatus` 投影为 `task_blocked`；
+- `AttentionKind::NodeTaskBlocked` 仅在 `park_node_run` 落盘提交后发出，去重 key 为 `node:{node_run_id}:task_blocked`，受「工作流等待参与」开关控制，文案固定且绝不携带 `reason`、`unmetCriteria` 或模型输出文本。
+
+### 禁止结果
+
+- `GetWorkflowRun` 触发会话/模型/workspace 扫描；阻塞自动节点在节点级被投影为 `awaiting_input`；或桌面通知事实/toast 携带判定失败原文。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| `GetWorkflowRun` 纯 `payload` 投影（run 级 `AwaitingInput` / 节点级 `task_blocked`） | 待实现阶段补齐 | `Missing` |
+| `AttentionKind::NodeTaskBlocked` 经 `park_node_run` 落盘后发布、去重 key `node:{node_run_id}:task_blocked`、受「工作流等待参与」开关控制且无隐私泄露 | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D5、D6、不变量 9、10。
