@@ -50,7 +50,7 @@
 | 通知发送失败不回滚或伪造运行状态 | `app_shell::state.data.scheduled-task-events.test`（host 调用失败仅保留历史入口） | `Partial` |
 | 主窗口失焦期间的通知在重新获得焦点后仍保留导航入口 | `app_shell::state.data.scheduled-task-events.test`（`keeps a failed fact's navigation entry until the window is in the foreground again`、`treats a covered window as not in the foreground even though the page stays visible`）、`app_shell::state.data.scheduled-task-startup-surface.test`（补报时窗口不在前台） | `Covered` |
 | 正看着该任务的运行历史时，新的开始、失败、超时、`missed` 仍提醒 | `app_shell::state.data.scheduled-task-events.test`（`still announces a failure while the user is looking at that task's history`）；开始、`missed` 与它共用同一条路径，没有各自的测试 | `Partial` |
-| 同一任务未处理的失败、超时、`missed` 提醒只保留最新一条 | `app_shell::state.data.scheduled-task-startup-surface.test`（`leaves the newest fact of a task as its reminder`） | `Covered` |
+| 同一任务未处理的失败、超时、`missed` 提醒只保留最新一条 | `app_shell::state.data.scheduled-task-startup-surface.test`（`leaves the newest fact of a task as its reminder`，覆盖启动补报时的待补入口替换）；前台应用内 toast 和 Windows 系统通知按任务替换尚无直接证据 | `Partial` |
 | Windows 系统通知点击直接进入会话或定位运行历史 | `app_shell::app-shell-notifications.test`（实时事件和启动补报各一条，点击后打开运行历史）；定时任务的通知没有在安装包上点过 | `Partial` |
 | 用户保留设置页或工作流编辑器离开守卫拒绝导航时，入口保留并重新呈现，不因 toast 已关闭而丢失 | `app_shell::state.data.scheduled-task-events.test`（`keeps both reminders while the user keeps Settings open, and opens their targets once it closes`、会话与运行历史各一条 `… when its draft cannot be saved`） | `Covered` |
 | 升级后首次启动采纳现状，不逐条补报；其后的事实照常通知 | `app_shell::state.data.scheduled-task-startup-surface.test`（首启采纳 + 后续 pass 不回放） | `Partial` |

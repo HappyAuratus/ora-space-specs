@@ -16,7 +16,7 @@
   后（恢复再）成功的两次运行结束，以及该运行结束时它仍有节点等待参与的通知。
 - 必须成立：失焦（含被遮挡）和最小化时发系统通知并排入待补入口；前台但不看目标时发应用内 toast；前台且正看着聊天或工作流目标时
   不提醒；正看着某个运行时不为它的运行结束提醒，补发待补入口时同样跳过，判断只按 `run_id`；定时任务事实在前台时总是发应用内
-  toast，即使正看着该任务的运行历史；同一 `key` 在一个进程内只提醒一次；同一目标的新系统通知、应用内 toast 和待补入口替换旧的；
+  toast，即使正看着该任务的运行历史；同一 `key` 只提醒一次（以前端记住的最近 1,000 个 `key` 为限）；同一目标的新系统通知、应用内 toast 和待补入口替换旧的；
   运行结束按 `run_id` 替换（`Tag` 不含 `failed`），与该运行节点等待参与的通知互不替换，运行结束后节点通知不撤回、待补入口不清理。
 - 禁止结果：主窗口在前台时发系统通知；被遮挡时只发应用内 toast；定时任务通知因正看着目标被静默；同一目标同时存在两条系统通知；
   同一运行同时存在两条运行结束通知；运行结束通知替换或撤回该运行的节点通知；"正看着运行"因 `failed` 不同而判断不同。
@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | 焦点三态分别得到系统通知、应用内 toast、不提醒，焦点取自宿主窗口而非可见性 | `app_shell::state.notifications.reminder-presenter.test`（前台未看目标、正看着目标、失焦三条）、`app_shell::state.data.scheduled-task-events.test`（`treats a covered window as not in the foreground even though the page stays visible`）、`desktop::web.tauri-platform-adapter.test`（主窗口焦点转发） | `Covered` |
 | 正看着定时任务运行历史时，新的开始、失败、超时、`missed` 仍发应用内 toast | `app_shell::state.data.scheduled-task-events.test`（`still announces a failure while the user is looking at that task's history`）、`app_shell::state.notifications.reminder-presenter.test`（`stays silent while looking at a chat or workflow target, but not for scheduled tasks`）；开始、`missed` 没有各自的测试 | `Partial` |
-| 同一 `key` 只提醒一次；同一目标替换（系统通知经 `Tag`/`Group`，应用内经目标） | `app_shell::state.notifications.reminder-presenter.test`（`reminds once per key`、`replaces a target's pending entry with its newest one`）、`ora_desktop::desktop_toast::tests::a_target_maps_to_one_short_tag`、`app_shell::state.data.scheduled-task-startup-surface.test`（`leaves the newest fact of a task as its reminder`） | `Covered` |
+| 同一 `key` 在最近 1,000 个之内只提醒一次；同一目标替换（系统通知经 `Tag`/`Group`，应用内经目标） | `app_shell::state.notifications.reminder-presenter.test`（`reminds once per key`、`remembers the newest 1000 keys, so only an older key can remind again`、`replaces a target's pending entry with its newest one`）、`ora_desktop::desktop_toast::tests::a_target_maps_to_one_short_tag`、`app_shell::state.data.scheduled-task-startup-surface.test`（`leaves the newest fact of a task as its reminder`） | `Covered` |
 | 正看着运行时不为它的结束提醒，补发时跳过；只按 `run_id` 判断 | 尚无 | `Missing` |
 | 同一运行两次结束按运行替换，`Tag` 不含 `failed`；与该运行的节点等待参与通知和待补入口并存、不撤回 | 尚无 | `Missing` |
 | 安装包上同一目标连续两次事实只在通知中心留一条 | ora-space/desktop#938 的安装包实测记录（同一会话两条通知只留较新的一条） | `Covered` |
@@ -61,7 +61,7 @@
 | 运行结束的点击落点：成功到结果；失败到出错执行及其 Loop / Iteration 轮次；旧执行被软删除时按节点、节点不存在或无法归因时到结果，均算导航成功 | 尚无 | `Missing` |
 | 安装包上运行成功与运行失败各点击一次，分别直达结果和出错节点 | 尚无安装包实测记录 | `Missing` |
 | 离开守卫拒绝时（系统通知点击和应用内 toast "查看"两种来源）不切换视图，入口取消标记、保留并重新呈现 | `app_shell::state.notifications.attention-reminders.test`（`does not navigate when the editor refuses to be left or the target is gone`）、`app_shell::state.notifications.reminder-presenter.test`（`keeps the toast when its navigation fails or throws, and closes it once it succeeds`、`shows the toast again when a clicked notification cannot open its target`） | `Covered` |
-| 设置页开着时先经它的提示关闭；用户保留设置页、等待期间目标被删、又点了另一条通知或重新打开设置页时不导航 | `app_shell::state.stores.leave-for-target.test`、`app_shell::state.notifications.attention-reminders.test`（`closes Settings through its own prompt first, and does not navigate when the user keeps it`）、`app_shell::features.settings.settings-dialog.test`（提示的每种答复） | `Covered` |
+| 设置页开着时先经它的提示关闭；用户保留设置页、等待设置页答复期间目标被删，或等待期间又点了另一条通知、重新打开设置页时不导航 | `app_shell::state.stores.leave-for-target.test`、`app_shell::state.notifications.attention-reminders.test`（`closes Settings through its own prompt first, and does not navigate when the user keeps it`）、`app_shell::features.settings.settings-dialog.test`（提示的每种答复） | `Covered` |
 | 回调在点击、关闭、替换、发送失败时释放；第 33 条不注册回调但照常显示 | `ora_desktop::desktop_toast::registry::tests::exactly_32_toasts_hold_callbacks_at_the_same_time`、`…::a_tag_beyond_the_bound_gets_no_slot_until_one_is_released`、`…::a_confirmed_replacement_lets_go_of_the_toast_it_replaced`、`…::a_replacement_that_is_never_shown_hands_the_slot_back`（登记簿）；WinRT 回调接到登记簿没有自动测试，无回调 toast 照常显示见 ora-space/desktop#938 的安装包实测记录 | `Partial` |
 | 安装包上点击屏幕上的 toast 带回最小化或被遮挡的主窗口并直达目标 | ora-space/desktop#938 的安装包实测记录（聊天两种窗口状态；节点一种） | `Covered` |
 
@@ -83,5 +83,5 @@
 | --- | --- | --- |
 | 重获焦点时补出队列中的入口，并跳过已打开、正在导航、正看着的聊天或工作流目标 | `app_shell::state.notifications.reminder-presenter.test`（`sends a system notification while unfocused and shows the entry when focus returns`、`skips pending entries the user is already looking at when focus returns`、`opens a clicked system notification's target without a second toast on refocus`） | `Covered` |
 | 同目标替换、超过 20 条淘汰最旧；运行结束入口按运行替换且与该运行的节点入口并存 | `app_shell::state.notifications.reminder-presenter.test`（`replaces a target's pending entry with its newest one`、`keeps at most 20 pending entries, evicting the oldest`；运行结束入口待登记） | `Partial` |
-| 提醒过超过 32 个别的目标后，点最早的、仍有回调的 toast 仍打开目标 | `app_shell::state.notifications.reminder-presenter.test`（`opens the first target when more than 32 others were notified before its click`、`forgets the oldest click targets beyond 1,000`） | `Covered` |
+| 提醒过超过 32 个别的目标后，点最早的、仍有回调的 toast 仍打开目标，以最近 1,000 个目标为限 | `app_shell::state.notifications.reminder-presenter.test`（`opens the first target when more than 32 others were notified before its click`、`forgets the oldest click targets beyond 1,000`） | `Covered` |
 | 安装包上通知中心点击与无回调 toast 点击的实测记录 | ora-space/desktop#938 的安装包实测记录：两者都不导航，用户回到 Ora 后由应用内入口打开目标；通知中心点击也不带回窗口 | `Covered` |
