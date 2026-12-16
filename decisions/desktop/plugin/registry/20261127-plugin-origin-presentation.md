@@ -4,7 +4,8 @@ status: implemented
 
 # 插件来源展示：后端下发 Plugin Origin 与查询时计算的市场标签
 
-> 历史决策：D4 第 4、5 条和不变量 6 中的 tooltip 内容，以及 D5 第 1、2 条的标签位置，已由
+> 历史决策：D4 第 1、4、5 条和不变量 6 中的 tooltip 内容、完整 canonical URL 的展示范围，以及 D5 第 1、2 条的标签
+> 位置，已由
 > [包含子项的插件展示来源插件](20261216-contained-item-source-presentation.md)修改；其余部分仍然有效。
 
 Desktop 在聊天框 `/` 菜单、设置 → 技能页和插件市场卡片上为每个 Skill / 插件显示来源标签，标签带 tooltip。
