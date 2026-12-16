@@ -5,7 +5,7 @@ status: implemented
 # 桌面通知：后端发布"需要用户处理"事实，按主窗口焦点选择提醒形态，Windows toast 点击直达目标，取代定时任务按可见性提醒
 
 > 历史决策：D1 的事实范围、D2 的发布规则、D4 的"正看着目标"、D5 的内容与点击落点、D7 的开关分类、D9 的发布位置，以及不变量 1、4、5、10
-> 已由[工作流运行结束提醒](20261214-workflow-run-end-attention.md)扩展，新增"运行结束"事实；D1 的事实范围、D2 的去重 key 规则、D5 的文案、D7 的开关分类以及不变量 1 亦已由[自动 Agent 节点任务未达标时阻塞工作流](../core/workflow/20261216-agent-task-verdict-blocking.md)扩展与修改，新增 `AttentionKind::NodeTaskBlocked` 事实及 `node:{node_run_id}:task_blocked` 去重 key；本文其余约定不变，既有事实的规则仍以本文为准。
+> 已由[工作流运行结束提醒](20261214-workflow-run-end-attention.md)扩展，新增"运行结束"事实；D1 的事实范围、D2 的去重 key 规则、D5 的文案、D7 开关分类的覆盖范围以及不变量 1 亦已由[自动 Agent 节点任务未达标时阻塞工作流](../core/workflow/20261216-agent-task-verdict-blocking.md)扩展与修改，新增 `AttentionKind::NodeTaskBlocked` 事实及 `node:{node_run_id}:task_blocked` 去重 key；本文其余约定不变，既有事实的规则仍以本文为准。
 
 Desktop 在任务停下来等用户时主动提醒：聊天会话的回合结束或失败、工作流节点停靠等待参与时，后端在应用事件流上发布一条
 "需要用户处理"事实（attention fact）；前端按主窗口是否获得焦点选择提醒形态——不在前台时发系统通知，在前台但没看着目标时发

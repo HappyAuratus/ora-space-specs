@@ -6,7 +6,7 @@ status: approved
 
 当前 Desktop 工作流中的自动（非交互式）Agent 节点只要回合正常结束（`EndTurn` / `MaxTokens` / `MaxTurnRequests`）并满足输出格式（`Text` / `Structured`）就会自动推进下游，未达到业务目标的产出可能直接流入后续节点。本决策在 `agentConfig` 中为**自动（非交互式）Agent 节点**引入可选的 `failureBlock` 配置（有则开启、无则关闭，仅存自然语言判定标准），并将**语义判定**与**工作流引擎状态控制**解耦：由宿主为该节点注入独立端点暴露的 loopback HTTP MCP 工具 `ora_report_task_verdict`（携带 per-attempt token），Agent 在完成任务后依据自然语言标准自评并回报结构化判定结果；工作流引擎在 attempt 结算后按判定结果执行确定性控制——判定通过且满足输出契约则正常进入 `Succeeded`；判定失败（`failed`）或未提交判定（`missing`，Fail-Closed，无隐藏补问）则停止会话并复用持久化 `Pending` 状态阻塞下游、持久化候选产出。节点级重试先将阻塞行按新 `NodeFailureKind` 结算为 `Failed`（携带阻塞尝试的 `fileChanges`）再软删建新 attempt，复用历史失败尝试列表、`previous_failure` 注入与回滚链；人工放行复用 `completeWorkflowNode` 的 `force` 路径与 `completion_forced` 审计。
 
-本决策处于 `approved` 状态，面向 [ora-space/circus#2006](https://github.com/ora-space/circus/issues/2006)（运行 [ora-space/circus#2012](https://github.com/ora-space/circus/issues/2012)）评审收敛，对应核心测试用例见[自动 Agent 节点任务阻塞用例](../../../../test-cases/desktop/core/workflow/agent-task-verdict-blocking.md)。影响面包括 `crates/application` 图模型与校验、`crates/domain` 宿主能力枚举、`crates/contracts` DTO 与请求契约、`crates/backend` 宿主 MCP server / 执行器 / 启动恢复 / 交互边界校验 / 通知、`crates/db` 阻塞重试事务与局部调试白名单、`packages/workflow-mock` / `packages/workflow-runtime` 以及 `packages/app-shell` 编辑器与运行页；不新增数据库表、列或迁移，不迁移历史运行记录。`agentConfig.schemaVersion` 单调递增且新版本为前一版本的超集；含 `failureBlock` 的图使用本 ADR 分配的新版本号（与 `ora-space/specs#445` 按合入顺序分配：先合入的取 `5`，后合入的取下一个号；下文示例以 `5` 指代），旧版 Desktop 与 Cloud（v3 / Cloud v2-server v3–v4）显式拒绝，不静默剥离。本期**仅覆盖外层平图中的自动（非交互式）Agent 节点**；交互式（HITL）Agent 节点的自然语言验收留待 [ora-space/circus#1158](https://github.com/ora-space/circus/issues/1158) 或另立 ADR，`foreach` / `while` 复合容器内的任务阻塞与 Cloud 端执行不在本决策范围内。
+本决策处于 `approved` 状态，面向 [ora-space/circus#2006](https://github.com/ora-space/circus/issues/2006)（运行 [ora-space/circus#2012](https://github.com/ora-space/circus/issues/2012)）评审收敛，对应核心测试用例见[自动 Agent 节点任务阻塞用例](../../../../test-cases/desktop/core/workflow/agent-task-verdict-blocking.md)。影响面包括 `crates/application` 图模型与校验、`crates/domain` 宿主能力枚举、`crates/contracts` DTO 与请求契约、`crates/backend` 宿主 MCP server / 执行器 / 启动恢复 / 交互边界校验 / 通知、`crates/db` 阻塞重试事务与局部调试白名单、`packages/workflow-mock` / `packages/workflow-runtime` 以及 `packages/app-shell` 编辑器与运行页；不新增数据库表、列或迁移，不迁移历史运行记录。`agentConfig.schemaVersion` 单调递增且新版本为前一版本的超集；含 `failureBlock` 的图固定使用 `agentConfig.schemaVersion: 5`，旧版 Desktop 与 Cloud（v3 / Cloud v2-server v3–v4）显式拒绝，不静默剥离。本期**仅覆盖外层平图中的自动（非交互式）Agent 节点**；交互式（HITL）Agent 节点的自然语言验收留待 [ora-space/circus#1158](https://github.com/ora-space/circus/issues/1158) 或另立 ADR，`foreach` / `while` 复合容器内的任务阻塞与 Cloud 端执行不在本决策范围内。
 
 ## 继承与修改
 
@@ -18,7 +18,7 @@ status: approved
 | 启动清理与孤儿运行收敛（`is_awaiting_input` 只认 `interactive`、`fail_orphaned_run` 有在途行时连带失败所有 `Pending`） | 修改与澄清 | `is_awaiting_input` 扩展识别携带阻塞 `taskVerdict` 的自动 Agent `Pending` 行；当同 run 有其他并行 `Running` 行在途时，沿用 `fail_orphaned_run` 语义将阻塞行随整图置为 `Failed`（可经失败恢复续跑），见 D5 |
 | `begin_human_turn` / `prepare_completion` / 前端 `projectNodeStatus` 默认 `Pending` 即交互节点 | 修改 | `begin_human_turn` 增加显式 `interactive == true` 校验，拒绝普通聊天 prompt 绕过阻塞重试；`prepare_completion` 允许 `force: true`（且 `nodeRunId` 必填、不含 `confirmInitialTurn` / `confirmAgentCompletion`）命中阻塞自动节点，非 `force` 返回 `WorkflowNodeIncomplete`；前端 run 级仍显示为等待处理，节点级对阻塞自动节点派生 `task_blocked` |
 | 显式完成信号 ADR D1 / 不变量 3：宿主完成 MCP 工具仅注入交互式 `completionSignal: agent` 节点，非交互节点不注入 | 扩展 | `SessionHostCapabilities` 新增仅运行期生效的枚举成员 `WorkflowTaskVerdict`（不持久化进 `sessions.host_capabilities`，库列仍记 `'none'`），在宿主 loopback MCP server 拆出独立端点仅暴露 `ora_report_task_verdict`；仅对开启 `failureBlock` 的自动节点注入，不改变 `ora_complete_workflow_step` 与插件 MCP 白名单边界 |
-| 产出物声明 D1 / D7 & 显式完成信号 ADR 落地结果 3：`agentConfig.schemaVersion` 边界为 `3` / `4`，v4 字段要求版本恰好等于 `4` | 扩展 | `agentConfig.schemaVersion` 单调递增，每个新版本为前一版本的超集；引入 `failureBlock` 并与 `ora-space/specs#445` 按合入顺序分配新版本号（先合入取 `5`，后合入取下一个号）；v4 字段接受 `schemaVersion >= 4`，携带 `failureBlock` 要求 `schemaVersion` 不低于本 ADR 分配版本号 |
+| 产出物声明 D1 / D7 & 显式完成信号 ADR 落地结果 3：`agentConfig.schemaVersion` 边界为 `3` / `4`，v4 字段要求版本恰好等于 `4` | 扩展 | `agentConfig.schemaVersion` 单调递增，每个新版本为前一版本的超集；引入 `failureBlock` 并固定使用 `agentConfig.schemaVersion: 5`；v4 字段接受 `schemaVersion >= 4`，携带 `failureBlock` 要求 `schemaVersion >= 5` |
 | 节点重试链（`workflow_run_engine/retry.rs`）：`retry_chain` 仅串联上次人工操作以来的自动重试尝试 | 修改 | 阻塞自动节点的人工重试（`retryBlockedWorkflowNode`）延续既有 `retry_chain`（追加刚软删的旧 `node_run_id`）而不重置链，使整条回滚链仍完整覆盖首次执行前的 pre-node checkpoint |
 | 交互式回合产出恢复（`20261118`）与 Agent 等待策略（`20261123`） | 继承，不变 | 自动节点继续按既有静默超时与 `wait` 限制运行；静默超时耗尽按技术失败走自动重试，不进入任务阻塞态；交互式回合重试语义不受影响 |
 | 局部调试（`20261124`）D2 / D5：Agent 可编辑路径白名单为 `/agentConfig/prompt`、`/agentConfig/executor/modelId`；活跃停稳栅栏阻止其他修改入口 | 扩展 | 仅对已开启 `failureBlock` 的节点开放 `/agentConfig/failureBlock/criteria` 的 `replace` 编辑（不支持开启或删除 `failureBlock`）；阻塞重试与 `force` 放行均携带 `nodeRunId` 并在运行门内检查活跃调试栅栏 |
@@ -49,8 +49,8 @@ status: approved
   - `foreach` 与 `while` 复合容器内的节点暂不支持 `failureBlock`：编辑器 Inspector 中直接灰显禁用并附一行说明，后端图结构校验同步显式拒绝。
 - **版本号递增规则与跨端兼容**：
   - **升版本依据**：既有 `WireAgentConfig` 未加 `deny_unknown_fields`，若停留在 v4，旧版 Desktop 客户端反序列化时会静默丢弃 `failureBlock`，导致本应受门禁保护的节点直接放行下游。因此必须递增 `agentConfig.schemaVersion` 保证旧客户端 fail-closed 显式拒绝。
-  - **单调递增与超集关系**：`agentConfig.schemaVersion` 单调递增，每个新版本都是前一版本的超集。既有 v4 字段（`completion`、`completionSignal`、`autoAcceptAgentCompletion`）的校验改为要求 `schemaVersion >= 4`，携带 `failureBlock` 要求 `schemaVersion` 不低于本 ADR 分配的版本号。
-  - **与 `ora-space/specs#445`（`ora-space/circus#1853` `failBranch`）的版本分配与交互语义**：`agentConfig.schemaVersion` 与 `ora-space/specs#445` 按合入顺序分配——先合入的取 `5`，后合入的取下一个号（`ora-space/specs#445` 采用同一分配规则）。当 `failureBlock` 与 `failBranch` 同时配置在同一自动 Agent 节点时，语义判定未达标进入 `Pending` 阻塞态，不触发 `FailedHandled` / `failBranch`；仅执行期技术故障且自动重试耗尽才走 `FailedHandled` / `failBranch`。
+  - **单调递增与超集关系**：`agentConfig.schemaVersion` 单调递增，每个新版本都是前一版本的超集。既有 v4 字段（`completion`、`completionSignal`、`autoAcceptAgentCompletion`）的校验改为要求 `schemaVersion >= 4`，携带 `failureBlock` 要求 `schemaVersion >= 5`。
+  - **与 `ora-space/specs#445`（`ora-space/circus#1853` `failBranch`）的版本关系与交互语义**：`ora-space/specs#445` 以图文档外层 `schemaVersion: 3` 门禁 `failBranch`，不占用 `agentConfig.schemaVersion`；本 ADR 固定使用 `agentConfig.schemaVersion: 5`，之后其它需要 `agentConfig` 版本门禁的 ADR 取下一个号。当 `failureBlock` 与 `failBranch` 同时配置在同一自动 Agent 节点时，语义判定未达标进入 `Pending` 阻塞态，不触发 `FailedHandled` / `failBranch`；仅执行期技术故障且自动重试耗尽才走 `FailedHandled` / `failBranch`。
   - **与 Cloud 门禁边界**：正式 Cloud 调度继续只接受 v3；Cloud `v2-server` 当前接受 v3/v4，导入或执行更高版本图时同样显式拒绝（fail-closed），不静默剥离 `failureBlock`。
 
 ### D2：独立宿主 MCP 端点与 `ora_report_task_verdict` 工具
@@ -58,7 +58,7 @@ status: approved
 复用 显式完成信号 ADR 的宿主 loopback HTTP MCP server 架构，在不修改插件 MCP 白名单（`SessionMcpSelection::Explicit`）和不侵入用户 `outputContract` 的前提下，为自动 Agent 节点提供独立判定工具：
 
 - **宿主能力与端点拆分（不持久化 `WorkflowTaskVerdict`）**：
-  - `SessionHostCapabilities` 新增成员 `WorkflowTaskVerdict`，**仅用于本次会话创建时的内存 `session_mcp` 视图路由，不写入数据库 `sessions.host_capabilities` 列**（持久化列仍写 `'none'`）。原因：自动 Agent 节点的会话是一次性回合，结束即停止，绝不会像交互式节点那样在重启后经 `ensure_actor` 懒恢复继续发 prompt（`begin_human_turn` 亦显式拒绝非交互节点，重试则新建全新会话）。不持久化该能力可避免修改 `sessions.host_capabilities` 的 `CHECK (host_capabilities IN ('none', 'workflow_completion'))` 约束与新增迁移，旧版二进制解码零报错，且即使极端情况下尝试懒恢复历史会话也会自然降级为无宿主工具（fail-closed）。
+  - `SessionHostCapabilities` 新增成员 `WorkflowTaskVerdict`，**仅用于本次会话创建时的内存 `session_mcp` 视图路由，不写入数据库 `sessions.host_capabilities` 列**（持久化列仍写 `'none'`）。原因：自动 Agent 节点的会话是一次性回合，结束即停止，绝不会像交互式节点那样在重启后经 `actor_for` 懒恢复继续发 prompt（`begin_human_turn` 亦显式拒绝非交互节点，重试则新建全新会话）。不持久化该能力可避免修改 `sessions.host_capabilities` 的 `CHECK (host_capabilities IN ('none', 'workflow_completion'))` 约束与新增迁移，旧版二进制解码零报错，且即使极端情况下尝试懒恢复历史会话也会自然降级为无宿主工具（fail-closed）。
   - 宿主 MCP server 拆出独立路由端点（例如 `/mcp/verdict/{server_token}`），其 `tools/list` 仅返回 `ora_report_task_verdict`，原有 `/mcp/{server_token}` 保持仅返回 `ora_complete_workflow_step`，按能力隔离可见工具。
   - 工具仍为 host-owned 能力，不进入冻结图 `mcps` 或 `SessionMcpSelection::Explicit`。
   - **基础设施 fail-fast**：若宿主 MCP server 初始化或注入失败，按运行期基础设施故障直接报错走自动重试/失败，绝不伪装为模型未提交判定（`missing`）。
@@ -133,7 +133,7 @@ ora_report_task_verdict({
 
 - **事务前置校验（per-run 排他门内单事务）**：
   1. 活跃调试停稳栅栏（`stopping` / `stop_failed`）存在时返回 `workflow_debug_operation_active`。
-  2. 校验 `run.status == Running`、`nodeRunId` 指向当前未删除阻塞行（`status == Pending`、非交互自动 Agent 节点、存在 `payload.taskVerdict` 且 `status` 为 `failed` 或 `missing`）；否则返回冲突错误要求刷新。
+  2. 校验 `run.status == Running`、`nodeRunId` 指向当前未删除阻塞行（`status == Pending`、非交互自动 Agent 节点、存在 `payload.taskVerdict` 且 `status` 为 `failed` 或 `missing`）；否则返回 `WorkflowNodeNotAwaitingInput` 要求刷新。
   3. `additionalPrompt` 可选（去首尾空白后为空视为未提供；长度上限 4000 字符）。
 - **先结 `Failed` 再软删建新行（复用现有三套原语）**：
   1. 新增两个 `NodeFailureKind`：`TaskVerdictFailed` 与 `TaskVerdictMissing`（`auto_retry() == false`、`inject_into_prompt() == true`）。
@@ -169,8 +169,9 @@ ora_report_task_verdict({
 | `workflow/run/engine.rs`（`is_awaiting_input`）：要求 `status == Pending && session_id.is_some() && interactive == true` | 扩展识别：`status == Pending && node_type == "agent" && !interactive && failureBlock 已开启 && payload.taskVerdict 为 failed/missing` 同样视为合法停靠（不要求 `session_id.is_some()`） |
 | `workflow_run_engine/failure_detail.rs`（`fail_orphaned_run`）：有在途 `Running` 行时连带失败所有 `Pending` 行 | **明确继承此行为**：无其他在途 `Running` 行时，重启后保留阻塞自动节点为 `Pending`；当同 run 有其他并行分支处于 `Running` 时，重启按既有 `fail_orphaned_run` 将阻塞行与整图一并记为 `InterruptedByRestart`（`Failed`），用户可经 `resumeWorkflowRunFromFailure` 恢复 |
 | `workflow_run_engine/finish.rs`（`fail_run`）：运行失败时连带失败所有 `Pending` 行 | **明确继承此行为**：运行期间其他并行分支失败导致整图失败时，`fail_run` 连带将阻塞中的自动节点置为 `Failed` |
+| `workflow_run_engine/cancel.rs`（`cancel_run`）：取消运行时批量取消 `status IN (0, 1)` 行 | **明确继承此行为**：阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled`（并确保不残留有效判定 token） |
 | `packages/workflow-runtime/src/run-projection.ts`（`projectNodeStatus`）：无条件把 `pending` 映射为 `awaiting_input` | run 级仍显示为等待处理（`AwaitingInput`）；节点级当 `status === "pending"` 且存在未通过/缺失 `taskVerdict`（非交互节点）时，投影为独立展示态 `task_blocked`；交互节点保持 `awaiting_input` |
-| **旧版本二进制降级** | 旧版 Desktop 不认识更高版本的 `agentConfig.schemaVersion`，启动 reconcile 解析冻结图失败时会记录错误并跳过该 run（`workflow/run/engine.rs`），run 停留在 `Running`、阻塞行停留在 `Pending`，不会被判成 `InterruptedByRestart`，也绝不会静默放行 |
+| **旧版本二进制降级** | 旧版 Desktop 不认识 `agentConfig.schemaVersion: 5`：无其他在途 `Running` 行时，旧版启动清理跳过该 run，run 停留在 `Running`、阻塞行停留在 `Pending`；只要同一 run 里还有其他 `Running` 行，旧版启动清理在解析不了冻结图时即按 `FailRun` 让整个 run 失败（`workflow/run/recovery.rs`），两种情况下都绝不会静默放行 |
 
 ### D6：桌面通知（`AttentionRequired`）与运行页前端展示
 
@@ -196,12 +197,12 @@ ora_report_task_verdict({
 ## 不变量
 
 1. 未配置 `failureBlock` 的自动 Agent 节点行为与升级前完全一致，不注入 `ora_report_task_verdict`，不生成判定 token，不改变 `schemaVersion`。
-2. `agentConfig.schemaVersion` 单调递增且每个新版本为前一版本的超集；低于本 ADR 分配版本号时携带 `failureBlock`、`criteria` 为空、`interactive: true` 与 `failureBlock` 组合，以及在 `foreach`/`while` 容器内携带 `failureBlock`，均在图校验阶段被拒绝；关闭开关时直接移除 `failureBlock` 字段。
+2. `agentConfig.schemaVersion` 单调递增且每个新版本为前一版本的超集；`schemaVersion < 5` 时携带 `failureBlock`、`criteria` 为空、`interactive: true` 与 `failureBlock` 组合，以及在 `foreach`/`while` 容器内携带 `failureBlock`，均在图校验阶段被拒绝；关闭开关时直接移除 `failureBlock` 字段。
 3. `ora_report_task_verdict` 经独立宿主 MCP 端点暴露，由仅运行期生效的 `SessionHostCapabilities::WorkflowTaskVerdict` 授权（不持久化进 `sessions.host_capabilities`，不修改 DB `CHECK` 约束），不进入 `SessionMcpSelection::Explicit`，不修改插件 MCP 白名单，不污染用户 `outputContract` 或业务输出变量；宿主 MCP 注入失败直接按运行期故障报错，不伪装为 `missing`。
 4. 判定回报严格绑定单次物理发送签发的 `(nodeRunId, attemptId)` token；跨节点、旧 attempt、已结束/已取消节点的调用一律拒绝；非法调用不覆盖此前已接受的合法判定；结算时原子封存最终判定并撤销 token。
 5. 开启 `failureBlock` 的自动 Agent 节点不做隐藏补问或隐藏自动重试；正常回合（`EndTurn` / `MaxTokens` / `MaxTurnRequests`）收到 `passed == false` 优先于 `outputContract` 失败处理并进入阻塞态，缺判定按 Fail-Closed 进入 `missing` 阻塞态，均持久化 `payload.blockedOutcome` 且不提前写入变量池。
 6. 无论正常推进还是人工 `force` 放行，流入下游前均须满足 `outputContract`；自动节点阻塞态时 `begin_human_turn` 一律拒绝普通人类聊天 prompt，`prepare_completion` 要求 `nodeRunId` 必填、拒绝 `confirmInitialTurn` / `confirmAgentCompletion`（返回 `InvalidRequest`），非 `force` 一律返回 `WorkflowNodeIncomplete`。
-7. 自动 Agent 节点进入阻塞态时不阻塞无依赖的并行分支，不触发 `finish_run`；当同 run 无其他在途 `Running` 行时，重启后保留阻塞态；当同 run 存在并行 `Running` 行重启或并行分支失败触发 `fail_run` 时，阻塞行随整图转为 `Failed`。
+7. 自动 Agent 节点进入阻塞态时不阻塞无依赖的并行分支，不触发 `finish_run`；当同 run 无其他在途 `Running` 行时，重启后保留阻塞态；当同 run 存在并行 `Running` 行重启或并行分支失败触发 `fail_run` 时，阻塞行随整图转为 `Failed`；阻塞态下取消整次运行时，阻塞行随整图置为 `Cancelled`。
 8. `retryBlockedWorkflowNode` 与 `completeWorkflowNode(force)` 均严格校验 `nodeRunId` 与活跃调试栅栏；重试在单事务内先将旧阻塞行以 `TaskVerdictFailed` / `TaskVerdictMissing` 结算为 `Failed`（携带 `blockedOutcome.fileChanges` 写入 `payload.file_changes` 以保回滚链完整）再软删建新行（重置自动重试预算、延续 `retry_chain` 基线、复用受 `inject_last_failure` 控制的 `previous_failure` 注入并独立注入 `additionalPrompt`），绝不重跑上游已完成节点或撤回上游变量；`force` 放行按正常完成语义提交 `blockedOutcome` 并写 `completion_forced` 审计。
 9. `GetWorkflowRun` 读取投影仅解析持久化 `payload`，不读会话历史、不做模型调用、不做 workspace 扫描。
 10. `AttentionKind::NodeTaskBlocked` 仅在 `park_node_run` 落盘提交后发出，去重 key 为 `node:{node_run_id}:task_blocked`，受「工作流等待参与」开关控制，且绝不携带 `reason`、`unmetCriteria` 或模型输出文本。
@@ -242,7 +243,7 @@ ora_report_task_verdict({
 按可独立验收的阶段拆分：
 
 1. **阶段 1（本运行：ADR 评审）**：本 ADR 经评审收敛为 `approved`，并在 `specs/test-cases/desktop/core/workflow/` 补充对应核心测试用例。行为不变。
-2. **阶段 2A（图契约、校验与局部调试白名单）**：落地 `agentConfig.failureBlock`、递增 `agentConfig.schemaVersion`（按合入顺序分配版本号，超集兼容）、交互节点/容器内拒绝校验、导入导出兼容以及局部调试 `/agentConfig/failureBlock/criteria` 白名单。完成条件：前后端 schema/codec/transfer/debug 单测全绿，未配置 `failureBlock` 的既有图行为零变化。
+2. **阶段 2A（图契约、校验与局部调试白名单）**：落地 `agentConfig.failureBlock`、`agentConfig.schemaVersion: 5`（单调递增、超集兼容）、交互节点/容器内拒绝校验、导入导出兼容以及局部调试 `/agentConfig/failureBlock/criteria` 白名单。完成条件：前后端 schema/codec/transfer/debug 单测全绿，未配置 `failureBlock` 的既有图行为零变化。
 3. **阶段 2B（宿主 MCP 判定端点与执行结算）**：新增仅运行期生效的 `SessionHostCapabilities::WorkflowTaskVerdict`（不改 DB 迁移）、独立端点 `/mcp/verdict/{server_token}`、`ora_report_task_verdict` 原子封存与撤销，以及自动节点（覆盖 `EndTurn` / `MaxTokens` / `MaxTurnRequests`）`passed == false` 优先结算、持久化 `payload.taskVerdict` / `payload.blockedOutcome` 经 `park_node_run` 进入 `Pending`。完成条件：后端集成测试覆盖通过、失败、缺失、非法调用隔离、MCP 注入失败与输出契约优先顺序。
 4. **阶段 2C（阻塞恢复、放行、重启收口与通知）**：收口 `begin_human_turn` / `prepare_completion` / `is_awaiting_input`；落地 `retryBlockedWorkflowNode`（先结 `Failed` 并写入 `blockedOutcome.fileChanges`、软删建新行、重置自动重试预算、延续 `retry_chain`、复用受 `inject_last_failure` 控制的 `previous_failure` 注入）、`completeWorkflowNode(force)` 放行提交 `blockedOutcome` 与 `AttentionKind::NodeTaskBlocked` 发布。完成条件：后端集成测试覆盖重试恢复、回滚链文件变更汇总、跨重启保留、并行在途重启失败、并行分支失败连带失败、防普通 prompt 绕过与防多窗口过期 `force`。
 5. **阶段 2D（前端编辑器与运行页 UI）**：落地编辑器开关与判定标准输入（含交互/容器灰显禁用）、`projectNodeStatus` 的 `task_blocked` 投影、Trust UI 通过摘要与阻塞卡片（重试 + 补充提示词 + 二次确认 `force`）以及 toast 文案。完成条件：前端单测与运行页组件测试全绿。

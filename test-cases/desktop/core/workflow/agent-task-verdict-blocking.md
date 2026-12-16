@@ -11,7 +11,7 @@
 ### 前置状态
 
 - 构造外层平图自动 Agent 节点、交互式 Agent 节点（`interactive: true`）以及 `foreach` / `while` 容器内自动 Agent 节点；
-- 分别构造携带 `failureBlock` 但 `agentConfig.schemaVersion` 低于本 ADR 分配版本号的图、携带空或超长 `criteria` 的图，以及同时包含 v4 字段与高版本 `schemaVersion` 的图。
+- 分别构造携带 `failureBlock` 但 `agentConfig.schemaVersion < 5` 的图、携带空或超长 `criteria` 的图，以及同时包含 v4 字段与 `schemaVersion: 5` 的图。
 
 ### 触发
 
@@ -20,8 +20,8 @@
 ### 必须成立
 
 - 未配置 `failureBlock` 的自动节点保持既有行为与版本号，不触发任何新门禁；
-- `criteria` 去首尾空白为空或超过 4000 字符、版本号低于本 ADR 分配版本号却携带 `failureBlock`、`interactive: true` 与 `failureBlock` 组合、以及 `foreach`/`while` 容器内携带 `failureBlock` 均在图校验阶段被显式拒绝；
-- `agentConfig.schemaVersion` 按超集兼容校验：既有 v4 字段在新版本号下继续合法；
+- `criteria` 去首尾空白为空或超过 4000 字符、`schemaVersion < 5` 却携带 `failureBlock`、`interactive: true` 与 `failureBlock` 组合、以及 `foreach`/`while` 容器内携带 `failureBlock` 均在图校验阶段被显式拒绝；
+- `agentConfig.schemaVersion` 按超集兼容校验：既有 v4 字段在 `schemaVersion: 5` 下继续合法；
 - 关闭开关时直接移除 `failureBlock` 字段，不持久化 `{ enabled: false }` 等半残对象。
 
 ### 禁止结果
@@ -33,7 +33,7 @@
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
 | `failureBlock` 字段与 `criteria` 合法性校验（非空、长度上限、关闭移除） | 待实现阶段补齐 | `Missing` |
-| `agentConfig.schemaVersion` 超集兼容与低版本携带 `failureBlock` 拒绝 | 待实现阶段补齐 | `Missing` |
+| `agentConfig.schemaVersion: 5` 超集兼容与低版本（`< 5`）携带 `failureBlock` 拒绝 | 待实现阶段补齐 | `Missing` |
 | `interactive: true` 与 `foreach`/`while` 容器内配置 `failureBlock` 在前后端被拒绝 | 待实现阶段补齐 | `Missing` |
 
 ### 决策依据
@@ -57,6 +57,7 @@
 
 ### 必须成立
 
+- 未配置 `failureBlock` 的自动 Agent 节点不注入 `ora_report_task_verdict`、不签发判定 token，行为与升级前完全一致；
 - 开启 `failureBlock` 的自动节点会话仅在本次启动的内存 `session_mcp` 视图中以 `SessionHostCapabilities::WorkflowTaskVerdict` 暴露独立端点（仅返回 `ora_report_task_verdict`），持久化 `sessions.host_capabilities` 列保持 `'none'`，不修改 DB `CHECK` 约束；
 - `ora_report_task_verdict` 不进入 `SessionMcpSelection::Explicit`，不污染插件 MCP 白名单与用户 `outputContract`；
 - 宿主 MCP 初始化或注入失败按运行期基础设施故障报错走自动重试/失败，绝不伪装为 `missing`；
@@ -71,13 +72,14 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
+| 未配置 `failureBlock` 的自动 Agent 节点不注入 `ora_report_task_verdict` 且不签发判定 token | 待实现阶段补齐 | `Missing` |
 | `WorkflowTaskVerdict` 仅运行期生效、独立端点隔离且不持久化进 `sessions.host_capabilities` | 待实现阶段补齐 | `Missing` |
 | 宿主 MCP 初始化/注入失败 fail-fast 走运行期故障而不伪装为 `missing` | 待实现阶段补齐 | `Missing` |
 | per-attempt token 绑定、多次合法覆盖、非法调用隔离与结算原子封存撤销 | 待实现阶段补齐 | `Missing` |
 
 ### 决策依据
 
-[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D2、不变量 3、4。
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D2、不变量 1、3、4。
 
 ## Verdict Blocking State Machine And Fail Closed Settlement
 
@@ -135,7 +137,7 @@
 
 ### 必须成立
 
-- 活跃调试栅栏存在时拒绝并返回 `workflow_debug_operation_active`；`nodeRunId` 过期或非阻塞行时返回冲突错误；
+- 活跃调试栅栏存在时拒绝并返回 `workflow_debug_operation_active`；`nodeRunId` 过期或非阻塞行时返回 `WorkflowNodeNotAwaitingInput` 要求刷新；
 - 事务内先以 `TaskVerdictFailed` / `TaskVerdictMissing`（`auto_retry() == false`、`inject_into_prompt() == true`）调用 `persist_failed_node_run` 结算为 `Failed`，并**将 `blockedOutcome.fileChanges` 写入 `NodeFailure.file_changes`（持久化到 `payload.file_changes`）**，随后软删旧行；
 - 同一事务内新建全新 `nodeRunId` 的 `Running` 行：重置自动重试预算（`retry = 0`）、将刚软删的旧 `node_run_id` 追加进 `retry_chain` 延续回滚基线；
 - 派发新会话时，上次判定失败摘要通过 `previous_failure` 注入并受 run 级 `inject_last_failure` 约束；用户显式输入的 `additionalPrompt` 作为 host-only 注入块独立生效、不受 `inject_last_failure` 抑制；
@@ -196,41 +198,106 @@
 
 [自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D4.2、D5、不变量 6、8。
 
-## Restart Recovery Debug Editing And Attention Projection
+## Restart Recovery Cancellation And Parallel Failure Convergence
 
 ### 风险
 
-重启后阻塞态被误判为孤儿失败、并行在途重启或并行分支失败后状态未收敛、局部调试越权开关 `failureBlock`、读取投影触发额外 IO，或桌面通知泄露失败原文/破坏去重。
+重启后阻塞态被误判为孤儿失败，或并行在途重启、并行分支失败、阻塞态下取消整次运行时节点与运行状态未正确收敛。
 
 ### 前置状态
 
-- 构造三种运行态：① 仅含阻塞自动节点（无其他 `Running` 行）重启；② 含阻塞自动节点与并行 `Running` 行同时重启；③ 运行中另一并行分支失败触发 `fail_run`；
-- 构造针对已开启/未开启 `failureBlock` 节点的局部调试 patch，以及触发阻塞停靠时的通知与运行视图投影。
+- 构造四种运行态：① 仅含阻塞自动节点（无其他 `Running` 行）重启；② 含阻塞自动节点与并行 `Running` 行同时重启；③ 运行中另一并行分支失败触发 `fail_run`；④ 含阻塞自动节点的运行收到整次取消请求。
 
 ### 触发
 
-应用重启 reconcile、并行分支失败、局部调试修改与重算、`GetWorkflowRun` 读取与 `park_node_run` 提交。
+应用重启 reconcile、并行分支失败与 `cancel_run` 取消整次运行。
 
 ### 必须成立
 
-- 无其他在途 `Running` 行时，`is_awaiting_input` 识别阻塞自动节点并在重启后保留 `Pending` 阻塞态；存在并行 `Running` 行重启或并行分支失败触发 `fail_run` 时，阻塞行随整图转为 `Failed`；
-- 局部调试仅允许对已开启 `failureBlock` 的节点 `replace` `/agentConfig/failureBlock/criteria`，拒绝经局部调试开启或删除 `failureBlock`；调试重算直接软删阻塞 `Pending` 行，不计入历史失败尝试、不触发 `previous_failure` 注入；
-- `GetWorkflowRun` 仅解析持久化 `payload`，不读会话历史、不做模型调用、不做 workspace 扫描；run 级投影仍为等待处理（`AwaitingInput`），节点级投影为 `task_blocked`；
-- `AttentionKind::NodeTaskBlocked` 仅在 `park_node_run` 落盘提交后发出，去重 key 为 `node:{node_run_id}:task_blocked`，受「工作流等待参与」开关控制，文案固定且绝不携带 `reason`、`unmetCriteria` 或模型输出文本。
+- 无其他在途 `Running` 行时，`is_awaiting_input` 识别阻塞自动节点并在重启后保留 `Pending` 阻塞态；
+- 存在并行 `Running` 行重启或并行分支失败触发 `fail_run` 时，阻塞行随整图转为 `Failed`；
+- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled` 且不残留有效判定 token。
 
 ### 禁止结果
 
-- 无在途 `Running` 行重启时阻塞行被误杀；局部调试允许新增/删除 `failureBlock`；或桌面通知事实/toast 携带判定失败原文。
+- 无在途 `Running` 行重启时阻塞行被误杀；或取消整次运行后阻塞行仍停留在 `Pending`。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 重启 `is_awaiting_input` 保留阻塞态、并行在途重启与并行失败 `fail_run` 连带转 `Failed` | 待实现阶段补齐 | `Missing` |
-| 局部调试 `/agentConfig/failureBlock/criteria` 白名单边界（仅 `replace` 已有路径，不支持开启/删除）与软删不入失败历史 | 待实现阶段补齐 | `Missing` |
+| 无在途 `Running` 行重启时 `is_awaiting_input` 保留阻塞态 | 待实现阶段补齐 | `Missing` |
+| 并行在途重启与并行失败 `fail_run` 将阻塞行随整图转为 `Failed` | 待实现阶段补齐 | `Missing` |
+| 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D5、不变量 7。
+
+## Debug Editing Whitelist For Failure Block Criteria
+
+### 风险
+
+局部调试越权开启或删除 `failureBlock`，或调试重算错误地将软删的阻塞尝试写入历史失败尝试列表并污染 `previous_failure` 注入。
+
+### 前置状态
+
+- 构造已开启 `failureBlock` 与未开启 `failureBlock` 的自动 Agent 节点，分别处于运行中或阻塞态。
+
+### 触发
+
+经局部调试提交针对 `/agentConfig/failureBlock/criteria` 或 `/agentConfig/failureBlock` 的 patch 并触发局部重算。
+
+### 必须成立
+
+- 局部调试仅允许对已开启 `failureBlock` 的节点 `replace` `/agentConfig/failureBlock/criteria`，拒绝经局部调试开启或删除 `failureBlock`；
+- 局部调试触发重算时直接软删当前阻塞 `Pending` 行（不结算为 `Failed`），该次被替换的阻塞尝试不进入历史失败尝试列表，也不触发 `previous_failure` 注入。
+
+### 禁止结果
+
+- 局部调试允许新增或删除 `failureBlock`；或调试重算的阻塞行污染历史失败尝试与 `previous_failure`。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| 局部调试 `/agentConfig/failureBlock/criteria` 白名单边界（仅 `replace` 已有路径，不支持开启/删除） | 待实现阶段补齐 | `Missing` |
+| 局部调试重算直接软删阻塞 `Pending` 行，不入历史失败列表也不触发 `previous_failure` 注入 | 待实现阶段补齐 | `Missing` |
+
+### 决策依据
+
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D4.3、D6.2。
+
+## Payload Only Projection And Privacy Safe Attention Notification
+
+### 风险
+
+运行视图读取投影触发会话或工作区额外 IO、混淆交互停靠与任务阻塞展示态，或桌面通知泄露失败原文、破坏去重规则与偏好开关边界。
+
+### 前置状态
+
+- 工作流包含因 `taskVerdict` 失败或缺失进入 `Pending` 阻塞态的自动 Agent 节点，并带有非空 `reason`、`unmetCriteria` 与候选输出。
+
+### 触发
+
+`park_node_run` 提交阻塞态触发通知发布，以及前端调用 `GetWorkflowRun` 读取运行投影。
+
+### 必须成立
+
+- `GetWorkflowRun` 仅解析持久化 `payload`，不读会话历史、不做模型调用、不做 workspace 扫描；run 级投影仍为等待处理（`AwaitingInput`），节点级通过 `projectNodeStatus` 投影为 `task_blocked`；
+- `AttentionKind::NodeTaskBlocked` 仅在 `park_node_run` 落盘提交后发出，去重 key 为 `node:{node_run_id}:task_blocked`，受「工作流等待参与」开关控制，文案固定且绝不携带 `reason`、`unmetCriteria` 或模型输出文本。
+
+### 禁止结果
+
+- `GetWorkflowRun` 触发会话/模型/workspace 扫描；阻塞自动节点在节点级被投影为 `awaiting_input`；或桌面通知事实/toast 携带判定失败原文。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
 | `GetWorkflowRun` 纯 `payload` 投影（run 级 `AwaitingInput` / 节点级 `task_blocked`） | 待实现阶段补齐 | `Missing` |
 | `AttentionKind::NodeTaskBlocked` 经 `park_node_run` 落盘后发布、去重 key `node:{node_run_id}:task_blocked`、受「工作流等待参与」开关控制且无隐私泄露 | 待实现阶段补齐 | `Missing` |
 
 ### 决策依据
 
-[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D4.3、D5、D6、不变量 7、9、10。
+[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md) D5、D6、不变量 9、10。
