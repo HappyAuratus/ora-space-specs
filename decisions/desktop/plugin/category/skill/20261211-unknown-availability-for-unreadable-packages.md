@@ -105,7 +105,6 @@ status: implemented
 - 仍按二值处理 `availability` 的消费方（工作流编辑器、导入提示）会把 `unknown` 显示成“不可用”，由 ora-space/circus#1920 跟踪。
 - 导入预检里一个不可读的同名包会让整批候选失败，由 ora-space/circus#1921 跟踪。
 - 启动对账删除未入库目录失败时仍会中止并留下删了一半的目录，早于本 ADR，由 ora-space/circus#1922 跟踪。
-- 设置页列表重新请求失败时重试入口消失，由 ora-space/circus#1919 跟踪。
 
 ## 落地顺序
 
