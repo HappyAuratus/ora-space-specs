@@ -17,8 +17,8 @@ status: approved
 - 正看着该运行时不提醒（D4）。
 - 设置里"聊天与工作流提醒"下多出"工作流运行结束"开关（D5）。
 
-本文为 `approved`。它依据 owner 在 ora-space/circus#1961 的结论起草，由 ora-space/circus#1964 承接落地。根决策保持 `approved`，
-其实现（ora-space/circus#1941）按原范围继续；本文只修改下面"继承与修改"中标为修改的部分。owner 在 ora-space/specs#429 的两轮评审
+本文为 `approved`。它依据 owner 在 ora-space/circus#1961 的结论起草，由 ora-space/circus#1964 承接落地。根决策已由
+ora-space/circus#1941 落地；本文只修改下面"继承与修改"中标为修改的部分。owner 在 ora-space/specs#429 的两轮评审
 （结论记在 ora-space/circus#1965）对照 desktop `8086805a` 核对后定下：
 
 1. **启动阶段按来源排除**：整个启动清扫（`run_workflow_run_boot_sweep`，含 `recover_stopping`）提交的终态都不提醒，不按失败类别判断（D1、D2）。
