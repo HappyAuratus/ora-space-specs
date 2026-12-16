@@ -31,6 +31,7 @@ Codex 还会先把正文里的 `$<名称>` 展开成它自己的同名 Skill。
   路径。
 - 发给 Agent 的正文中，选中的提及写成 `[skill <序号>: <名称>]`，与 `<selected_skills>` 中的标记一致。
 - 手打的 `$<名称>`、同名普通词和代码中的 `$<名称>` 原样保留。
+- 正文缺少标记或顺序不符时，后端拒绝请求。
 - 自动重连后的重发携带同样的选择。
 - 真实 Agent 执行用户选中的那一个，即使它自己的目录里有同名 Skill。
 
@@ -47,8 +48,9 @@ Codex 还会先把正文里的 `$<名称>` 展开成它自己的同名 Skill。
 | --- | --- | --- |
 | 标签保存 Catalog ID，草稿恢复和富文本复制后仍在 | 复制：`packages/app-shell/src/features/editor/composer-editor.test.tsx` `keeps a picked Skill's identity through an HTML copy`；切换会话后恢复草稿：`packages/app-shell/src/features/chat/chat-view.test.tsx` `parks text, image and pick on the conversation they were sent from`。没有断言重启应用后的草稿 | `Partial` |
 | 选择按出现顺序进入发送请求，标记只改写带 ID 的提及 | `packages/editor/tests/composer.test.ts` `documentSkillPicks marks only picked mentions and lists them in order`；新会话与已有会话的完整请求：`packages/app-shell/src/features/workspace/workspace-view.test.tsx` `sends the pick from a new chat and from an existing one`；交互节点：`packages/app-shell/src/features/workflow-run/run-node-session-chat.test.tsx` `forwards picked Skills with the marked text and the role's content` | `Covered` |
-| 后端按精确 ID 解析当前路径，同名时按顺序对应，升级后用新路径 | `crates/backend/src/session/selected_skills/tests.rs` `namesakes_reach_the_agent_as_their_own_paths_in_mention_order`、`a_pick_follows_its_plugin_to_the_upgraded_version`、`refuses_a_prompt_that_does_not_mark_its_picks_in_order`；Agent 实际收到的内容：`e2e/tests/desktop/core/session/tests/selected_skills.rs` `picked_namesakes_reach_the_agent_by_path_and_stay_out_of_history` | `Covered` |
-| 自动重连后重发携带同样的选择，后端重新解析，重连前插件已升级时使用新路径 | 重发：`packages/chat/tests/store.test.ts` `sends the picked Skills with the prompt and again after a re-attach`；按当前版本解析见上一行。没有一个用例连起断线、升级和重发 | `Partial` |
+| 后端按精确 ID 解析当前路径，同名时按顺序对应，升级后用新路径 | `crates/backend/src/session/selected_skills/tests.rs` `namesakes_reach_the_agent_as_their_own_paths_in_mention_order`、`a_pick_follows_its_plugin_to_the_upgraded_version`；Agent 实际收到的内容：`e2e/tests/desktop/core/session/tests/selected_skills.rs` `picked_namesakes_reach_the_agent_by_path_and_stay_out_of_history` | `Covered` |
+| 正文没有按顺序带有所选 Skill 的标记时，后端拒绝请求 | `crates/backend/src/session/selected_skills/tests.rs` `refuses_a_prompt_that_does_not_mark_its_picks_in_order` | `Covered` |
+| 自动重连后重发携带同样的选择，后端重新解析，重连前插件已升级时使用新路径 | 重发：`packages/chat/tests/store.test.ts` `sends the picked Skills with the prompt and again after a re-attach`；按当前版本解析：`crates/backend/src/session/selected_skills/tests.rs` `a_pick_follows_its_plugin_to_the_upgraded_version`。没有一个用例连起断线、升级和重发 | `Partial` |
 | provider 重建后的重试沿用已解析的文本块，即使期间插件升级也不重新解析 | `crates/agent-runtime/src/skill_catalog_runtime_tests.rs` `stale_load_prompt_failure_rebuilds_and_resends_full_catalog` 断言重试原样带上接受时的文本块；期间没有升级插件 | `Partial` |
 | 不带选择的消息不追加 `<selected_skills>`，用户正文不变，历史转录仍按 D2 第 5 条改写 | `crates/backend/src/session/selected_skills/tests.rs` `leaves_messages_without_picks_alone`；转录改写见下文 | `Covered` |
 | 真实的 Claude Code、Codex、OpenCode 会话执行选中的 Skill，Codex 不误用自己的同名 Skill | 人工检查：三种 Agent 分别选本地的、选插件的、在一条消息里先后选两个，都执行选中的；没有自动化证据 | `Partial` |
