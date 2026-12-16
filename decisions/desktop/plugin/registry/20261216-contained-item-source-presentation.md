@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 包含子项的插件展示来源插件：名称优先，来源另起一行
@@ -8,10 +8,10 @@ status: approved
 由集合包带入的插件写集合包名，市场工作流写来源插件名。名称独占一行，来源放在下一行；文字被截断时，
 悬停能看到完整内容。tooltip 因此从“只有类型和说明”改为“完整来源 + 说明”。
 
-本决策处于 `approved`，核心用例见
-[包含子项的插件展示来源插件用例](../../../../test-cases/desktop/plugin/registry/contained-item-source-presentation.md)。
-涉及 desktop 的 `packages/app-shell`（来源标签、`/` 菜单、技能页、插件市场、
-已安装插件列表、集合包区、工作流编辑器与工作流列表）和 `packages/workflow-mock`（选项的名称与来源分段）。
+本决策为 `implemented`：desktop 已按本文实现，并以
+[包含子项的插件展示来源插件用例](../../../../test-cases/desktop/plugin/registry/contained-item-source-presentation.md)登记直接证据。
+涉及 desktop 的 `packages/app-shell`（来源标签、`/` 菜单、技能页、插件市场、已安装插件列表、集合包区、工作流编辑器与
+工作流列表）和 `packages/workflow-mock`（选项的名称与来源分段）。
 
 - **不改变**：`PluginOrigin` 契约、市场标签的后端计算、namespace 与 Canonical Plugin ID 的身份语义、集合包所有权日志，
   以及工作流 Skill 绑定与解析规则。
@@ -68,7 +68,8 @@ status: approved
 ### D3：被截断的文字都能看到全文
 
 1. 来源标签的 tooltip 先写完整来源，再写来源说明。
-2. `/` 菜单的 Skill 行只有一个 tooltip，显示在菜单侧边，依次写全名、用途、完整来源和说明。
+2. `/` 菜单的 Skill 行只有一个 tooltip，显示在菜单侧边，依次写全名、用途、完整来源和说明。用途过长时在 tooltip
+   内滚动，来源始终可见。
 3. 其他可能被截断的名称和说明，只在确实被截断时才弹出全文；工作流列表与运行菜单沿用原生 `title`。
 4. tooltip 不显示带协议的 URL；完整 canonical URL 只在插件详情，以及查不到市场信息的集合包（D4 第 4 条）中显示。
 
