@@ -74,11 +74,12 @@ ora_report_task_verdict({
   - 工具仍为 host-owned 能力，不进入冻结图 `mcps` 或 `SessionMcpSelection::Explicit`，不改变「空集合不注入任何插件 MCP」的不变量。
   - **基础设施 fail-fast**：若宿主 loopback MCP server 初始化或向会话注入能力失败，直接按运行期基础设施故障报错，绝不伪装为模型漏调（`missing`）误导用户反复重试。
 - **Stale Verdict Invalidation（工具副作用失效保护）**：
-  - 同一 attempt 内，若 Agent 在调用 `ora_report_task_verdict` 之后又执行了任何**非判定类工具调用**（写文件、执行命令、调用其他 MCP 等），此前记录的 verdict 立即标记为 **stale（过期失效）**，防止「先报 `passed: true` 再改坏文件却被误放行」。
-  - 同一 attempt 内允许再次调用 `ora_report_task_verdict` 覆盖更新并生成新 `verdictId`；仅当最后一次有效 verdict 之后没有新的非判定工具副作用时，该 verdict 才视为最终有效判定。
-- **单次静默收尾自检与故障隔离**：
+  - 同一 attempt 内，若在 `ora_report_task_verdict` 被接受之后又启动了任何新的**非宿主工具调用**（写文件、执行命令、调用其他插件 MCP 等；显式排除 `ora_report_task_verdict`、`ora_complete_workflow_step` 自身及其后续 `ToolCallUpdate`，避免 ACP 事件流与本地 HTTP MCP 回调的毫秒级异步竞态误杀合法判定），此前记录的 verdict 立即标记为 **stale（过期失效）**，防止「先报 `passed: true` 再改坏文件却被误放行」。
+  - 同一 attempt 内允许再次调用 `ora_report_task_verdict` 覆盖更新并生成新 `verdictId`；仅当最后一次有效 verdict 之后没有新的非宿主工具调用时，该 verdict 才视为最终有效判定。
+- **单次静默收尾自检与故障隔离（仅限后端独占驱动回合）**：
   - 在 `assemble_workflow_prompt` 的 host-only attempt instruction 中注入冻结的 `criteria`、本次 `attemptToken` 与调用指令。
-  - **最多 1 次轻量收尾自检**：当本回合需要判定（自动节点正常 `EndTurn` 结束；或交互式节点按 D4 触发判定）且本 attempt 尚无最终有效 verdict（未调用或已因后续工具调用失效）时，引擎先**锁定主回合的业务输出文本与 `file_changes`**，在同一会话内自动追加一条极短受限收尾指令（「仅基于刚才的最终结果对照标准调用 `ora_report_task_verdict` 回报判定，禁止再修改文件或重复执行任务」），沿用同一 `attemptToken`，**严格上限 1 次**。
+  - **适用范围**：单次静默收尾自检**仅在后端独占驱动的回合**（自动 Agent 节点回合及交互式自动首轮）中执行；**交互式人类回合由前端流式消费，绝不在流 `cleanup` 钩子内后台补发第二个 prompt**（避免与流退出锁死锁及与用户下一条并发消息撞车），若人类回合宣告完成但缺少有效 verdict，直接安全 park 为 `task_verdict_missing` 拦截完成与自动放行。
+  - **最多 1 次轻量收尾自检**：在后端独占回合正常 `EndTurn` 结束且本 attempt 尚无最终有效 verdict（未调用或已因后续非宿主工具调用失效）时，引擎先**锁定主回合的业务输出文本与 `file_changes`**，在同一会话内自动追加一条极短受限收尾指令（「仅基于刚才的最终结果对照标准调用 `ora_report_task_verdict` 回报判定，禁止再修改文件或重复执行任务」），沿用同一 `attemptToken`，**严格上限 1 次**。
   - **收尾自检的故障隔离与超时保护**：
     - 收尾自检受独立短超时保护（且响应取消信号），其文本回复**绝不覆盖主回合已锁定的业务输出**；
     - 若收尾自检期间发生用户取消，走取消语义；若发生网络抖动、超时或会话异常，**绝不炸毁已完成的主任务**，而是优雅降级落入 `status: "missing"` 阻塞态（完整保留主回合产出，用户可直接人工确认放行或续修）。
@@ -107,13 +108,14 @@ ora_report_task_verdict({
 | Attempt 结算条件 | 引擎动作 | 持久化节点状态与快照 | 下游 / 并行分支 / 整图 |
 | --- | --- | --- | --- |
 | 有效 verdict 且 `passed == false`（无论 `outputContract` 是否满足） | 休眠释放活动会话进程（保留 `sessionId` 供按需 `session/load` 续修），原子提交 `Running -> Pending`，写入 `payload.taskVerdict`（`status: "failed"`）并追加至 `verdictHistory` | `Pending` + `payload.taskVerdict` | **阻塞下游**；独立并行分支继续；`run.status` 保持 `Running`（DTO 投影 `AwaitingInput`）；跨重启保留 |
-| 正常回合 + 1 次收尾自检后仍无最终有效 verdict（含自检超时降级） | 休眠释放会话进程，**Fail-Closed** 原子提交 `Running -> Pending`，写入 `payload.taskVerdict`（`status: "missing"`）与主产出输出契约满足标志 | `Pending` + `payload.taskVerdict` | 同上；UI 突出「继续修复 / 重新执行」与「人工确认并继续（`force`）」逃生门 |
+| 正常回合 + 1 次收尾自检后仍无最终有效 verdict（含自检超时降级） | 休眠释放会话进程，**Fail-Closed** 原子提交 `Running -> Pending`，写入 `payload.taskVerdict`（`status: "missing"`）与持久化候选产出 `payload.blockedOutcome` | `Pending` + `payload.taskVerdict` + `payload.blockedOutcome` | 同上；UI 突出「继续修复 / 重新执行」与「人工确认并继续（`force`）」逃生门 |
 | 正常回合 + 有效 verdict 且 `passed == true` + 输出契约通过 | 正常 `complete_node`，记录 `payload.taskVerdict`（`status: "passed"`） | `Succeeded` | 正常派发下游节点 |
 | 正常回合 + 有效 verdict 且 `passed == true` + 输出契约失败（`StructuredOutput`） | 按既有 `StructuredOutput` 技术失败处理（走节点级自动重试，耗尽后 `Failed`） | `Running`（重试等待）或 `Failed` | 防止非法结构化数据流入下游 |
 | 宿主 MCP 注入失败、`Refusal`、未知 `StopReason`、主回合静默超时、主回合会话崩溃 | 保持既有自动 Agent 失败路径（走节点级自动重试，耗尽后 `Failed`） | `Running`（重试等待）或 `Failed` | 不伪装成任务语义阻塞 |
 | `Cancelled`（用户取消运行） | 按整图取消语义收敛 | `Cancelled` | 立即撤销 token 并结束 |
 
 - **不触发自动重试**：语义判定失败不走节点级自动重试，交由用户查看原因后选择续修、重跑或人工放行，避免盲目重复外部副作用与隐性费用。
+- **候选产出持久化（`payload.blockedOutcome`）**：自动节点进入 `Pending` 阻塞态时，在同一事务内持久化主回合锁定的候选产出摘要（`output`、`structuredOutput`、`fileChanges`、`outputContractSatisfied`、`outputContractError`）。这样前端无需额外 IO 即可判定 `force` 按钮是否可用；即使 Desktop 进程重启后，用户点击 `forceCompleteBlockedWorkflowNode` 也能在单 SQLite 事务内确定性地把已锁定的合法产出写入变量池并派发下游。
 
 ### D4：交互式 Agent 节点的按需判定协同与自动放行拦截
 
@@ -122,10 +124,10 @@ ora_report_task_verdict({
 - **何时触发判定检查与收尾自检**：
   1. **`completionSignal: "agent"` 的交互式节点**：
      - 若 Agent 本轮**未调用 `ora_complete_workflow_step`**（例如首轮或中途向用户提问澄清需求），且未主动报告判定失败 → **不触发收尾自检，也不挂 `task_verdict_missing`**；节点保持正常「等待参与」，多轮对话零打扰。
-     - 若 Agent 本轮**调用了 `ora_complete_workflow_step`**（宣告任务已完成，准备人工确认或 `autoAcceptAgentCompletion` 自动放行）→ 引擎必须校验是否存在最终有效 `passed == true` verdict；若缺失或已 stale，先执行 D2 的最多 1 次轻量收尾自检，再按最终 `taskVerdict` 决定是否追加 `task_verdict_failed` / `task_verdict_missing` blocker。
+     - 若 Agent 本轮**调用了 `ora_complete_workflow_step`**（宣告任务已完成，准备人工确认或 `autoAcceptAgentCompletion` 自动放行）→ 引擎必须校验是否存在最终有效 `passed == true` verdict；在后端独占的自动首轮若缺失/stale 先执行 D2 的最多 1 次轻量收尾自检，在前端流式消费的人类回合直接安全 park（绝不在 stream cleanup 内后台发 prompt，防止死锁与并发输入撞车），未通过或缺失则追加 `task_verdict_failed` / `task_verdict_missing` blocker。
      - 若 Agent 在中途**主动调用** `ora_report_task_verdict({ passed: false, ... })`（明确自报当前失败）→ 即使未调完成信号，也写入 `payload.taskVerdict` 并在卡片高亮失败原因与未满足条件，引导用户介入。
   2. **`completionSignal: "end_turn"` 的交互式节点**：
-     - 首轮因已有 `turn_unconfirmed` 门禁，仅当 Agent 主动回报 `passed: false` 时展示失败详情；非首轮正常 `EndTurn` 准备变为 `ready` 前检查 verdict（缺失则执行 1 次收尾自检），未通过或仍缺失则挂 `task_verdict_failed` / `task_verdict_missing` blocker。
+     - 首轮因已有 `turn_unconfirmed` 门禁，仅当 Agent 主动回报 `passed: false` 时展示失败详情；非首轮正常 `EndTurn` 准备变为 `ready` 前检查 verdict，未通过或缺失直接挂 `task_verdict_failed` / `task_verdict_missing` blocker（人类回合同样不后台发收尾自检）。
 - **拦截普通完成与 `autoAcceptAgentCompletion`**：
   - `ready` 继续按「blockers 为空且非 provisional」推导，存在 `task_verdict_failed` 或 `task_verdict_missing` 时 `ready = false`。
   - **拦截自动接受**：即使配置了 `autoAcceptAgentCompletion: true` 且 Agent 调用了 `ora_complete_workflow_step`，只要存在判定 blocker，完成门禁拒绝推进，自动接受不执行，节点保持停靠。
@@ -148,7 +150,7 @@ ora_report_task_verdict({
 
 - **`mode: "continue"`（默认，推荐——原地续修，复用同一 `node_run` 与 `session_id`）**：
   - 复用既有交互式节点 `WorkflowSessionTurns` 的成熟 `Pending -> Running` 回合推进骨架：**不软删 `node_run`、不创建共享同一 `session_id` 的第二条 `node_run`**，直接在同一 `node_run` 行上将状态从 `Pending` 翻回 `Running`（保留原 `session_id`、`pre_node_checkpoint` 与 `verdictHistory`）。
-  - 派发时按需 `session/load` 恢复原会话并发送增量纠偏指令（注入上次未满足条件与用户可选 `additionalPrompt`；若为空则发送标准续修指令），签发新 `attemptToken`。
+  - 派发时按需 `session/load` 恢复原会话并发送增量纠偏指令（注入上次未满足条件、用户可选 `additionalPrompt`，**并重新注入本节点的 `outputContract` 格式要求与 `failureBlock` 判定指令**，避免 Agent 仅回复「已修复」而遗漏结构化输出契约；若 `additionalPrompt` 为空则发送标准续修指令），签发新 `attemptToken`。
   - 这样 `session_id` 归属唯一，`file_changes` 始终准确反映本节点相对 `pre_node_checkpoint` 的净变更。若外部会话文件缺失导致 `session/load` 失败，显式返回可识别错误，前端引导用户一键切换 `"restart"`。
 - **`mode: "restart"`（全新重跑，新建 `node_run` 与新会话）**：
   - 同一 SQLite `Immediate` 事务内软删当前阻塞 `node_run` 行（`is_deleted = 1`，完整保留旧尝试的独立会话与 `verdictHistory`），新建下一 `attempt` 行（继承 `scope_id`、`input`、`retry_chain` 基线），置为 `Running` 并启动全新会话，在 `assemble_workflow_prompt` 中注入上次未满足条件与可选 `additionalPrompt`。
@@ -168,8 +170,8 @@ ora_report_task_verdict({
 ```
 
 - 用于用户复核产出后确认任务已达标（特别是 `status: "missing"` 或模型判定过于严苛时），**杜绝任何场景下卡死工作流**。
-- **门禁底线**：校验调试栅栏、有效阻塞行及**本节点主产出已满足 `outputContract`**（若 `Structured` 输出不合法，拒绝 `force` 并引导用户「继续修复」或「重新执行」，防止非法数据结构导致下游崩溃）。
-- **审计留痕**：同一事务将节点置为 `Succeeded`、写入 `payload.taskBlockForced: { by: "human", forcedStatus: "failed" | "missing", at: ... }`，随后派发下游恢复工作流。
+- **门禁底线**：校验调试栅栏、有效阻塞行及持久化 `payload.blockedOutcome.outputContractSatisfied == true`（若 `Structured` 输出不合法，拒绝 `force` 并引导用户「继续修复」或「重新执行」，防止非法数据结构导致下游崩溃）。
+- **审计留痕**：同一事务直接取 `payload.blockedOutcome` 写入变量池与节点输出，将节点置为 `Succeeded`、写入 `payload.taskBlockForced: { by: "human", forcedStatus: "failed" | "missing", at: ... }`，随后派发下游恢复工作流（跨重启同样 100% 确定性可用）。
 
 #### 3. 局部调试联动（扩展 `20261124` D2）
 
