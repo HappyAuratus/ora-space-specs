@@ -49,7 +49,7 @@ status: approved
   - `foreach` 与 `while` 复合容器内的节点暂不支持 `failureBlock`：编辑器 Inspector 中直接灰显禁用并附一行说明，后端图结构校验同步显式拒绝。
 - **版本号递增规则与跨端兼容**：
   - **升版本依据**：既有 `WireAgentConfig` 未加 `deny_unknown_fields`，若停留在 v4，旧版 Desktop 客户端反序列化时会静默丢弃 `failureBlock`，导致本应受门禁保护的节点直接放行下游。因此必须递增 `agentConfig.schemaVersion` 保证旧客户端 fail-closed 显式拒绝。
-  - **单调递增与超集关系**：`agentConfig.schemaVersion` 单调递增，每个新版本都是前一版本的超集。既有 v4 字段（`completion`、`completionSignal`、`autoAcceptAgentCompletion`）的校验改为要求 `schemaVersion >= 4`，携带 `failureBlock` 要求 `schemaVersion >= 5`。
+  - **单调递增与超集关系**：`agentConfig.schemaVersion` 单调递增，每个新版本都是前一版本的超集。既有 v4 字段（`completion`、`completionSignal`、`autoAcceptAgentCompletion`）的校验改为要求 `schemaVersion >= 4`，携带非空 `failureBlock` 要求 `schemaVersion >= 5`（`failureBlock: null` 等同缺省，不受版本门槛约束）。
   - **与 `ora-space/specs#445`（`ora-space/circus#1853` `failBranch`）的版本关系与交互语义**：`ora-space/specs#445` 以图文档外层 `schemaVersion: 3` 门禁 `failBranch`，不占用 `agentConfig.schemaVersion`；本 ADR 固定使用 `agentConfig.schemaVersion: 5`，之后其它需要 `agentConfig` 版本门禁的 ADR 取下一个号。当 `failureBlock` 与 `failBranch` 同时配置在同一自动 Agent 节点时，语义判定未达标进入 `Pending` 阻塞态，不触发 `FailedHandled` / `failBranch`；仅执行期技术故障且自动重试耗尽才走 `FailedHandled` / `failBranch`。
   - **与 Cloud 门禁边界**：正式 Cloud 调度继续只接受 v3；Cloud `v2-server` 当前接受 v3/v4，导入或执行更高版本图时同样显式拒绝（fail-closed），不静默剥离 `failureBlock`。
 
@@ -197,7 +197,7 @@ ora_report_task_verdict({
 ## 不变量
 
 1. 未配置 `failureBlock` 的自动 Agent 节点行为与升级前完全一致，不注入 `ora_report_task_verdict`，不生成判定 token，不改变 `schemaVersion`。
-2. `agentConfig.schemaVersion` 单调递增且每个新版本为前一版本的超集；`schemaVersion < 5` 时携带 `failureBlock`、`criteria` 为空、`interactive: true` 与 `failureBlock` 组合，以及在 `foreach`/`while` 容器内携带 `failureBlock`，均在图校验阶段被拒绝；关闭开关时直接移除 `failureBlock` 字段。
+2. `agentConfig.schemaVersion` 单调递增且每个新版本为前一版本的超集；`schemaVersion < 5` 时携带非空 `failureBlock`（`failureBlock: null` 等同缺省，不受版本门槛约束）、`criteria` 为空、`interactive: true` 与 `failureBlock` 组合，以及在 `foreach`/`while` 容器内携带 `failureBlock`，均在图校验阶段被拒绝；关闭开关时直接移除 `failureBlock` 字段。
 3. `ora_report_task_verdict` 经独立宿主 MCP 端点暴露，由仅运行期生效的 `SessionHostCapabilities::WorkflowTaskVerdict` 授权（不持久化进 `sessions.host_capabilities`，不修改 DB `CHECK` 约束），不进入 `SessionMcpSelection::Explicit`，不修改插件 MCP 白名单，不污染用户 `outputContract` 或业务输出变量；宿主 MCP 注入失败直接按运行期故障报错，不伪装为 `missing`。
 4. 判定回报严格绑定单次物理发送签发的 `(nodeRunId, attemptId)` token；跨节点、旧 attempt、已结束/已取消节点的调用一律拒绝；非法调用不覆盖此前已接受的合法判定；结算时原子封存最终判定并撤销 token。
 5. 开启 `failureBlock` 的自动 Agent 节点不做隐藏补问或隐藏自动重试；正常回合（`EndTurn` / `MaxTokens` / `MaxTurnRequests`）收到 `passed == false` 优先于 `outputContract` 失败处理并进入阻塞态，缺判定按 Fail-Closed 进入 `missing` 阻塞态，均持久化 `payload.blockedOutcome` 且不提前写入变量池。

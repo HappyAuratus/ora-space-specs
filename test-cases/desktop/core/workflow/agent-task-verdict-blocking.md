@@ -19,8 +19,8 @@
 
 ### 必须成立
 
-- 未配置 `failureBlock` 的自动节点保持既有行为与版本号，不触发任何新门禁；
-- `criteria` 去首尾空白为空或超过 4000 字符、`schemaVersion < 5` 却携带 `failureBlock`、`interactive: true` 与 `failureBlock` 组合、以及 `foreach`/`while` 容器内携带 `failureBlock` 均在图校验阶段被显式拒绝；
+- 未配置 `failureBlock`（含缺省或 `failureBlock: null`）的自动节点保持既有行为与版本号，不受版本门槛约束，也不触发任何新门禁；
+- `criteria` 去首尾空白为空或超过 4000 字符、`schemaVersion < 5` 却携带非空 `failureBlock`、`interactive: true` 与 `failureBlock` 组合、以及 `foreach`/`while` 容器内携带 `failureBlock` 均在图校验阶段被显式拒绝；
 - `agentConfig.schemaVersion` 按超集兼容校验：既有 v4 字段在 `schemaVersion: 5` 下继续合法；
 - 关闭开关时直接移除 `failureBlock` 字段，不持久化 `{ enabled: false }` 等半残对象。
 
