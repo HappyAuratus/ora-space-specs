@@ -1,7 +1,8 @@
 # 包含子项的插件展示来源插件
 
 依据[包含子项的插件展示来源插件](../../../../decisions/desktop/plugin/registry/20261216-contained-item-source-presentation.md)
-（`approved`）。实现尚未合入 desktop main，下列证据全部为 `Missing`，转为 `implemented` 时按合并提交回填。
+（`implemented`）。证据取自 desktop main 合入实现后的提交 `5ebd9cff`，写作测试文件路径加用例名，路径省略
+`packages/app-shell/src/` 前缀。
 来源分类与市场标签的计算由[插件来源展示与市场标签](origin-presentation.md)承接，这里不重复。
 
 ## Skills of Different Plugins Never Share a Source Line
@@ -25,7 +26,8 @@ Skill 在不同界面看起来像两个。用户选错后执行的是另一份�
 ### 必须成立
 
 - 插件 Skill 的来源写“插件显示名 · 来源标签”，无论当前有没有重名。
-- 显示名和来源标签都相同的已安装插件写成“identifier (显示名)”，其他插件的来源文字不受影响。
+- 显示名和来源标签都相同的已安装插件写成“identifier (显示名)”，其他插件的来源文字不受影响；显示名等于
+  identifier 时只写一次。
 - 查不到已安装记录时用 plugin ID 的 identifier 段代替显示名。
 - 本地 Skill 在 `/` 菜单和技能页写“用户”，在工作流编辑器写“本地”。
 - 同一个插件 Skill 在三处的来源文字相同。
@@ -42,10 +44,10 @@ Skill 在不同界面看起来像两个。用户选错后执行的是另一份�
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| 三处都写插件名和来源标签，且同一 Skill 的文字一致 | 尚无 | `Missing` |
-| 只有显示名和来源标签都相同的插件补 identifier | 尚无 | `Missing` |
-| 没有已安装记录时用 identifier 段，不显示 namespace | 尚无 | `Missing` |
-| 本地 Skill 不写成插件来源 | 尚无 | `Missing` |
+| 三处都写插件名和来源标签，且同一 Skill 的文字一致 | `/` 菜单：`features/chat/chat-view.test.tsx` `tells namesake Skills apart by their origin tags in the slash menu`；技能页：`features/settings/atoms-settings.test.tsx` `labels every Skill with its origin and opens a plugin Skill's plugin from the tag`；工作流：`features/workflow-editor/workflow-skill-reference.test.ts` `names the plugin and its marketplace without exposing the namespace`。三处分别断言，没有用同一个 Skill 对比三处文字 | `Partial` |
+| 只有显示名和来源标签都相同的插件补 identifier | `state/hooks/use-installed-plugins.test.tsx` `adds identifiers only to plugins whose name and marketplace are both shared` 证明命名规则；没有断言显示名等于 identifier 的情况，也没有在界面上断言补充后的文字 | `Partial` |
+| 没有已安装记录时用 identifier 段，不显示 namespace | `/` 菜单与技能页同上两个用例，均断言页面不含摘要后缀；工作流编辑器没有对应断言 | `Partial` |
+| 本地 Skill 不写成插件来源 | 第一行的三个用例分别断言“用户”“用户”“本地” | `Covered` |
 
 ### 决策依据
 
@@ -82,10 +84,10 @@ Skill 名、插件显示名、来源标签和说明都超过所在行的宽度�
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| 只在文字被截断时提示全文，分段截断的来源同样适用 | 尚无 | `Missing` |
-| 来源标签的 tooltip 先写完整来源，再写说明 | 尚无 | `Missing` |
-| 来源放不下时短的一段保持完整 | 尚无；需要真实布局，jsdom 不计算宽度 | `Missing` |
-| `/` 菜单提示在重渲染后保持打开，长说明可滚动 | 尚无；需要真实浏览器 | `Missing` |
+| 普通名称和说明只在被截断时提示全文；工作流里分段截断的来源也能悬停查看全文 | `components/overflow-text.test.tsx` `reveals the full text on hover once it is cut off`、`reveals the full text once a part that truncates itself is cut off`、`stays quiet while the whole text is visible` 证明组件的截断判断和全文提示；尚未在工作流 Skill 列表中断言分段来源的悬停全文 | `Partial` |
+| 来源标签无论是否截断，tooltip 都先写完整来源，再写说明 | `features/settings/origin-tag.test.tsx` `spells out a marketplace label in the tooltip, where it is never cut off` 证明市场标签先于说明出现；尚未断言带插件名的完整来源及标签截断后的提示 | `Partial` |
+| 来源放不下时短的一段保持完整 | 尚无自动化证据；jsdom 不计算宽度，需要真实布局 | `Missing` |
+| `/` 菜单提示在重渲染后保持打开，长说明可滚动 | 尚无自动化证据；提示关闭的问题只在真实浏览器里复现 | `Missing` |
 
 ### 决策依据
 
@@ -125,10 +127,10 @@ D2、D3；不变量 2、3。
 
 | 义务 | 所需直接证据 | 状态 |
 |---|---|---|
-| 归属只取自 `managed_by_pack` | 尚无 | `Missing` |
-| 已下架的同名集合包按日志地址区分 | 尚无 | `Missing` |
+| 归属只取自 `managed_by_pack` | `features/settings/pack-members.test.ts` `attributes a plugin only to a pack that brought it in`；界面：`features/settings/plugins-settings.test.tsx` `attributes installed plugins to the Pack that brought them in` | `Covered` |
+| 已下架的同名集合包按日志地址区分 | `features/settings/plugins-settings.test.tsx` `shows the journaled source of installed Packs that are no longer listed` | `Covered` |
 | 市场列表加载完成前不显示地址 | 尚无 | `Missing` |
-| 成员名与集合包名不显示 namespace | 尚无 | `Missing` |
+| 成员名与集合包名不显示 namespace | `features/settings/pack-members.test.ts` `names a member by its plugin and never by its namespace` | `Covered` |
 
 ### 决策依据
 
