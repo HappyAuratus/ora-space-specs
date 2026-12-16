@@ -2,7 +2,7 @@
 
 决策依据：[桌面通知根决策](../../../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md) D1–D3；
 运行结束事实见[工作流运行结束提醒](../../../decisions/desktop/notification/20261214-workflow-run-end-attention.md) D1、D2。
-根决策已落地，证据取自 ora-space/desktop#956；运行结束相关的义务尚待其落地运行登记，仍为 `Missing`。
+根决策已落地，证据指向 ora-space/desktop `main` 提交 `92c3b32d`（ora-space/desktop#956 的合并提交）；运行结束相关的义务尚待其落地运行登记，仍为 `Missing`。
 
 ## Only Ordinary Chat Turns Must Publish Turn Attention
 

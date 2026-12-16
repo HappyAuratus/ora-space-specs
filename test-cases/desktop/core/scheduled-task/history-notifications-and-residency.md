@@ -41,6 +41,8 @@
 
 ### 验证义务与证据
 
+通知形态与点击导航的证据指向 ora-space/desktop `main` 提交 `92c3b32d`（ora-space/desktop#956 的合并提交）。
+
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | start 通知在 run/session 持久化后发送并可导航 | `app_shell::state.data.scheduled-task-events.test`（toast 导航进入对应会话） | `Partial` |
