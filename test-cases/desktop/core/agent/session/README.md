@@ -36,4 +36,5 @@
 | [skill/catalog-delivery.md](skill/catalog-delivery.md) | 首条全量、读取失败保护、路径增量、记录丢失后重发、清单块位置、Workspace 不写入与发送不等待 |
 | [skill/session-setup-and-hosts.md](skill/session-setup-and-hosts.md) | 可读根的能力协商、Node host 为空、旧 `effectResources` 兼容 |
 | [skill/workflow-skill-resolution.md](skill/workflow-skill-resolution.md) | 工作流只冻结 skill ID 与调用名、同名裸名 `workflow_skill_ambiguous` 拒绝、派发时精确 ID 解析、缺失时的 Skill 依赖错误 |
+| [skill/chat-selected-skill.md](skill/chat-selected-skill.md) | 聊天中选中的 Skill 按 Catalog ID 解析、带序号标记与路径对应、历史保留原文、不可用时拒绝整条消息并保留草稿 |
 | [skill/legacy-effect-cleanup.md](skill/legacy-effect-cleanup.md) | 升级时只删除与账本完全匹配的旧受管目录、pre-0025 原子备份与不可逆降级拒绝 |
