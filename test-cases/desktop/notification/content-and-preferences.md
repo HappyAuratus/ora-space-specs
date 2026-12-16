@@ -2,7 +2,7 @@
 
 决策依据：[桌面通知根决策](../../../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md) D5、D7；
 运行结束事实见[工作流运行结束提醒](../../../decisions/desktop/notification/20261214-workflow-run-end-attention.md) D3、D5。
-实现尚未开始，下列验证义务均为 `Missing`。
+根决策已落地，证据取自 ora-space/desktop#956；运行结束相关的义务尚待其落地运行登记。
 
 ## Notification Content Must Not Expose Model Output
 
@@ -22,10 +22,10 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 每种类别的标题与正文只来自项目名、工作流运行名、节点标题、定时任务名称和固定文案（含原因类别，整对象比较） | 尚无 | `Missing` |
-| 会话标题和失败消息不出现在任何通知文案里 | 尚无 | `Missing` |
+| 每种类别的标题与正文只来自项目名、工作流运行名、节点标题、定时任务名称和固定文案（含原因类别，整对象比较） | `app_shell::state.notifications.attention-reminders.test`（`titles a chat reminder by its project, never by the session title`、`names the run and the node, falling back when the node has no title`）、`app_shell::state.data.scheduled-task-events.test`（开始、失败、`missed` 的文案） | `Partial` |
+| 会话标题和失败消息不出现在任何通知文案里 | `app_shell::state.notifications.attention-reminders.test`（`titles a chat reminder by its project, never by the session title`）、`ora_contracts::app_event::tests::serializes_attention_facts_with_identity_only`（事件不带失败消息） | `Covered` |
 | 运行结束三种正文（成功、可归因失败、无法归因失败）不含 `run.error`、节点失败消息或运行结果内容（整对象比较） | 尚无 | `Missing` |
-| 名称解析不到时用通用文案并照常提醒 | 尚无 | `Missing` |
+| 名称解析不到时用通用文案并照常提醒 | `app_shell::state.notifications.attention-reminders.test`（`still reminds with generic text when names cannot be read`） | `Covered` |
 
 ## Preferences Must Silence Only Chat And Workflow Reminders
 
@@ -42,6 +42,6 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 四项偏好（总开关和三个分类）默认开启，经 `user_config` 往返并在重启后保持 | 尚无 | `Missing` |
-| 各开关组合下只抑制对应类别的提醒（含"工作流运行结束"只抑制运行结束、总开关抑制三类），事实照常发布 | 尚无 | `Missing` |
-| 所有开关关闭时定时任务通知照常；设置页显示不覆盖定时任务的说明 | 尚无 | `Missing` |
+| 四项偏好（总开关和三个分类）默认开启，经 `user_config` 往返并在重启后保持 | `ora_backend::settings::tests::notification_preferences_default_on_and_persist`（总开关和根决策的两个分类；"工作流运行结束"待登记） | `Partial` |
+| 各开关组合下只抑制对应类别的提醒（含"工作流运行结束"只抑制运行结束、总开关抑制三类），事实照常发布 | `app_shell::state.notifications.attention-reminders.test`（`follows the master switch and each category, and reminds when they cannot be read`；根决策的两个分类） | `Partial` |
+| 所有开关关闭时定时任务通知照常；设置页显示不覆盖定时任务的说明 | `app_shell::features.settings.notification-settings.test`（`starts all on and states that scheduled task notifications are not affected`）；定时任务通知的代码路径不读取这些偏好，没有测试在关闭开关后直接断言 | `Partial` |

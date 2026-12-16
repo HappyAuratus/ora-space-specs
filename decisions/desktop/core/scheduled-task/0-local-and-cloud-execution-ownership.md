@@ -5,7 +5,7 @@ status: approved
 # 定时任务以持久定义产生幂等触发，执行归属在创建时确定且不支持切换
 
 > 历史决策：D7 中"系统级通知在窗口不可见时发送、点击只负责把窗口带回前台"及"点击系统通知直接导航属后续决策"的部分，已由
-> [桌面通知根决策](../../notification/0-attention-facts-and-click-to-navigate-toasts.md) D8 取代（`approved`，尚未实现）：通知形态按
+> [桌面通知根决策](../../notification/0-attention-facts-and-click-to-navigate-toasts.md) D8 取代（已落地）：通知形态按
 > 主窗口焦点选择，Windows 系统通知点击直接打开对应会话或运行历史，正看着该任务时也照常提醒。D7 其余约定（提醒哪些事实、通知不是
 > 运行事实源、不自动重试）不变。
 

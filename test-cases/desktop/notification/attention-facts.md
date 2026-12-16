@@ -2,7 +2,7 @@
 
 决策依据：[桌面通知根决策](../../../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md) D1–D3；
 运行结束事实见[工作流运行结束提醒](../../../decisions/desktop/notification/20261214-workflow-run-end-attention.md) D1、D2。
-实现尚未开始，下列验证义务均为 `Missing`。
+根决策已落地，证据取自 ora-space/desktop#956；运行结束相关的义务尚待其落地运行登记，仍为 `Missing`。
 
 ## Only Ordinary Chat Turns Must Publish Turn Attention
 
@@ -22,9 +22,9 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 每种回合结果映射到正确的 `AttentionKind`，不带 `failure` 的 `Cancelled` 不发布 | 尚无 | `Missing` |
-| 工作流节点会话（已登记和未发布两种）与定时任务会话的回合不发布 | 尚无 | `Missing` |
-| 同一回合重复投递时 `key` 相同，不同回合不同 | 尚无 | `Missing` |
+| 每种回合结果映射到正确的 `AttentionKind`，不带 `failure` 的 `Cancelled` 不发布 | `ora_backend::agent_runtime::events_tests::maps_each_turn_outcome_to_its_attention_kind` | `Covered` |
+| 工作流节点会话（已登记和未发布两种）与定时任务会话的回合不发布 | `ora_backend::agent_runtime::events_tests::only_ordinary_chat_sessions_publish_turn_attention`、`ora_backend::agent_runtime::events_tests::an_unknown_unpublished_set_suppresses_turn_attention` | `Covered` |
+| 同一回合重复投递时 `key` 相同，不同回合不同 | `ora_backend::agent_runtime::events_tests::repeated_delivery_of_one_turn_keeps_its_key` | `Covered` |
 
 ## Only Real Node Parks Must Publish Node Attention
 
@@ -33,7 +33,8 @@
   D4 的自动接受条件；部分节点以 `abnormal` 停靠；用户发起的回合未能开始（启动提示失败）时，`restore_human_turn` 把节点改回 `Pending`。
 - 触发：`WorkflowRunTransitions::park_node_run` 返回 `Advanced`，或自动接受失败，或恢复路径运行。
 - 必须成立：普通停靠发布 `NodeAwaitingInput`，`parkKind = abnormal` 发布 `NodeParkedAbnormally`；符合自动接受条件的停靠不发布，
-  自动接受失败、节点保持 `Pending` 时补发一次；恢复路径不发布；`key` 由 `node_run_id` 和本次停靠序号组成。
+  自动接受失败、节点保持 `Pending` 时补发一次；恢复路径不发布；`key` 由 `node_run_id` 和停靠它的
+  回合的结束序号组成，没有已结算回合时用提交时间。
 - 禁止结果：恢复路径重复提醒；自动接受成功的节点被提醒；自动接受失败后没有提醒；为此改动节点状态机或完成门禁。
 - 决策依据：D2，不变量 1。
 
@@ -41,9 +42,9 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 普通停靠与异常停靠分别发布对应类别 | 尚无 | `Missing` |
-| 符合自动接受条件时不发布，自动接受失败时补发一次 | 尚无 | `Missing` |
-| `restore_human_turn` 不发布 | 尚无 | `Missing` |
+| 普通停靠与异常停靠分别发布对应类别 | `ora_backend::workflow::run::transitions::tests::a_committed_park_announces_its_attention_fact`、`ora_backend::workflow::run::transitions::tests::a_park_without_a_settled_turn_is_keyed_by_its_commit` | `Covered` |
+| 符合自动接受条件时不发布，自动接受失败时补发一次 | `ora_backend::workflow::run::interactive::auto_accept_attention::tests::a_park_defers_only_when_an_auto_accept_attempt_follows`、`ora_backend::workflow::run::interactive::auto_accept_attention::tests::auto_accept_outcomes_decide_whether_the_deferred_fact_is_announced`、`ora_backend::workflow::run::interactive::auto_accept_attention::tests::an_errored_auto_accept_announces_the_waiting_node_once`、`ora_backend::workflow::run::transitions::tests::a_deferred_fact_is_announced_only_while_its_park_still_waits` | `Covered` |
+| `restore_human_turn` 不发布 | `ora_backend::workflow::run::transitions::tests::rejected_parks_and_restores_announce_nothing`（恢复所用的状态转换不发布；没有经 `restore_human_turn` 本身断言） | `Partial` |
 
 ## Attention Must Follow The Committed Fact And Carry Only Identity
 
@@ -61,8 +62,8 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 回合、停靠和运行终态的事务失败时不发布 | 尚无 | `Missing` |
-| 事件载荷只有 `key`、目标和类别（整对象比较），含运行成功、可归因与无法归因的运行失败三种 | 尚无 | `Missing` |
+| 回合、停靠和运行终态的事务失败时不发布 | `ora_backend::workflow::run::transitions::tests::rejected_parks_and_restores_announce_nothing`（停靠被拒）；回合历史行写入失败尚无直接测试，运行终态待登记 | `Partial` |
+| 事件载荷只有 `key`、目标和类别（整对象比较），含运行成功、可归因与无法归因的运行失败三种 | `ora_contracts::app_event::tests::serializes_attention_facts_with_identity_only`（回合与节点；运行结束三种待登记） | `Partial` |
 | 订阅者不在或队列溢出时持久事实不变 | 尚无 | `Missing` |
 
 ## Run End Must Publish Only When This Transition Ended The Run
