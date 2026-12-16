@@ -8,8 +8,7 @@
 ## 阅读与维护规则
 
 - 用例按"事实是否发布""提醒以什么形态出现""点击后能否回到目标""通知里能写什么"组织，不按 crate 或页面组织。
-- 根决策为 `implemented`，其义务已登记证据。运行结束提醒仍为 `approved`，它新增的义务保持 `Missing`，与根决策共用的行最多到
-  `Partial`，待其落地运行更新。
+- 两份决策均为 `implemented`，义务已登记证据；没有直接测试的部分保持 `Partial` 或 `Missing`，并写明缺什么。
 - 点击导航和通知中心路径只能在 NSIS 安装包上验证；开发构建没有注册的应用身份，其行为不能作为证据。
 - 定时任务"提醒哪些事实"的义务仍在[定时任务通知用例](../core/scheduled-task/history-notifications-and-residency.md#notifications-must-reflect-persisted-run-facts)；
   本目录只登记它与聊天、工作流共用的形态与导航规则。

@@ -2,7 +2,7 @@
 
 决策依据：[桌面通知根决策](../../../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md) D1–D3；
 运行结束事实见[工作流运行结束提醒](../../../decisions/desktop/notification/20261214-workflow-run-end-attention.md) D1、D2。
-根决策已落地，证据指向 ora-space/desktop `main` 提交 `92c3b32d`（ora-space/desktop#956 的合并提交）；运行结束相关的义务尚待其落地运行登记，仍为 `Missing`。
+根决策已落地，证据指向 ora-space/desktop `main` 提交 `92c3b32d`（ora-space/desktop#956 的合并提交）；运行结束相关的证据指向 ora-space/desktop#959。
 
 ## Only Ordinary Chat Turns Must Publish Turn Attention
 
@@ -62,8 +62,8 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 回合、停靠和运行终态的事务失败时不发布 | `ora_backend::workflow::run::transitions::tests::rejected_parks_and_restores_announce_nothing`（停靠被拒）；回合历史行写入失败尚无直接测试，运行终态待登记 | `Partial` |
-| 事件载荷只有 `key`、目标和类别（整对象比较），含运行成功、可归因与无法归因的运行失败三种 | `ora_contracts::app_event::tests::serializes_attention_facts_with_identity_only`（回合与节点；运行结束三种待登记） | `Partial` |
+| 回合、停靠和运行终态的事务失败时不发布 | `ora_backend::workflow::run::transitions::tests::rejected_parks_and_restores_announce_nothing`（停靠被拒）；回合历史行写入失败和运行终态的事务回滚尚无直接测试 | `Partial` |
+| 事件载荷只有 `key`、目标和类别（整对象比较），含运行成功、可归因与无法归因的运行失败三种 | `ora_contracts::app_event::tests::serializes_attention_facts_with_identity_only`（回合与节点）、`ora_contracts::app_event::tests::serializes_run_end_facts_with_identity_only`（运行结束三种） | `Covered` |
 | 订阅者不在或队列溢出时持久事实不变 | 尚无 | `Missing` |
 
 ## Run End Must Publish Only When This Transition Ended The Run
@@ -85,11 +85,11 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 背景 1 每条路径真正结束运行时发布一次对应类别，含调试协调器路径 | 尚无 | `Missing` |
-| 运行已是终态时迟到的同类转换不发布，`fail_owner_row` 不改写已结束运行 | 尚无 | `Missing` |
-| 取消、重试中的单次失败、`continue` 吸收、调试恢复原终态、调试已结束的运行时投影被拒不发布 | 尚无 | `Missing` |
-| 调试范围内失败、仍在运行时投影被拒、范围内全部成功各发布一次 | 尚无 | `Missing` |
-| 恢复或重跑后再次结束时 `key` 不同，同一次结束重复投递时相同 | 尚无 | `Missing` |
+| 背景 1 每条路径真正结束运行时发布一次对应类别，含调试协调器路径 | `ora_backend::workflow::run::run_end_tests::a_finishing_run_announces_one_success_at_its_finish_time`、`ora_backend::workflow::run::run_end_tests::a_node_failure_announces_one_end_naming_the_failed_attempt`、`ora_backend::workflow::run::run_end_tests::the_dispatch_gate_refusal_announces_a_failure_without_a_node`、`ora_backend::workflow::run::run_end_tests::loop_failures_name_the_member_or_the_loop_itself`、`ora_backend::workflow::run::run_end_tests::an_iteration_fail_policy_names_the_failed_member`、`ora_backend::workflow::run::run_end_tests::terminal_paths::a_swift_node_failure_names_that_node`、`ora_backend::workflow::run::run_end_tests::terminal_paths::a_refused_attempt_names_that_attempt`、`ora_backend::workflow::run::run_end_tests::terminal_paths::a_replayed_failed_round_names_the_iteration`、`ora_backend::workflow::run::debug_tests::foreach::boundaries::run_end::a_projection_rejected_on_a_running_run_announces_one_failure` | `Covered` |
+| 运行已是终态时迟到的同类转换不发布，`fail_owner_row` 不改写已结束运行 | `ora_backend::workflow::run::run_end_tests::a_late_sibling_after_the_run_ended_announces_nothing`、`ora_backend::workflow::run::run_end_tests::a_late_iteration_settlement_never_rewrites_an_ended_run` | `Covered` |
+| 取消、重试中的单次失败、`continue` 吸收、调试恢复原终态、调试已结束的运行时投影被拒不发布 | `ora_backend::workflow::run::run_end_tests::cancelling_announces_nothing`、`ora_backend::workflow::run::run_end_tests::an_automatically_retried_failure_announces_nothing`、`ora_backend::workflow::run::run_end_tests::an_absorbed_iteration_failure_announces_only_the_final_success`、`ora_backend::workflow::run::debug_tests::run_end::restoring_the_prior_outcome_after_a_debug_announces_nothing`、`ora_backend::workflow::run::debug_tests::foreach::boundaries::run_end::a_projection_rejected_after_the_run_ended_announces_nothing_more` | `Covered` |
+| 调试范围内失败、仍在运行时投影被拒、范围内全部成功各发布一次 | `ora_backend::workflow::run::debug_tests::run_end::a_reopened_terminal_run_announces_only_its_new_end`、`ora_backend::workflow::run::debug_tests::foreach::boundaries::run_end::a_projection_rejected_on_a_running_run_announces_one_failure` | `Covered` |
+| 恢复或重跑后再次结束时 `key` 不同，同一次结束重复投递时相同 | `ora_backend::workflow::run::run_end_tests::every_end_after_a_resume_is_announced_with_its_own_key`（恢复与重复投递；重跑没有单独的测试） | `Partial` |
 
 ## Run Ends Committed By The Boot Sweep Must Not Notify
 
@@ -99,7 +99,7 @@
   操作停在 stopping；另有对账后重新派发、之后才结束的运行。
 - 触发：Desktop 启动，`run_workflow_run_boot_sweep`（含启动对账和 `recover_stopping`）同步执行，随后重新派发的工作结束。
 - 必须成立：整个启动清扫里提交的终态（清扫判为失败、Iteration 结算出的失败、对账收尾的成功、`recover_stopping` 的投影被拒）照常
-  提交但不发布运行结束事实；来源在每次调用时显式传入；清扫之后由重新派发的工作产生的结束照常发布。
+  提交但不发布运行结束事实；来源由清扫持有的引擎视图携带，覆盖清扫内的每次调用；清扫之后由重新派发的工作产生的结束照常发布。
 - 禁止结果：启动清扫中提交的任何终态发布运行结束事实；按失败类别或时间窗口判断来源；清扫之后真正新产生的结束被吞掉。
 - 决策依据：运行结束提醒 D1、D2，不变量 2。
 
@@ -107,8 +107,8 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 清扫判为失败、Iteration 吸收中断后结算的失败、对账收尾的成功、`recover_stopping` 的投影被拒都不发布 | 尚无 | `Missing` |
-| 启动清扫之后重新派发的工作结束时照常发布 | 尚无 | `Missing` |
+| 清扫判为失败、Iteration 吸收中断后结算的失败、对账收尾的成功、`recover_stopping` 的投影被拒都不发布 | `ora_backend::workflow::run::run_end_tests::the_boot_sweep_announces_no_end_but_post_sweep_work_does`、`ora_backend::workflow::run::run_end_tests::terminal_paths::an_interruption_an_iteration_absorbed_then_failed_on_announces_nothing`、`ora_backend::workflow::run::debug_tests::foreach::boundaries::run_end::a_projection_rejected_by_boot_recovery_announces_nothing`、`ora_backend::workflow::run::run_end_tests::only_a_live_engine_announces_a_handed_over_run_end` | `Covered` |
+| 启动清扫之后重新派发的工作结束时照常发布 | `ora_backend::workflow::run::run_end_tests::the_boot_sweep_announces_no_end_but_post_sweep_work_does` | `Covered` |
 
 ## A Failed Run Must Name The Node Run That Ended It
 
@@ -127,6 +127,6 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 普通节点、Iteration 成员、Loop 成员失败时 `failed` 是引起失败的那次执行 | 尚无 | `Missing` |
-| Loop 与 Iteration 自身结算失败时 `failed` 是组合节点自身的执行 | 尚无 | `Missing` |
-| 运行里另有已吸收或此前结束留下的失败行时不被选中；门禁与投影被拒时 `failed` 为空 | 尚无 | `Missing` |
+| 普通节点、Iteration 成员、Loop 成员失败时 `failed` 是引起失败的那次执行 | `ora_backend::workflow::run::run_end_tests::a_node_failure_announces_one_end_naming_the_failed_attempt`、`ora_backend::workflow::run::run_end_tests::an_iteration_fail_policy_names_the_failed_member`、`ora_backend::workflow::run::run_end_tests::loop_failures_name_the_member_or_the_loop_itself`、`ora_backend::workflow::run::run_end_tests::terminal_paths::a_loop_body_control_failure_names_that_member` | `Covered` |
+| Loop 与 Iteration 自身结算失败时 `failed` 是组合节点自身的执行 | `ora_backend::workflow::run::run_end_tests::loop_failures_name_the_member_or_the_loop_itself`、`ora_backend::workflow::run::run_end_tests::an_iteration_own_failure_names_the_iteration`、`ora_backend::workflow::run::run_end_tests::terminal_paths::a_loop_that_cannot_start_a_round_names_itself`、`ora_backend::workflow::run::run_end_tests::terminal_paths::a_failed_loop_exit_names_the_loop`、`ora_backend::workflow::run::run_end_tests::terminal_paths::a_replayed_failed_round_names_the_iteration` | `Covered` |
+| 运行里另有已吸收或此前结束留下的失败行时不被选中；门禁与投影被拒时 `failed` 为空 | `ora_backend::workflow::run::run_end_tests::every_end_after_a_resume_is_announced_with_its_own_key`、`ora_backend::workflow::run::run_end_tests::the_dispatch_gate_refusal_announces_a_failure_without_a_node`、`ora_backend::workflow::run::debug_tests::foreach::boundaries::run_end::a_projection_rejected_on_a_running_run_announces_one_failure`；先有被吸收的失败、随后另一节点失败的运行没有单独的测试 | `Partial` |
