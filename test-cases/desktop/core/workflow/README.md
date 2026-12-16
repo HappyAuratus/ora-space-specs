@@ -48,10 +48,11 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [interactive-retry-output.md](interactive-retry-output.md) | 自动重试的最终输出窗口、重复完成与自动接受门禁、原会话恢复及 force 审计 |
 | [interactive-deliverable-contract.md](interactive-deliverable-contract.md) | 产出物声明的文件判定、路径与 glob 边界、基线缺失降级、不支持字段与版本拒绝 |
 | [first-turn-confirmation.md](first-turn-confirmation.md) | 首轮自动回合显式确认、异常停靠与等待参与分离、普通确认与 force 审计、旧快照兼容 |
+| [node-failure-routing.md](node-failure-routing.md) | 节点能力与图校验、失败选路与重试边界、变量和聚合、容器结算、局部重算和降级兼容 |
 | [script-node.md](script-node.md) | 脚本运行节点解析与路径边界、异步无会话约束、双通道 `ORA_OUTPUT_FILE` 校验、外部导入拒绝门禁、本机进程护栏与重启不重跑 |
 | [script-node-editor-dry-run.md](script-node-editor-dry-run.md) | 编辑态单节点 Mock 试跑无持久化、来源安全边界与临时工作目录、注册前取消与进程树清理、原始键校验与非破坏性 Schema 同步、过期结果防同步 |
 
 根决策“后果与后续边界”中的预留项（并行迭代、嵌套循环、Code 沙箱、远程子工作流细节）
 不登记核心用例：它们尚未构成系统承诺，待各自后续 ADR 批准后随其义务登记。节点级错误策略的
 复合区域作用域最小切片（`FailurePropagation`）已随迭代节点决策落地，其用例在
-`iteration-node.md`；向任意节点的泛化仍属预留。
+`iteration-node.md`；节点级失败路由的验证义务见上表，代表性实现证据按各项义务登记。
