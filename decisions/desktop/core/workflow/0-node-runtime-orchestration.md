@@ -12,6 +12,7 @@ status: implemented
 对应证据见[Workflow 核心用例](../../../../test-cases/desktop/core/workflow/README.md)。
 既有 start/agent/condition/output 平图继续执行；未知节点经图解析拒绝，不产生半解析运行。
 本决策不承诺未来 Code、HTTP、远程节点或嵌套循环已经交付。
+[节点级失败路由](20261208-node-failure-routing.md)是对本根决策的已批准扩展，另有实现与证据状态。
 
 ## 后续决策的继承与修改
 
@@ -22,6 +23,7 @@ status: implemented
 | D4：仅用 iteration 行推导全部循环进度 | [while-Loop](20261013-while-loop-with-durable-round-scopes.md) | while 使用显式 round scope、独立变量池和 carried values |
 | 不变量 6：Loop 达上限一律失败 | while-Loop D3 | 默认 fail，可显式 succeed；两者均禁止第 N+1 轮，执行/值错误仍失败 |
 | D2：复合节点统一使用 advance plan | while-Loop D1 | foreach 保持 composite advance，while 由注册的 ScopedLoop 驱动专用作用域调度 |
+| D5、D6 与后续边界：节点失败交由所在作用域、常规变量输出 | [节点级失败路由](20261208-node-failure-routing.md) | 支持且启用失败路由的节点可吸收执行期失败，以 `FailedHandled` 驱动选路。失败路由写入错误变量和已完整采集的脚本系统输出，业务输出保持未赋值 |
 
 ## 决策
 
@@ -73,6 +75,10 @@ values；旧轮结算与新轮启动或父 Loop 完成在同一事务提交。
 关闭活动作用域，不能被晚到回报复活。foreach v1 禁止区域内 HITL，不把普通 Agent 的交互能力
 推导为所有复合区域的交互保证。
 
+[节点级失败路由 D1–D3](20261208-node-failure-routing.md)扩展传播边界。
+支持且启用 `failBranch` 的节点在执行期失败、既定自动重试用尽后以 `FailedHandled` 结算，BranchProjection 激活 `fail` 出边。
+区域按项或轮的最终结果结算。取消、重启中断及开始执行前可判定的配置或定义错误沿既有路径处理。
+
 ### D6：变量、输出和并发由各自 owner 保证
 
 变量池以声明 owner 和类型验证写入，区域不能绕过该边界。Aggregator 是 swift runtime，沿用
@@ -89,6 +95,10 @@ values；旧轮结算与新轮启动或父 Loop 完成在同一事务提交。
 此规则取代早期 D6 的“唯一已赋值、多值冲突失败”：采用已合并 V1 的确定性候选优先级，使既有
 desktop 图的行为保持一致，并与 Cloud 的 first-assigned 契约对齐；不再用多源赋值本身检测图错误。
 核心验证义务见[变量聚合](../../../../test-cases/desktop/core/workflow/variable-aggregator.md)。
+节点启用 `failBranch` 时在目录声明 `errorType` 和 `errorMessage`，两者仅在失败路由上赋值。
+失败路由保留完整采集到的脚本系统输出，业务输出保持未赋值。Aggregator 沿用上述选值规则，
+由分支投影决定哪些入边参与就绪性判断。详见[节点级失败路由 D4](20261208-node-failure-routing.md)。
+
 并发来自 DAG ready 集合与扇入规则，不需要并行容器。
 未来节点的 IO、沙箱、超时和失败恢复须由相应 ADR 决定；不能在注册表扩展名义下跨越调度锁等待。
 
@@ -124,6 +134,7 @@ desktop 图的行为保持一致，并与 Cloud 的 first-assigned 契约对齐�
 
 显式运行时和持久作用域提高可恢复性，也增加了轮次事务与失败吸收的验证义务。嵌套、并行迭代、
 复合区域 HITL、Code/远程执行及跨机器 run ownership 分别需要后续决策；不能将这些预留写成
-已实现的系统承诺。节点级错误策略向任意节点的泛化、循环体失败重试也仍需后续 ADR；
-foreach 的 `FailurePropagation` 只覆盖当前区域失败吸收，不能代替这两项预留。
+已实现的系统承诺。节点级失败路由通过运行时能力扩展，一期覆盖 `agent` 和 `script`。
+`defaultValue`、其他节点的接入与循环体失败轮重试留待后续决策。foreach 的 `FailurePropagation`
+继续处理容器项结算后的作用域级失败。
 相关核心用例保留实际的 Covered、Partial、Missing 证据状态。
