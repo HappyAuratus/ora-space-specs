@@ -2,7 +2,7 @@
 
 决策依据：[桌面通知根决策](../../../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md) D5、D7；
 运行结束事实见[工作流运行结束提醒](../../../decisions/desktop/notification/20261214-workflow-run-end-attention.md) D3、D5。
-根决策已落地，证据指向 ora-space/desktop `main` 提交 `92c3b32d`（ora-space/desktop#956 的合并提交）；运行结束相关的证据指向 ora-space/desktop#959。
+根决策已落地，证据指向 ora-space/desktop `main` 提交 `92c3b32d`（ora-space/desktop#956 的合并提交）；运行结束相关的证据指向 `98ca0b54`（ora-space/desktop#959 的合并提交）。
 
 ## Notification Content Must Not Expose Model Output
 
