@@ -6,8 +6,8 @@ status: proposed
 
 用户在聊天输入框的 `/` 菜单里选中一个 Skill 后，Agent 必须用到这一个，而不是另一个同名 Skill。输入框在
 Skill 标签里保存它的 Catalog ID，发送请求在正文之外按提及顺序携带这些 ID，desktop 后端在发送时把每个 ID 解析为
-当前的 `SKILL.md` 绝对路径，追加到发给 Agent 的内容末尾；发给 Agent 的正文里，选中的 Skill 只写名称，不带 `$`。任何一个选中的 Skill 已卸载或包不可用时，整条消息
-拒绝发送并退回输入框，不改用同名 Skill。
+当前的 `SKILL.md` 绝对路径，追加到发给 Agent 的内容末尾；发给 Agent 的正文里，选中的 Skill 只写名称，不带 `$`。
+任何一个选中的 Skill 已卸载或包不可用时，整条消息拒绝发送并退回输入框，不改用同名 Skill。
 
 行为变化：
 
@@ -50,7 +50,7 @@ D2 第 3 条规定它们在清单中各自成为一个条目，按路径区分�
 1. 从 `/` 菜单选中 Skill 时，标签同时保存 Catalog ID 和名称。草稿随会话切换、应用重启恢复时保留 ID；在
    输入框之间以富文本复制时也保留。
 2. 发送请求新增 `selectedSkills`，每次提及一项，按正文中的出现顺序排列，每项是 `{ skillId, name }`。`skillId` 决定
-   指向哪个 Skill，`name` 只用于让 Agent 把这一项和正文里的 `$<名称>` 对上，以及在拒绝时告诉用户是哪一个。
+   指向哪个 Skill，`name` 只用于让 Agent 把这一项和正文里的提及对上，以及在拒绝时告诉用户是哪一个。
 3. 没有 ID 的 `$<名称>`（手打的，或草稿只剩纯文本时重建的标签）不进入 `selectedSkills`，按原样作为文本发送。
 
 正文不写 ID 或路径：正文是用户看到并存入历史的内容，插件 Skill 的路径还会随升级变化。
@@ -64,8 +64,8 @@ D2 第 3 条规定它们在清单中各自成为一个条目，按路径区分�
    ```text
    <selected_skills>
    …说明…
-   - $review: /…/plugins/installed/official/pack/1.0.0/assets/review/SKILL.md
-   - $review: /…/atoms/skills/review/SKILL.md
+   - review: /…/plugins/installed/official/pack/1.0.0/assets/review/SKILL.md
+   - review: /…/atoms/skills/review/SKILL.md
    </selected_skills>
    ```
 
@@ -96,7 +96,7 @@ D2 第 3 条规定它们在清单中各自成为一个条目，按路径区分�
 1. 带 ID 的选择要么以该 ID 当前的 `SKILL.md` 路径到达 Agent，要么整条消息不发送；从不指向同名的另一个 Skill。
 2. `selectedSkills` 与正文中带 ID 的提及一一对应，顺序相同。
 3. 会话历史中的用户消息与用户看到的正文一致：选中的 Skill 仍是 `$<名称>`，不含 `<selected_skills>`。
-4. 发给 Agent 的正文中，带 ID 的提及不带 `$`；其余内容与用户原文相同。
+4. 发给 Agent 的正文中，带 ID 的提及不带 `$`；其余正文不因本决策改变。
 5. 不带选择的消息，其发送过程和内容与本决策之前相同。
 
 ## 为什么不是这些替代方案
