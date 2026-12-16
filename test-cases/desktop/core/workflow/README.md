@@ -52,6 +52,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [script-node.md](script-node.md) | 脚本运行节点解析与路径边界、异步无会话约束、双通道 `ORA_OUTPUT_FILE` 校验、外部导入拒绝门禁、本机进程护栏与重启不重跑 |
 | [script-node-editor-dry-run.md](script-node-editor-dry-run.md) | 编辑态单节点 Mock 试跑无持久化、来源安全边界与临时工作目录、注册前取消与进程树清理、原始键校验与非破坏性 Schema 同步、过期结果防同步 |
 | [agent-task-verdict-blocking.md](agent-task-verdict-blocking.md) | 自动 Agent 节点 `failureBlock` 校验与递增版本门禁、仅运行期宿主判定工具与 token 封存、Fail-Closed 阻塞状态机、回滚链文件变更汇总与原语重试、`force` 放行与 `Pending` 交互隔离、重启/局部调试与阻塞通知投影 |
+| [debug-script-configuration.md](debug-script-configuration.md) | 运行内脚本配置白名单补丁与规范化回放、重算范围全组合确认、有效修订门禁与入口字节副本、恢复/重启基线一致性、独立降级闸门拦截与放行后旧版重启 |
 
 根决策“后果与后续边界”中的预留项（并行迭代、嵌套循环、Code 沙箱、远程子工作流细节）
 不登记核心用例：它们尚未构成系统承诺，待各自后续 ADR 批准后随其义务登记。节点级错误策略的
