@@ -80,7 +80,7 @@ _Avoid_: 与 Plugin Manifest、Release Manifest（插件的清单）混用
 ### Attention Fact（需要用户处理事实）
 
 后端在应用事件流上以 `AttentionRequired` 发布的一条事实：普通聊天会话的一个回合结算，工作流节点停靠等待参与，或工作流运行
-由本次转换进入成功或失败。它只带去重 `key`、目标身份和类别，运行失败时附带出错的节点执行，不带名称、会话内容或失败消息；是否提醒、以什么形态提醒由前端决定（见
+由本次转换进入成功或失败。它只带去重 `key`、目标身份和类别，运行失败且可归因时附带出错的节点执行，不带名称、会话内容或失败消息；是否提醒、以什么形态提醒由前端决定（见
 [桌面通知根决策](../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md)和
 [工作流运行结束提醒](../decisions/desktop/notification/20261214-workflow-run-end-attention.md)）。定时任务的通知事实不是 Attention Fact。
 
