@@ -12,7 +12,7 @@ status: implemented
 对应证据见[Workflow 核心用例](../../../../test-cases/desktop/core/workflow/README.md)。
 既有 start/agent/condition/output 平图继续执行；未知节点经图解析拒绝，不产生半解析运行。
 本决策不承诺未来 Code、HTTP、远程节点或嵌套循环已经交付。
-[节点级失败路由](20261208-node-failure-routing.md)是对本根决策的已批准扩展，另有实现与证据状态。
+[节点级失败路由](20261208-node-failure-routing.md)是对本根决策的已实现扩展，其验证证据见[节点级失败路由核心用例](../../../../test-cases/desktop/core/workflow/node-failure-routing.md)。
 
 ## 后续决策的继承与修改
 
