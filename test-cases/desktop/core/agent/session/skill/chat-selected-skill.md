@@ -1,8 +1,9 @@
 # 聊天中选中的 Skill 交给 Agent
 
 决策依据：[聊天中选中的 Skill 按 Catalog ID 交给 Agent](../../../../../../decisions/desktop/core/agent/session/skill/20261216-chat-selected-skill.md)
-（`implemented`）。证据取自 desktop 提交 `ac43ded5`（[desktop#969](https://github.com/ora-space/desktop/pull/969)），写作测试文件
-路径加用例名。真实 Agent 的验证是在合入前用真实后端和发布版插件做的一次人工检查，没有自动检查守着。
+（`implemented`）。证据取自 desktop 提交 `96d8d1aa`（[desktop#969](https://github.com/ora-space/desktop/pull/969) 和
+[desktop#973](https://github.com/ora-space/desktop/pull/973)），写作测试文件路径加用例名。真实 Agent 的验证是在合入前
+用真实后端和发布版插件做的一次人工检查，没有自动检查守着。
 工作流节点自身绑定的 Skill 由[工作流按 skill ID 解析 Skill 存储路径](workflow-skill-resolution.md)承接，这里不重复。
 
 ## Picked Skills Must Reach The Agent By Exact Catalog ID
@@ -118,6 +119,7 @@ D2 第 4 条；不变量 3。
 - 拒绝发生在消息到达 Agent 之前，也在工作流节点接受这一轮输入之前，节点状态不变。
 - Skill 目录本身读取失败时报告内部错误，不说成 Skill 不可用。
 - 正文、图片和标签回到输入框；用户已切到别的会话时，放回原会话的草稿，原会话已有新输入时不覆盖。
+  两次首次发送重叠时，各自回到自己创建的会话。
 
 ### 禁止结果
 
@@ -131,7 +133,8 @@ D2 第 4 条；不变量 3。
 | 已卸载、损坏和无法确认的 Skill 都被拒绝，不回落同名，错误指明是哪一个 | `crates/backend/src/session/selected_skills/tests.rs` `an_unusable_pick_refuses_the_message_instead_of_using_a_namesake` | `Covered` |
 | 目录读取失败不报告为 Skill 不可用 | `crates/backend/src/session/selected_skills/tests.rs` `a_failing_catalog_is_not_reported_as_an_unusable_pick` | `Covered` |
 | 被拒绝后，等待输入的工作流节点状态不变 | `crates/backend/src/workflow/run/operations/tests.rs` `a_refused_skill_pick_leaves_the_awaiting_node_untouched` | `Covered` |
-| 被拒绝后正文、图片和标签恢复，切走会话也能找回，不覆盖新输入 | `packages/app-shell/src/features/chat/chat-view.test.tsx` `sends which namesake Skills were picked and keeps the picks when the send is refused`、`parks text, image and pick on the conversation they were sent from`、`keeps what the user typed there since`、`keeps what the user typed next without leaving`、`parks a first message on the session its send created`，`packages/app-shell/src/features/workspace/workspace-view.test.tsx` `leaves the user where they went when the first message is refused`；交互节点：`packages/app-shell/src/features/workflow-run/run-node-session-chat.test.tsx` `puts the message back when a picked Skill can no longer be used`。同一项目里两次首次发送重叠时仍可能放错会话，没有用例覆盖 | `Partial` |
+| 被拒绝后正文、图片和标签恢复，切走会话也能找回，不覆盖新输入 | `packages/app-shell/src/features/chat/chat-view.test.tsx` `sends which namesake Skills were picked and keeps the picks when the send is refused`、`parks text, image and pick on the conversation they were sent from`、`keeps what the user typed there since`、`keeps what the user typed next without leaving`、`parks a first message on the session its send created`，`packages/app-shell/src/features/workspace/workspace-view.test.tsx` `leaves the user where they went when the first message is refused`；交互节点：`packages/app-shell/src/features/workflow-run/run-node-session-chat.test.tsx` `puts the message back when a picked Skill can no longer be used` | `Covered` |
+| 两次首次发送重叠时，每条被拒的消息回到自己创建的会话；用户已切回该会话时，直接回到输入框 | `packages/app-shell/src/features/workspace/workspace-view.test.tsx` `returns each refused first message to its own session when two overlap`、`puts a refused message back when the user returned to it after sending elsewhere` | `Covered` |
 
 ### 决策依据
 
