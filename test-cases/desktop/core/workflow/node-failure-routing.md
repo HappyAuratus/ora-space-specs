@@ -16,10 +16,10 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 编辑器与图校验针对支持、不支持、缺省及区域内成员给出一致结果 | — | Missing |
-| 图校验对未知策略、出边与策略不匹配（含删除最后一条 `fail` 出边）给出明确错误 | — | Missing |
+| 编辑器与图校验针对支持、不支持、缺省及区域内成员给出一致结果 | [图校验](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/application/src/workflow_run/engine/execution_document/tests.rs#L38) | Partial |
+| 图校验对未知策略、出边与策略不匹配（含删除最后一条 `fail` 出边）给出明确错误 | [策略与出边校验](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/application/src/workflow_run/engine/execution_document/tests.rs#L38) | Covered |
 | 原有脚本声明 `errorType` 或 `errorMessage` 仍可使用 `fail`，开启 `failBranch` 后拒绝重名 | — | Missing |
-| 调度和分支投影从注册能力及状态推导 | — | Missing |
+| 调度和分支投影从注册能力及状态推导 | [持久终态选路](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/application/src/workflow_run/engine/branch_projection.rs#L298) | Covered |
 
 **决策依据**：[节点级失败路由 D1、D4][adr]。
 
@@ -39,12 +39,12 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| Agent 会话或结构化输出失败、脚本非零退出或超时在重试耗尽后持久化为 `FailedHandled`，只派发失败路径，运行可成功 | — | Missing |
+| Agent 会话或结构化输出失败、脚本非零退出或超时在重试耗尽后持久化为 `FailedHandled`，只派发失败路径，运行可成功 | [Agent 重试耗尽后派发兜底](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/backend/src/workflow/run/retry_edge_tests.rs#L60) | Partial |
 | 脚本实际产出的 Schema 错误直接按可路由错误结算；重试中或重试后成功时保持失败边未激活 | — | Missing |
 | `fail` 在有适用预算时重试，预算耗尽且失败时按既有规则传播 | — | Missing |
 | 用户取消、重启中断和执行前可判定的错误绝不激活失败边 | — | Missing |
 | 自动 Agent 同时启用 `failureBlock` 与 `failBranch` 时，判定未通过或缺失停在 `Pending`，失败边保持未激活；符合 D2 的技术失败在无剩余适用重试后进入 `FailedHandled` 并激活失败边 | — | Missing |
-| 运行时重算与运行视图从同一终态选路，最终输出回退跳过 `FailedHandled` | — | Missing |
+| 运行时重算与运行视图从同一终态选路，最终输出回退跳过 `FailedHandled` | [后端投影](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/application/src/workflow_run/engine/branch_projection.rs#L298)、[前端投影](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/packages/workflow-runtime/src/branch-projection.test.ts#L49)、[运行兜底输出](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/backend/src/workflow/run/retry_edge_tests.rs#L60) | Covered |
 
 **决策依据**：[节点级失败路由 D2、D5][adr]。
 
@@ -63,9 +63,9 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 变量目录按启用状态声明错误变量，成功不赋值，失败与终态同事务写入且遵循 owner 和类型 | — | Missing |
-| 脚本已完整采集的 stdout、stderr 与 exitCode 可读，缺失值与 Agent／脚本业务输出保持未赋值 | — | Missing |
-| 成功及失败两种路径均可汇合，Aggregator 不等待被钝化的边，并保持既有候选优先级 | — | Missing |
+| 变量目录按启用状态声明错误变量，成功不赋值，失败与终态同事务写入且遵循 owner 和类型 | [事务写入](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/db/src/repository_tests.rs#L1185)、[新一项成功时不复用错误值](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/backend/src/workflow/run/retry_composite_tests.rs#L93) | Partial |
+| 脚本已完整采集的 stdout、stderr 与 exitCode 可读，缺失值与 Agent／脚本业务输出保持未赋值 | [脚本失败变量和诊断](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/db/src/repository_tests.rs#L1185) | Partial |
+| 成功及失败两种路径均可汇合，Aggregator 不等待被钝化的边，并保持既有候选优先级 | [两路汇合及跨项隔离](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/backend/src/workflow/run/retry_composite_tests.rs#L118) | Covered |
 
 **决策依据**：[节点级失败路由 D2、D4][adr]及[变量聚合](variable-aggregator.md)。
 
@@ -84,7 +84,7 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| foreach 在兜底产出有效且无未捕获失败时成功；缺值，或已有收集值但另一活动路径存在未捕获失败时，按两种容器策略结算 | — | Missing |
+| foreach 在兜底产出有效且无未捕获失败时成功；缺值，或已有收集值但另一活动路径存在未捕获失败时，按两种容器策略结算 | [两种缺值结算策略](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/backend/src/workflow/run/retry_composite_tests.rs#L65)、[混合成功与兜底项](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/backend/src/workflow/run/retry_composite_tests.rs#L118) | Partial |
 | while 在失败分支恢复后可继续或早退，计入既定预算；缺值、类型错误和未捕获失败仍按轮规则失败 | — | Missing |
 
 **决策依据**：[节点级失败路由 D3][adr]、[迭代节点](iteration-node.md)和[while-Loop](while-loop.md)。
@@ -104,7 +104,7 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 成败双向切支均清理旧路径及变量，在新修订下只调度活动路径 | — | Missing |
-| 范围外保留的已处理失败终态仍正确投影，独立兄弟不重跑 | — | Missing |
+| 范围外保留的已处理失败终态仍正确投影，独立兄弟不重跑 | [保留终态投影](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/application/src/workflow_run/engine/branch_projection.rs#L298) | Partial |
 
 **决策依据**：[节点级失败路由 D5][adr]及[运行内局部调试](debug-from-selected-execution.md)。
 
@@ -126,14 +126,14 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 编辑器保存与文件导入按内容派生格式。关闭最后一个策略并移除出边后写回原格式。发布原样复制草稿，运行绑定的既有快照保持原格式 | — | Missing |
-| 文件、.orax 和 Marketplace 的 v3 文档保留根级交换元数据。根级描述优先，扩展字段不影响执行。无策略的 v3 包可原样存储、发布和运行，也会被闸门识别。编辑器再次保存该草稿时写回原格式 | — | Missing |
-| 旧版拒绝导入和执行 v3 平面图及 v3 容器图，零派发。新版拒绝旧格式中的 `failBranch`、带根级图数组或缺少内层图的 v3 | — | Missing |
+| 编辑器保存与文件导入按内容派生格式。关闭最后一个策略并移除出边后写回原格式。发布原样复制草稿，运行绑定的既有快照保持原格式 | [v3 保存派生和回退格式](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/packages/workflow-runtime/src/graph-codec.test.ts#L31) | Partial |
+| 文件、.orax 和 Marketplace 的 v3 文档保留根级交换元数据。根级描述优先，扩展字段不影响执行。无策略的 v3 包可原样存储、发布和运行，也会被闸门识别。编辑器再次保存该草稿时写回原格式 | [v3 交换封装保真](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/packages/app-shell/src/features/workflow-editor/workflow-skill-replacement.test.ts#L176) | Partial |
+| 旧版拒绝导入和执行 v3 平面图及 v3 容器图，零派发。新版拒绝旧格式中的 `failBranch`、带根级图数组或缺少内层图的 v3 | [v3 解包与错误格式拒绝](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/application/src/workflow_run/engine/execution_document/tests.rs#L7) | Partial |
 | 新版独立校验图文档 v3 与 Agent 配置 v5，往返持久化和传输 `FailedHandled`，保留旧状态的读写能力 | — | Missing |
-| 仅有在用的 v3 草稿、发布版本或冻结运行快照时，各自足以拦住回退，包括 v3 与非法 JSON 并存的情况。闸门记录和工作流数据保留，新版仍可打开 | — | Missing |
+| 仅有在用的 v3 草稿、发布版本或冻结运行快照时，各自足以拦住回退，包括 v3 与非法 JSON 并存的情况。闸门记录和工作流数据保留，新版仍可打开 | [旧迁移目录上的拒绝与重新打开](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/db/src/migration/schema/schema_v0034.rs#L39) | Partial |
 | 节点行可解码、存在待清理的 `Running` 尝试时，闸门先于旧版启动清理拦住回退，运行状态保持原样。将不可解析的冻结图直接交给旧版清理时，持久化的失败结果可独立复现 | — | Missing |
-| 从仍有激活 v3 发布版本和引用运行的库开始，保存原格式，发布并激活兼容版本，删除引用运行再删除 v3 版本（或若父工作流已软删，删除最后一个引用 v3 快照的归档运行时同事务回收孤儿 v3 快照，见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)）。只剩软删除 v3 行时闸门放行，非法 JSON 也不会使版本检查抛错 | — | Missing |
-| 放行后 `migrations` 无占位行，执行连接无检查产生的临时表或触发器，关闭后再次启动旧版成功 | — | Missing |
+| 从仍有激活 v3 发布版本和引用运行的库开始，保存原格式，发布并激活兼容版本，删除引用运行再删除 v3 版本（或若父工作流已软删，删除最后一个引用 v3 快照的归档运行时同事务回收孤儿 v3 快照，见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)）。只剩软删除 v3 行时闸门放行，非法 JSON 也不会使版本检查抛错 | [软删除后回退](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/db/src/migration/schema/schema_v0034.rs#L39) | Partial |
+| 放行后 `migrations` 无占位行，执行连接无检查产生的临时表或触发器，关闭后再次启动旧版成功 | [回退无残留并以旧目录重开](https://github.com/ora-space/desktop/blob/8e5fbefe8f475d83afe4a50db91a393043f389fe/crates/db/src/migration/schema/schema_v0034.rs#L39) | Partial |
 | 脚本配置的检查与 v3 闸门使用独立的持久化迁移，任一步失败都会停止后续回退。已成功回退的较新迁移可在新版打开时重新应用 | — | Missing |
 | 用户自行制作的升级前备份可由对应旧版恢复，原 v3 数据仍可从保留的新版数据库打开 | — | Missing |
 | 在旧版读者边界测试中，仅读取运行级的摘要仍可返回。遇到 `FailedHandled` 的节点读取和续算失败，reconcile 跳过受影响运行 | — | Missing |
