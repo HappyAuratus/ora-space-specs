@@ -8,6 +8,8 @@ Desktop 软删工作流时，只拦截仍处于活跃或尚未停稳状态的运
 
 本决策当前为 `approved`，承接已关闭决策 [ora-space/circus#2058](https://github.com/ora-space/circus/issues/2058) 与落地任务 [ora-space/circus#2069](https://github.com/ora-space/circus/issues/2069)，约束 `ora-space/desktop` 的工作流仓储、运行执行入口、调试/恢复协调与前端工作流/运行视图。本决策不修改 SQLite 表结构，不新增数据库迁移，不引入工作流回收站或反删除能力。对应核心验证义务登记在[工作流删除与只读运行归档核心用例](../../../../test-cases/desktop/core/workflow/workflow-delete-read-only-run-archive.md)。
 
+只读归档由支持本决策的客户端强制执行。数据库仍有未删除的归档运行时，不支持将该库交给缺少归档门禁的旧客户端使用。降级条件和补救方式见 D6。
+
 ## 背景与问题
 
 在 `ora-space/desktop` 既有实现中（`crates/db/src/repository/workflow.rs:210-264`），`SqliteWorkflowRepository::soft_delete_workflow` 在软删工作流前只检查是否存在 `is_deleted = 0` 且引用未删除快照的 `workflow_runs`，完全不区分 `run_status`；前端 `packages/app-shell/src/features/workflow-editor/translations.ts:17` 又将 `workflow_active_runs` 翻译为「该工作流仍有运行中的任务。」。结果用户只要运行过一次工作流，即使所有历史运行均已停稳，也无法删除该工作流，被迫手动删光所有历史运行记录才能清理工作流库。
@@ -28,14 +30,19 @@ Desktop 软删工作流时，只拦截仍处于活跃或尚未停稳状态的运
 
 软删工作流在单个 `IMMEDIATE` 写事务内，按 `wr.workflow_id = ?1` 检查该工作流所有 `wr.is_deleted = 0` 的运行（不再沿用 `snapshot_id IN (未删除快照)` 过滤）。只要满足以下任一条件，即拒绝删除并返回 `WorkflowActiveRuns`：
 
-1. 运行状态为 `Pending` 或 `Running`（`wr.run_status IN ('pending', 'running')`）；未启动的 `Pending` 运行同样阻止删除，用户可先经既有单删运行入口删除该 `Pending` 运行后再删工作流；
-2. 该运行存在未软删且状态为 `Pending` 或 `Running` 的节点执行行（`workflow_node_runs.is_deleted = 0 AND status IN ('pending', 'running')`）；
-3. 该运行存在未软删、经未软删的 `workflow_node_runs.session_id` 绑定且状态为 `Running` 的会话（与单删运行的活跃判定 `workflow_run.rs:203-229` 保持一致）；
-4. 该运行存在尚未停稳的持久化调试操作（`status = 'stopping'`，或 `status = 'stop_failed'` 且 `released = 0`）。
+1. `wr.run_status` 匹配 `WorkflowRunStatus::Pending` 或 `WorkflowRunStatus::Running`。未启动的 `Pending` 运行也会拦截删除，用户可先经既有单删运行入口删除该运行。
+2. 该运行存在未软删且 `workflow_node_runs.status` 匹配 `WorkflowNodeStatus::Pending` 或 `WorkflowNodeStatus::Running` 的节点执行行。
+3. 该运行存在未软删、经未软删的 `workflow_node_runs.session_id` 绑定且 `sessions.status` 匹配 `SessionStatus::Running` 的会话。
+4. 该运行存在尚未停稳的持久化调试操作，即 `workflow_debug_operations.state = 'stopping'`，或 `state = 'stop_failed'` 且 `released = 0`。
+5. 该运行的普通取消栅栏（`RunCancelFences`）仍关闭，包括正在等待脚本进程树退出或停止失败、尚无法确认退出的情况。
+
+前三项的 SQLite 状态字段使用整数，查询参数通过相应枚举的 `database_value()` 绑定，沿用单删运行的存储表示（`workflow_run.rs:203-229`）。
+
+普通取消可以先提交运行和节点的 `Cancelled` 状态，再等待脚本进程树退出。工作流删除必须与普通取消共用协调边界，将取消提交与栅栏发布视为对删除不可分割的操作。删除对普通取消栅栏的判定须在该协调边界内完成，并保护到 D1/D3 写事务结束。这样，即使运行和节点已呈终态且没有绑定会话或调试操作，删除也无法在取消提交与栅栏可见之间穿过。等待退出期间及停止失败后均保持栅栏关闭，直到明确确认相关进程树已退出才放行。
 
 已经停稳的 `Succeeded`、`Failed`、`Cancelled` 运行（不命中上述任一活跃/未停稳条件）不阻止工作流删除，并随父工作流软删进入只读归档。
 
-**选择依据**：仅按 `wr.run_status = 'running'` 判断会漏掉 HITL 暂停、尚未停稳的调试进程树、或仍在运行中的绑定会话；按 `wr.workflow_id = ?1` 直接限定运行范围，避免快照软删状态与运行归属发生漂移。拦截未启动的 `Pending` 运行可避免刚创建待启动的运行在删除后变为无法启动的孤立空壳，同时既有单删入口已经允许删除未启动的 `Pending` 运行。
+**选择依据**：只检查运行的 `Running` 状态会漏掉 HITL 暂停、尚未停稳的普通取消或调试，以及仍在运行中的绑定会话。按 `wr.workflow_id = ?1` 直接限定运行范围，使判定与快照软删状态无关。拦截未启动的 `Pending` 运行可避免刚创建的运行在删除后无法启动，同时既有单删入口已经允许清理此类运行。
 
 ## D2　只读归档、类型化错误码与界面反馈
 
@@ -72,7 +79,7 @@ Desktop 软删工作流时，只拦截仍处于活跃或尚未停稳状态的运
 1. **工作流删除**：D1 活跃门禁检查与 D3 工作流/草稿/未引用快照软删、脚本确认清理必须位于同一个 `IMMEDIATE` 写事务内。
 2. **创建运行**：在 `workflow_run.rs` 现有 `IMMEDIATE` 写事务内，使用 `WHERE EXISTS` 复查目标工作流存活（`workflows.is_deleted = 0`）、目标快照存活（`workflow_snapshots.is_deleted = 0`）且快照仍归属该工作流（`workflow_snapshots.workflow_id = ?`）；任一不满足时拒绝创建并返回 `workflow_not_found`。
 3. **启动、整次重启、恢复、调试受理与脚本确认**：在写入新的运行状态、认领调试操作或写入脚本确认记录之前，于同一数据库写事务边界内复查父工作流 `is_deleted = 0`；若父工作流已软删，事务拒绝写入并返回 `workflow_run_workflow_deleted`。
-4. **并发串行化结果**：删除先提交时，并发执行入口必须返回类型化错误（新建返回 `workflow_not_found`，其余返回 `workflow_run_workflow_deleted`）且零状态推进；执行入口先提交进入活跃/未停稳状态时，并发删除必须被 D1 门禁拦截返回 `WorkflowActiveRuns`。
+4. **并发串行化结果**：删除先提交时，并发执行或确认入口必须返回类型化错误（新建返回 `workflow_not_found`，其余返回 `workflow_run_workflow_deleted`），不推进运行状态，也不写入确认。执行入口先提交且 D1 检查时运行仍活跃或未停稳，删除返回 `WorkflowActiveRuns`。脚本确认写入本身不推进运行状态。若确认先提交且 D1 检查时运行仍处于停稳终态、工作流没有其他拦截条件，删除成功并在 D3 的同一写事务内清理该确认。
 5. **带 worktree 回滚的恢复顺序**：带回滚的失败恢复会在数据库事务外先执行 worktree 回滚并生成回滚检查点（`rollback.rs:404/428/434`）。该路径必须执行双重检查：
    - **副作用前预检**：在执行任何 worktree 回滚副作用之前先检查父工作流是否存活；已软删时直接返回 `workflow_run_workflow_deleted`，零 worktree 改动。
    - **事务内复查**：worktree 回滚完成后进入写事务提交恢复状态前，再次复查父工作流存活；若期间发生并发删除导致事务内复查被拒绝，拒绝提交恢复状态返回 `workflow_run_workflow_deleted`，并在错误信息中明确告知用户已生成的回滚检查点标识，便于用户核对或手动恢复工作区。
@@ -81,12 +88,18 @@ Desktop 软删工作流时，只拦截仍处于活跃或尚未停稳状态的运
 
 Cloud [ora-space/circus#1987](https://github.com/ora-space/circus/issues/1987)（承接 `#436`）面向多用户云端协作，允许在途运行继续执行的同时归档工作流，归档后运行列表收起、按运行 ID 仍可读取详情。Desktop 面向单机本地工作区与本地进程树管理，采用与 Cloud 明确区分的策略：拦截活跃或未停稳运行后再允许删除工作流，删除后在项目运行侧栏保留归档运行并标注「工作流已删除」，确保用户始终有入口查看复盘与主动删除历史记录。
 
+## D6　旧客户端的数据库降级边界
+
+已有的 v3 快照与脚本修订降级闸门继续按各自条件拦截。例如，归档运行只引用旧格式快照且不涉及受限脚本修订时，这些闸门可能都放行。缺少 D2 门禁的旧客户端仍可能打开该库，并通过整次重启等旧入口重新执行归档运行。本决策不新增拦截旧客户端打开数据库的迁移。已有闸门放行仅表示其各自的检查通过。
+
+需要保留归档运行时，应继续使用支持本决策的新版。要使用不支持归档门禁的旧版，先在新版删除库中全部归档运行，由 D3 回收已无引用的归档快照，再按既有兼容条件降级。也可以恢复一份供目标旧版使用、且不含归档运行的兼容备份。
+
 ## 不变量
 
-1. 任何存在 `Pending`/`Running` 运行、未删除的 `Pending`/`Running` 节点行、未删除且经 `workflow_node_runs.session_id` 绑定的 `Running` 会话，或未停稳调试操作（`stopping` 或 `stop_failed` 且 `released = 0`）的工作流，均不得被软删。
-2. 父工作流软删后，不存在任何路径可以为其新建运行，或将已归档运行重新推进为可执行/活跃状态，也不得写入新的脚本确认记录。
+1. 工作流只有在其全部未删除运行均未命中 D1 门禁时才能被软删。门禁同时覆盖持久化调试栅栏与普通取消栅栏。
+2. 支持本决策的客户端在父工作流软删后拒绝为其新建运行、将归档运行重新推进为可执行或活跃状态，以及写入新的脚本确认记录。
 3. 任意未删除运行引用的不可变快照始终保持 `is_deleted = 0`；当父工作流已软删且该快照不再被任何未删除运行引用时，该快照在删除最后一个引用的同一事务内变为 `is_deleted = 1`。
-4. 删除工作流与并发创建/启动/重启/恢复/调试/脚本确认之间满足串行化二选一：要么删除先提交、并发执行被类型化错误拒绝且无状态推进，要么执行先进入活跃/未停稳状态、删除被 `WorkflowActiveRuns` 拦截。
+4. 删除与执行、脚本确认的写入串行化。删除先提交时，执行和确认写入均被类型化错误拒绝。执行先提交且运行仍活跃或未停稳时，D1 拦截删除。脚本确认先提交且删除通过 D1 时，删除事务一并清理确认。
 5. 带 worktree 回滚的恢复在父工作流已删除时不产生 worktree 副作用；若在副作用之后、事务提交前遭遇并发删除，必须拒绝恢复并向用户报告已生成的回滚检查点。
 6. 归档运行的摘要与详情始终携带 `workflowDeleted = true`，前端不展示不可用的执行入口，且不对 `Failed`/`Cancelled` 归档运行自动触发恢复预览。
 
@@ -109,6 +122,6 @@ Cloud [ora-space/circus#1987](https://github.com/ora-space/circus/issues/1987)�
 
 按以下可独立验收的阶段在 [ora-space/circus#2069](https://github.com/ora-space/circus/issues/2069) 下实施，核心验证义务见[工作流删除与只读运行归档核心用例](../../../../test-cases/desktop/core/workflow/workflow-delete-read-only-run-archive.md)：
 
-1. **仓储层门禁、并发复查与孤儿快照回收**：改造 `soft_delete_workflow` 为 D1 精确活跃谓词与 D3 选择性快照软删；在 `create_run` 事务内补 `WHERE EXISTS` 复查；在单删与级联删除运行事务内补齐孤儿快照回收。独立验证所有门禁谓词、共享快照回收与并发事务竞争。此阶段前端视图尚未展示归档标记，但底层数据不变量先成立。
+1. **仓储层门禁、并发复查与孤儿快照回收**：改造 `soft_delete_workflow` 为 D1 精确活跃谓词与 D3 选择性快照软删，将普通取消栅栏纳入删除协调边界。在 `create_run` 事务内补 `WHERE EXISTS` 复查，并在单删与级联删除运行事务内回收孤儿快照。独立验证门禁谓词、普通取消的停稳顺序、共享快照回收与并发事务竞争。
 2. **执行入口归档拒绝、回滚恢复双重检查与 DTO 标记**：在 start/restart/resume（含恢复预览）/调试/脚本确认入口落地 `workflow_run_workflow_deleted` 事务边界检查；在带回滚恢复路径落地副作用前预检与事务内复查及检查点提示；在运行摘要与详情 DTO 输出 `workflowDeleted`。此阶段全部后端归档契约生效。
-3. **前端归档展示、查询失效与文案/文档同步**：项目运行侧栏标注「工作流已删除」并保留查看/删除入口；运行详情页隐藏执行/调试入口并跳过 `Failed`/`Cancelled` 归档运行的自动恢复预览；工作流删除后失效运行相关查询；更新中英文文案、删除确认提示、README 与代码注释。
+3. **前端归档展示、查询失效与文案/文档同步**：项目运行侧栏标注「工作流已删除」并保留查看/删除入口；运行详情页隐藏执行/调试入口并跳过 `Failed`/`Cancelled` 归档运行的自动恢复预览；工作流删除后失效运行相关查询；更新中英文文案、删除确认提示、README 与代码注释，在 README 记录 D6 的降级支持边界与补救方式，并用兼容数据库副本验证。

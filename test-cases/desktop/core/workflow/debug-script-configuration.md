@@ -156,7 +156,7 @@
 ### 必须成立
 
 - 存在上述任一受影响的可续算 run 时，本决策独立降级闸门迁移的 `down_sql` 通过 `RAISE(ABORT, ...)` 中止降级事务，完整保留原始操作、补丁、栅栏与尝试记录，新版可重新打开原库。
-- 不存在受影响的可续算 run 时，降级闸门放行；`migrations` 表不残留占位行（如 `('', '', '', 0)`），库中不残留临时触发器，旧版 Desktop 在本次降级及后续再次启动时均可正常启动。
+- 不存在受影响的可续算 run 时，独立降级闸门放行，且 `migrations` 表不残留占位行（如 `('', '', '', 0)`），库中不残留临时触发器。符合其他既有兼容条件且不含归档运行的测试库可在旧版 Desktop 降级并再次启动。含归档运行时参见[旧客户端降级边界](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support)。
 - 若库中保留已切换基线前的含脚本补丁历史尝试，旧版读取该历史尝试配置时回放按 `FieldNotEditable` 报错（仅影响历史读取，不影响执行）。
 - 已发布的迁移 SQL 不得修改；本决策使用排在 `ora-space/specs#445` 之后的独立迁移，不向 `ora-space/specs#445` 的迁移追加条件。
 
@@ -169,7 +169,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 存在未结束 `script` 调试操作（`stopping` / 未释放 `stop_failed`）或最近一条 `workflow_debug_baselines` 之后存在 `applied` `script` 补丁的可续算 run（含 `Running`/`Failed`/`Cancelled`/`Succeeded`）时，独立降级闸门 `down_sql` 中止降级事务并保留原始数据，新版可重开 | — | Missing |
-| 受影响 run 删除或（父工作流仍存活时）切换新基线后（无受影响可续算 run），独立降级闸门放行且不留占位行或临时触发器，旧版完成降级后再次重启仍可正常启动；父工作流已软删的归档 run 不可切换基线，仅通过删除该归档 run 或恢复兼容备份补救（见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)） | — | Missing |
+| 删除受影响 run 或在父工作流仍存活时切换新基线，确认已无受影响的可续算 run 后，独立降级闸门放行且不留占位行或临时触发器。符合其他既有兼容条件且不含归档运行的测试库降级后，旧版可再次启动。归档 run 无法切换基线，使用旧版前须按[降级要求](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support)清理全部归档运行或恢复兼容备份 | — | Missing |
 | 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | — | Missing |
 
 ### 决策依据

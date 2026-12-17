@@ -6,25 +6,26 @@
 
 ### 风险
 
-若删除门禁仍拦截全部历史运行，用户无法清理已停稳的工作流；反之若门禁漏检未启动的 `Pending` 运行、活跃节点、绑定运行中会话或未停稳调试栅栏，软删工作流会破坏在途执行或留下无法收敛的活跃状态。
+若删除门禁仍拦截全部历史运行，用户无法清理已停稳的工作流；若漏检未启动的 `Pending` 运行、活跃节点、绑定运行中会话、普通取消或调试的未停稳栅栏，软删工作流会破坏在途执行或让仍在运行的进程继续修改工作区。
 
 ### 前置状态与触发
 
 目标工作流分别存在以下未删除运行记录时调用 `soft_delete_workflow`：
-1. `run_status = Pending`（含未启动与暂停态）或 `run_status = Running`；
-2. 存在 `is_deleted = 0` 且 `status IN ('pending', 'running')` 的 `workflow_node_runs`；
-3. 存在 `is_deleted = 0`、经未删除 `workflow_node_runs.session_id` 绑定且 `status = 'running'` 的 `sessions`；
-4. 存在未停稳调试操作（`stopping`，或 `stop_failed` 且 `released = 0`）；
-5. 仅存在已停稳的 `Succeeded`、`Failed`、`Cancelled` 运行（无上述活跃/未停稳条件）。
+1. `wr.run_status` 为 `Pending`（含未启动与暂停态）或 `Running`，使用相应 `WorkflowRunStatus` 枚举值的 `database_value()` 写入整数。
+2. 存在未软删的节点行，`workflow_node_runs.status` 使用 `WorkflowNodeStatus::Pending` 或 `WorkflowNodeStatus::Running` 的 `database_value()` 写入整数。
+3. 存在未软删、经未软删的 `workflow_node_runs.session_id` 绑定且 `sessions.status` 为 `SessionStatus::Running.database_value()` 的会话。
+4. 存在持久化调试操作，且 `workflow_debug_operations.state = 'stopping'`，或 `state = 'stop_failed'` 且 `released = 0`。
+5. 纯脚本运行执行普通取消，运行和节点均已提交为 `Cancelled`，没有绑定会话或调试操作。分别在取消刚提交、脚本进程树尚未退出、停止失败尚未确认退出、以及确认退出并释放栅栏后尝试删除。
+6. 仅存在已停稳的 `Succeeded`、`Failed`、`Cancelled` 运行，且无其他拦截条件。
 
 ### 必须成立
 
-- 命中情形 1–4 任一条件时，按 `wr.workflow_id = ?1` 判定拒绝删除并返回 `WorkflowActiveRuns`，工作流、草稿、快照与脚本确认记录保持原状。
-- 仅存在情形 5 的已停稳终态运行时，工作流软删成功，并同事务清理其脚本确认记录。
+- 命中情形 1–4 任一条件或情形 5 的普通取消栅栏尚未释放时，拒绝删除并返回 `WorkflowActiveRuns`，工作流、草稿、快照与脚本确认记录保持原状。运行按 `wr.workflow_id = ?1` 归属。
+- 情形 5 确认停稳并释放栅栏后，若没有其他拦截条件，重试删除成功。仅存在情形 6 的已停稳终态运行时同样允许删除。两种情况下均在删除事务中清理脚本确认。
 
 ### 禁止结果
 
-允许软删仍含活跃/未停稳运行（或未启动 `Pending` 运行）的工作流；因存在已停稳的 `Succeeded`/`Failed`/`Cancelled` 历史运行而拒绝删除工作流；或仅按 `snapshot_id IN (未删除快照)` 遗漏按 `workflow_id` 归属的活跃运行。
+允许删除命中 D1 门禁的工作流，包括趁普通取消已提交但栅栏尚不可见时删除，或在停止失败后误判停稳。禁止因仅存在已停稳的终态历史运行而拒绝删除，或仅按 `snapshot_id IN (未删除快照)` 遗漏归属于该工作流的活跃运行。
 
 ### 验证义务与证据
 
@@ -33,6 +34,7 @@
 | `Pending`（含未启动）或 `Running` 运行阻止工作流删除并返回 `WorkflowActiveRuns` | — | Missing |
 | 存在未软删的 `Pending`/`Running` 节点行、或未软删且经 `workflow_node_runs.session_id` 绑定的 `Running` 会话时阻止工作流删除 | — | Missing |
 | 存在未停稳调试操作（`stopping`，或 `stop_failed` 且 `released = 0`）时阻止工作流删除；栅栏已释放且无其他活跃条件时不阻止 | — | Missing |
+| 普通取消提交 `Cancelled` 与发布栅栏之间没有可删除窗口。纯脚本进程仍在等待退出或停止失败时，返回 `WorkflowActiveRuns` 且不修改工作流及关联记录。确认退出、释放栅栏且无其他拦截项后，重试删除成功 | — | Missing |
 | 仅存在已停稳的 `Succeeded`/`Failed`/`Cancelled` 运行时允许软删工作流，且删除判定按 `wr.workflow_id = ?1` 生效 | — | Missing |
 
 ### 决策依据
@@ -113,20 +115,22 @@
 
 ### 前置状态与触发
 
-在两种提交顺序下模拟并发竞争：
+分别验证以下提交顺序与回滚时机：
 1. 工作流删除先提交，随后并发的创建运行、启动、整次重启、恢复、调试受理或脚本确认写入进入事务；
 2. 执行入口先提交进入活跃/未停稳状态，随后工作流删除进入事务；
-3. 对已删工作流发起带 worktree 回滚的恢复；以及预检通过、worktree 回滚完成后、事务提交前父工作流被并发删除。
+3. 面向已停稳终态运行的脚本确认先提交，运行没有被启动，且该工作流不存在其他活跃或未停稳运行，随后工作流删除进入事务；
+4. 对已删工作流发起带 worktree 回滚的恢复；以及预检通过、worktree 回滚完成后、事务提交前父工作流被并发删除。
 
 ### 必须成立
 
 - 删除先提交时：`create_run` 的 `IMMEDIATE` 事务经 `WHERE EXISTS` 复查工作流与快照存活及归属后返回 `workflow_not_found`；其余执行与确认入口在事务边界复查后返回 `workflow_run_workflow_deleted`，零状态推进。
 - 执行先提交进入活跃/未停稳状态时：工作流删除在同一写事务内命中 D1 门禁并返回 `WorkflowActiveRuns`。
+- 脚本确认先提交且运行仍处于停稳终态时：确认没有推进运行状态，工作流删除成功，同时清理先提交的确认记录，运行及其冻结快照继续作为只读归档可读。
 - 带回滚的恢复在父工作流已软删时，副作用前预检即拒绝并返回 `workflow_run_workflow_deleted`，零 worktree 改动；若预检通过后遭遇并发删除，事务内复查拒绝恢复并返回 `workflow_run_workflow_deleted`，同时在错误中明确告知已生成的回滚检查点。
 
 ### 禁止结果
 
-并发下产生绑定已软删快照的新运行、已删工作流下进入活跃态的运行、父工作流已删仍执行 worktree 回滚，或事务内拒绝回滚恢复时丢失已生成检查点提示。
+并发下产生绑定已软删快照的新运行、让归档运行进入活跃态，或在删除后写入或留下脚本确认。禁止把单独提交的脚本确认视作活跃执行而拦截删除。禁止在父工作流已删时仍执行 worktree 回滚，或在事务内拒绝回滚恢复时丢失已生成的检查点提示。
 
 ### 验证义务与证据
 
@@ -134,10 +138,43 @@
 | --- | --- | --- |
 | 删除先提交时，`create_run` 事务内 `WHERE EXISTS` 复查返回 `workflow_not_found`，其余执行/调试/确认入口事务内复查返回 `workflow_run_workflow_deleted` 且零状态推进 | — | Missing |
 | 执行先进入活跃或未停稳状态时，并发工作流删除被 D1 门禁拦截并返回 `WorkflowActiveRuns` | — | Missing |
+| 已停稳终态运行的脚本确认先提交且无其他拦截条件时，工作流删除成功并在同一事务清理确认，归档运行和冻结快照保持可读 | — | Missing |
 | 带 worktree 回滚的恢复在父工作流已删时于回滚前拒绝且零 worktree 副作用；预检后并发删除导致事务内拒绝时，返回 `workflow_run_workflow_deleted` 并告知已生成的回滚检查点 | — | Missing |
 
 ### 决策依据
 
 [Desktop 工作流删除与历史运行解耦决策，D4][adr] 及不变量 4、5。
+
+## Archived Runs Bound Legacy Client Downgrade Support
+
+### 风险
+
+v3 与脚本修订闸门可能放行仅含旧格式快照的归档运行。缺少归档门禁的旧客户端能打开这类库，并可能把归档运行重置为可再次执行的状态。
+
+### 前置状态与触发
+
+在新版中删除一个只有旧格式快照、无需脚本确认且没有受限脚本修订的工作流，保留一条已停稳归档运行。使用数据库副本分别检查旧版打开、从新版删除全部归档运行后降级，以及恢复目标旧版的兼容备份后打开。
+
+### 必须成立
+
+- 归档仍存在时，新版拒绝整次重启；旧版可能通过现有闸门并能按旧逻辑重启该运行。用副本核实这一反例，并在降级文档中将该操作列为不受支持。
+- 新版能够删除归档运行，并在最后一条引用消失时回收对应快照。库中没有未删除的归档运行且符合原有兼容条件时，目标旧版可打开处理后的库。
+- 恢复一份适用于目标旧版且不含归档运行的兼容备份后，旧版可正常打开该备份。
+
+### 禁止结果
+
+将现有闸门放行视为旧客户端能够安全使用含归档运行的数据库，或把旧版重启归档运行当作受支持行为。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 用含旧格式归档运行的数据库副本复核新版拒绝重启、旧版可通过现有闸门且缺少归档重启保护，降级文档明确支持边界 | — | Missing |
+| 在新版清理全部归档运行并回收孤儿快照后，满足既有兼容条件的库可由旧版打开 | — | Missing |
+| 恢复适用于目标旧版且不含归档运行的备份后，旧版可正常打开该备份 | — | Missing |
+
+### 决策依据
+
+[Desktop 工作流删除与历史运行解耦决策，D6][adr]。
 
 [adr]: ../../../../decisions/desktop/core/workflow/20261217-workflow-delete-read-only-run-archive.md
