@@ -4,6 +4,8 @@ status: implemented
 
 # 市场工作流冲突可重试，成功重装可恢复已删除的副本
 
+> 历史决策：D1 中 Pack 安装的周期划分与已跳过成员的重判、D3 中 Pack 安装的文档结果呈现与已删除副本提示，已由[Pack 安装补导入跳过的市场 Workflow 成员](20261216-pack-skipped-workflow-reimport.md)修改，具体适用规则见该文的状态及「继承与修改」。
+
 Desktop 的市场工作流遇到同名冲突时，安装和卡片重试会报告冲突的文档、工作流名称和恢复方法。后来改名或删除同名工作流，卡片重试、升级和重装都能重新尝试导入。成功重装还可以重新导入已删除的副本，同时保留存活副本及其来源。
 
 本决策为 `implemented`。D1–D3 与不变量 1–5 已随 [desktop#829](https://github.com/ora-space/desktop/pull/829)（合并提交 [`dca2f758`](https://github.com/ora-space/desktop/commit/dca2f758455e02601101ed27655e8b79f2a7318f)）在 Desktop 落地，双语的 workflow 插件包文档同步改写；核心用例见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md)。范围包括 Desktop 市场安装、升级、卡片重试及报告，也适用于 Pack 的 Workflow 成员。本地 `.orax` 导入沿用[根决策](0-workflow-package-format.md)，Cloud 沿用自己的[资产导入规则](../../../../cloud/plugin-marketplace/20261016-workflow-plugin-assets.md)。现有 Desktop 来源记录直接适用新规则，无需启动时全量回填或按名称推断来源。

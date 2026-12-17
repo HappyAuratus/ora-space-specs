@@ -1,6 +1,6 @@
 # Desktop 运行内脚本配置编辑与候选图确认
 
-本文件维护[运行内脚本配置编辑按调试候选图确认决策][adr]的核心验证义务。决策已进入 `approved` 状态，实现与直接测试证据由 [ora-space/circus#1855](https://github.com/ora-space/circus/issues/1855) 的产品实现与落地运行承接。表中 `Covered` 表示有直接测试证据，`Partial` 表示已有证据仅覆盖部分义务，`Missing` 表示尚未登记直接证据。
+本文件维护[运行内脚本配置编辑按调试候选图确认决策][adr]的核心验证义务。决策已进入 `implemented` 状态，实现与直接测试证据由 [ora-space/circus#1855](https://github.com/ora-space/circus/issues/1855) 的产品实现与落地运行承接。表中 `Covered` 表示有直接测试证据，`Partial` 表示已有证据仅覆盖部分义务，`Missing` 表示尚未登记直接证据。
 
 ## Script Patch Whitelist Normalization And Replay Stay Consistent
 
@@ -30,7 +30,7 @@
 | 7 条白名单路径的整对象替换、缺省展开与清空语义在预览、持锁重放与历史回放中一致，缺省与等价默认值生成相同指纹 | [默认值展开][patch-defaults] 验证规范化结果相同；[预览与历史回放][patch-replay] 验证值域复用。 | Partial |
 | 仅 `/scriptConfig/workingDir` 接受 `null` 且与缺省生成相同指纹；其余白名单路径提交 `null` 均被校验拒绝 | [清空语义][patch-null] 验证七条路径的 `null` 边界；[默认值展开][patch-defaults] 验证缺省与显式 `null` 的规范化结果相同。 | Partial |
 | `/scriptConfig/source` 混入另一种 `kind` 成员、外部/来源未知提交非空 `env`、输入绑定越界或非法、修改 `data.failureStrategy`/输出声明/`executionProfile` 等冻结项均被拒绝并定位字段路径 | [来源成员校验][patch-source] 覆盖两种跨类型字段；[预览补丁校验][preview-validation] 覆盖非本地 `env` 与冻结字段。 | Partial |
-| 同一节点类型白名单路径互不为前缀，容器内不同位置的多条脚本修订按各自生效边界叠加回放，未编辑路径保持原边界，`Recorded` 回放仍按完整规则校验脚本路径 | [白名单检查][patch-whitelist] 验证无前缀重叠；[断点枚举][preview-scope] 验证正文与超时跨修订叠加；[历史回放][patch-replay] 验证中间非法值被拒绝。 | Partial |
+| 同一节点类型白名单路径互不为前缀，容器内不同位置的多条脚本修订按各自生效边界叠加回放，未编辑路径保持原边界，`Recorded` 回放仍按完整规则校验脚本路径 | [白名单检查][patch-whitelist] 验证无前缀重叠；[断点枚举][preview-scope] 验证正文与超时跨修订叠加；[历史回放][patch-replay] 验证中间非法值被拒绝；[v3 修订回放][v3-replay] 验证内层脚本有效配置。 | Partial |
 | 本地工作流编辑 `env` 时，表单提交前提示该值会持久化进入调试历史，且补丁历史可回查 | [运行表单测试][env-form] 验证提交前显示 `env` 持久化提示。 | Partial |
 
 ### 决策依据
@@ -156,7 +156,7 @@
 ### 必须成立
 
 - 存在上述任一受影响的可续算 run 时，本决策独立降级闸门迁移的 `down_sql` 通过 `RAISE(ABORT, ...)` 中止降级事务，完整保留原始操作、补丁、栅栏与尝试记录，新版可重新打开原库。
-- 不存在受影响的可续算 run 时，降级闸门放行；`migrations` 表不残留占位行（如 `('', '', '', 0)`），库中不残留临时触发器，旧版 Desktop 在本次降级及后续再次启动时均可正常启动。
+- 不存在受影响的可续算 run 时，独立降级闸门放行，且 `migrations` 表不残留占位行（如 `('', '', '', 0)`），库中不残留临时触发器。符合其他既有兼容条件且不含归档运行的测试库可在旧版 Desktop 降级并再次启动。含归档运行时参见[旧客户端降级边界](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support)。
 - 若库中保留已切换基线前的含脚本补丁历史尝试，旧版读取该历史尝试配置时回放按 `FieldNotEditable` 报错（仅影响历史读取，不影响执行）。
 - 已发布的迁移 SQL 不得修改；本决策使用排在 `ora-space/specs#445` 之后的独立迁移，不向 `ora-space/specs#445` 的迁移追加条件。
 
@@ -169,7 +169,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 存在未结束 `script` 调试操作（`stopping` / 未释放 `stop_failed`）或最近一条 `workflow_debug_baselines` 之后存在 `applied` `script` 补丁的可续算 run（含 `Running`/`Failed`/`Cancelled`/`Succeeded`）时，独立降级闸门 `down_sql` 中止降级事务并保留原始数据，新版可重开 | [未结束操作降级测试][down-pending] 验证中止、保留操作记录与新版重新对齐版本；[可续算状态测试][down-resumable] 验证四种运行状态均被拦截。 | Partial |
-| 受影响 run 删除或切换新基线后（无受影响可续算 run），独立降级闸门放行且不留占位行或临时触发器，旧版完成降级后再次重启仍可正常启动 | [无残留降级测试][down-clean] 验证降级后无占位行、无临时数据库对象，旧版迁移执行器可再次对齐版本。 | Partial |
+| 删除受影响 run 或在父工作流仍存活时切换新基线，确认已无受影响的可续算 run 后，独立降级闸门放行且不留占位行或临时触发器。符合其他既有兼容条件且不含归档运行的测试库降级后，旧版可再次启动。归档 run 无法切换基线，使用旧版前须按[降级要求](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support)清理全部归档运行或恢复兼容备份 | [无残留降级测试][down-clean] 验证降级后无占位行、无临时数据库对象，旧版迁移执行器可再次对齐版本。 | Partial |
 | 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | [可续算状态测试][down-resumable] 覆盖各运行状态下基线之后补丁的拦截；[无残留降级测试][down-clean] 覆盖删除、旧基线及修订等于基线时的放行。 | Covered |
 
 ### 决策依据
@@ -177,17 +177,18 @@
 [运行内脚本配置编辑按调试候选图确认，D5][adr] 及不变量 6。
 
 [adr]: ../../../../decisions/desktop/core/workflow/20261216-debug-script-configuration.md
-[patch-defaults]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_patch.rs#L233
-[patch-null]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_patch.rs#L180
-[patch-source]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_patch.rs#L203
-[patch-whitelist]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_patch.rs#L139
-[patch-replay]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/configuration.rs#L432
-[env-form]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/packages/app-shell/src/features/workflow-editor/run-node-config-form.test.tsx#L855
-[preview-scope]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_scope.rs#L587
-[preview-validation]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L674
-[preview-runtime]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L731
-[dispatch-revision]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L528
-[restart-confirmation]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/backend/src/workflow/run/script_confirmation_tests.rs#L862
-[down-pending]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/migration/schema/schema_v0034.rs#L277
-[down-resumable]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/migration/schema/schema_v0034.rs#L311
-[down-clean]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/migration/schema/schema_v0034.rs#L333
+[patch-defaults]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_patch.rs#L233
+[patch-null]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_patch.rs#L180
+[patch-source]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_patch.rs#L203
+[patch-whitelist]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_patch.rs#L139
+[patch-replay]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/configuration.rs#L439
+[env-form]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/packages/app-shell/src/features/workflow-editor/run-node-config-form.test.tsx#L855
+[preview-scope]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_scope.rs#L628
+[preview-validation]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L674
+[preview-runtime]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L731
+[dispatch-revision]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L528
+[restart-confirmation]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/script_confirmation_tests.rs#L862
+[down-pending]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/migration/schema/schema_v0035.rs#L277
+[down-resumable]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/migration/schema/schema_v0035.rs#L311
+[down-clean]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/migration/schema/schema_v0035.rs#L333
+[v3-replay]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_scope.rs#L591

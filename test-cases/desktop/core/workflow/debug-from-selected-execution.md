@@ -296,7 +296,7 @@ Running 的 P 中 Start 已提交 hello。“已就绪、尚无行”是瞬时�
 | 分别返回具体缺失事实或字段路径，无可确认凭据、无修订、无派发。缺少关联的历史行返回未知修订和未知配置，不能以当前快照倒填。 | — | Missing |
 | 若另有容器入口证据，须选入口、重新预览全部影响并确认后才重算。入口也缺证据时给出原因。 | — | Missing |
 | 普通失败恢复继续按原容器粒度及其原有工作区选项执行，运行内调试保留现场文件。分别从两个入口观察状态与结果。 | [Desktop main 实测](https://github.com/ora-space/circus/issues/1453#issuecomment-7270727897)验证普通失败恢复的页面入口、原快照和输出；尚缺容器及工作区选项的实机组合。 | Partial |
-| 分别选已删除的 run、整次重启前根下的历史尝试、已有未释放栅栏的 run。三者均无可提交凭据；最后一种返回 debug_operation_active。 | — | Missing |
+| 分别选已删除的 run、父工作流已软删的归档 run、整次重启前根下的历史尝试、已有未释放栅栏的 run。四者均无可提交凭据；父工作流已软删的归档 run 返回 `workflow_run_workflow_deleted`（见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)），最后一种返回 `debug_operation_active`。 | — | Missing |
 | 按同一规则规范化旧配置。已存在叶子可 replace，规范化后仍缺少的路径返回字段错误；失败后零修订、零派发。 | — | Missing |
 | 运行页只列声明为数组的根变量；直接提交嵌套数组路径也返回 iteratorSelector 字段错误。 | — | Missing |
 | Loop 的新退出条件引用尚未生成的本轮成员输出时，合法作用域与类型可通过预览，实际求值读新轮结果。 | — | Missing |
