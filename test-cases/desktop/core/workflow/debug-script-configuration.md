@@ -131,7 +131,7 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 普通失败恢复（含续跑容器与重建容器）的确认材料、解释器探测与 run 级门禁均按恢复计划的有效修订取数，并跳过已保留结果 | [终态整次重启测试][restart-confirmation] 的失败恢复分支验证确认预览仅列出剩余脚本，跳过已完成前缀。 | Partial |
+| 普通失败恢复（含续跑容器与重建容器）的确认材料、解释器探测与 run 级门禁均按恢复计划的有效修订取数，并跳过已保留结果 | [终态整次重启测试][restart-confirmation] 的失败恢复分支验证确认预览仅列出剩余脚本，跳过成功或经失败分支结算的前缀。 | Partial |
 | 整次运行重启按新根与顶层修订取数，重建容器使用入口配置且不继承旧容器成员修订 | — | Missing |
 | 恢复时切换发布快照按新快照与恢复计划取数，旧脚本补丁留在历史基线 | — | Missing |
 | 含工作区回滚的普通失败恢复若回滚后脚本入口变为未确认指纹，派发门禁拒绝执行且已回滚的工作区保持原状、节点与 run 再次失败 | — | Missing |
@@ -177,19 +177,19 @@
 [运行内脚本配置编辑按调试候选图确认，D5][adr] 及不变量 6。
 
 [adr]: ../../../../decisions/desktop/core/workflow/20261216-debug-script-configuration.md
-[patch-defaults]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_patch.rs#L233
-[patch-null]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_patch.rs#L180
-[patch-source]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_patch.rs#L203
-[patch-whitelist]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_patch.rs#L139
-[patch-replay]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/configuration.rs#L439
-[env-form]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/packages/app-shell/src/features/workflow-editor/run-node-config-form.test.tsx#L855
-[preview-scope]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_scope.rs#L628
-[preview-validation]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L674
-[preview-runtime]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L731
-[dispatch-revision]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L528
-[restart-confirmation]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/script_confirmation_tests.rs#L862
-[down-pending]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/migration/schema/schema_v0035.rs#L277
-[down-resumable]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/migration/schema/schema_v0035.rs#L311
-[down-clean]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/migration/schema/schema_v0035.rs#L333
-[v3-replay]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_scope.rs#L591
-[gated-confirmation]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L308
+[patch-defaults]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/workflow_debug/script_patch.rs#L233
+[patch-null]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/workflow_debug/script_patch.rs#L180
+[patch-source]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/workflow_debug/script_patch.rs#L203
+[patch-whitelist]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/workflow_debug/script_patch.rs#L139
+[patch-replay]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/workflow_debug/configuration.rs#L439
+[env-form]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/packages/app-shell/src/features/workflow-editor/run-node-config-form.test.tsx#L855
+[preview-scope]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/workflow_debug/script_scope.rs#L633
+[preview-validation]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L674
+[preview-runtime]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L731
+[dispatch-revision]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L528
+[restart-confirmation]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/backend/src/workflow/run/script_confirmation_tests.rs#L862
+[down-pending]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/migration/schema/schema_v0035.rs#L277
+[down-resumable]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/migration/schema/schema_v0035.rs#L311
+[down-clean]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/migration/schema/schema_v0035.rs#L333
+[v3-replay]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/db/src/workflow_debug/script_scope.rs#L596
+[gated-confirmation]: https://github.com/ora-space/desktop/blob/afde731a62275d13fcf0968ca3d783db38b832c1/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L308
