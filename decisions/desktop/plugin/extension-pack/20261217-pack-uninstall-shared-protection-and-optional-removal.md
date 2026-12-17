@@ -10,9 +10,9 @@ status: approved
 2. **已升级成员可选一并移除**：明确披露保留成员及其 Skills 将保留，并仅对 `ownership ∈ {managed_by_pack, adopted}` 且 `VersionChanged` 且未被其他 Pack 引用的成员按需提供可选一并移除与数据处置切换。
 3. **独立 Pack 卸载契约、部分完成结果与计划强重取**：Pack 卸载使用独立请求与响应契约（不向 `UninstallPluginRequest` 新增 Pack 专用字段），支持参照 `InstallOutcome::PackInstalled { failed }` 的「部分完成」outcome；请求携带用户确认快照，后端持锁重算不一致时返回 typed 错误「计划已变化」，前端打开弹窗强制重取并在收到冲突错误后自动重取。
 
-当前状态为 `approved`：对应决策已在 `ora-space/circus#2041` 达成，受影响的核心测试用例已同步登记（验证义务在代码合入前保持 `Missing`）。
+当前状态为 `approved`：对应架构决策已达成，受影响的核心测试用例已同步登记（验证义务在代码合入前保持 `Missing`）。
 
-承担模块：`ora-db`（`pack_installation_member` 重建表迁移与跨 Pack 移交事务）、`crates/contracts`（`PackMemberOwnership`、`PackPreserveReason`、独立 Pack 卸载请求与部分完成 outcome、typed 计划变化错误及计划 DTO）、`crates/backend`（卸载计划、引用保护、锁内计划重算与编排）、`packages/app-shell`（已装集合包区「接管」徽标、卸载确认弹窗渐进披露与计划缓存强制重取）。
+承担模块：`ora-db`（`pack_installation_member` 重建表迁移与跨 Pack 移交事务）、`crates/contracts`（`PackMemberOwnership`、`PackUninstallPreservationReason`、独立 Pack 卸载请求与部分完成 outcome、typed 计划变化错误及计划 DTO）、`crates/backend`（卸载计划、引用保护、锁内计划重算与编排）、`packages/app-shell`（已装集合包区「接管」徽标、卸载确认弹窗渐进披露、部分完成失败呈现与计划缓存强制重取）。
 
 兼容性边界：新增数据库迁移须通过重建表扩展 `pack_installation_member.ownership` 的 `CHECK` 约束；降级迁移必须将 `'adopted'` 映射回 `'pre_existing'`，避免旧版本读取整表报错。本决策不承担对旧版客户端的协议兼容，也不涉及细粒度成员锁（留给后续并发细化任务）。
 
@@ -20,14 +20,14 @@ status: approved
 
 | 前序决策与条款 | 本决策 |
 | --- | --- |
-| [`0-extension-pack.md`](0-extension-pack.md) 不变量 12（仅回收 `managed_by_pack` 且 `ExpectedAndPresent`；`VersionChanged` 永远保留） | **修改**：回收资格扩展为 `ownership ∈ {managed_by_pack, adopted}` 且未被其他 Pack 引用；未共享且 `ownership ∈ {managed_by_pack, adopted}` 的 `VersionChanged` 成员允许经用户显式勾选后一并移除；被其他 Pack 引用的成员最高优先级保留 |
+| [`0-extension-pack.md`](0-extension-pack.md) D7（只回收未被用户改变的成员）与不变量 12（仅回收 `managed_by_pack` 且 `ExpectedAndPresent`；`VersionChanged` 永远保留） | **修改**：回收资格扩展为 `ownership ∈ {managed_by_pack, adopted}` 且未被其他 Pack 引用；未共享且 `ownership ∈ {managed_by_pack, adopted}` 的 `VersionChanged` 成员允许经用户显式勾选后一并移除；被其他 Pack 引用的成员最高优先级保留 |
 | [`20260916-pack-installation-ownership.md`](20260916-pack-installation-ownership.md) D1（`ownership` 仅 `managed_by_pack` / `pre_existing` 两值） | **修改**：新增独立取值 `adopted` 表示在共享成员移交时接手回收资格；`managed_by_pack` 仍保持「该安装行为创建了成员」的不可改写历史语义 |
 | [`20260916-pack-uninstall-ownership.md`](20260916-pack-uninstall-ownership.md) D1（`preserve` 仅 `pre_existing` / `version_changed`） | **修改**：新增最高优先级保留原因 `SharedByOtherPack`；计划 DTO 同步携带待移除成员（含可选移除成员）的 Hook 与 `deinit` 披露信息（与 Hook 卸载 ADR 协同） |
 | [`20260916-pack-uninstall-ownership.md`](20260916-pack-uninstall-ownership.md) D2（成员回收复用单插件卸载链；数据处置统一沿用 pack 参数） | **修改**：Pack 卸载入口改为独立请求与响应契约；被用户勾选一并移除的 `VersionChanged` 成员支持单独指定数据处置（默认沿用 Pack 处置，可切换为 `retain`）；成员物理卸载仍复用既有单插件卸载链与 `suspend_plugin_agent` 挂起（含勾选成员） |
 | [`20260916-pack-uninstall-ownership.md`](20260916-pack-uninstall-ownership.md) D3（日志逐关系释放，根记录在全部关系释放后删除） | **修改**：被删除成员严格维持「删一个、释放一个」；共享成员在满足移交条件时，将「释放当前 Pack 日志行 + 将接手 Pack 日志行更新为 `adopted`」合并在同一 SQLite 事务内原子提交 |
 | [`20260916-pack-uninstall-ownership.md`](20260916-pack-uninstall-ownership.md) 不变量 2（`pre_existing` 在任何状态下保留） | **继承，不变**：`pre_existing` 成员无论版本是否漂移均严禁进入可选移除列表 |
 | [`20260916-pack-uninstall-ownership.md`](20260916-pack-uninstall-ownership.md) 不变量 3（`VersionChanged` 永远保留） | **修改**：仅默认保留；未共享且 `ownership ∈ {managed_by_pack, adopted}` 的 `VersionChanged` 成员允许用户显式勾选后一并移除 |
-| [`20260916-pack-frontend-presentation.md`](20260916-pack-frontend-presentation.md) D3（卸载确认按三桶呈现计划） | **修改**：对所有 `preserve` 成员明确提示「该成员及其提供的 Skills 将保留」；仅存在可勾选 `VersionChanged` 成员时渐进披露可选移除区并动态联动工作流影响与 Hook 披露；打开弹窗强制重取计划，收到「计划已变化」错误自动重取，加载失败提供重试按钮 |
+| [`20260916-pack-frontend-presentation.md`](20260916-pack-frontend-presentation.md) D3（卸载确认按三桶呈现计划）与不变量 4（呈现的桶与后端计划一致） | **修改**：按当前勾选结果展示保留和移除提示（最终保留的成员明确提示「该成员及其提供的 Skills 将保留」，勾选移除的成员切换为待移除显示）；仅存在可勾选 `VersionChanged` 成员时渐进披露可选移除区并动态联动工作流影响与 Hook 披露；打开弹窗强制重取计划，收到「计划已变化」错误自动重取，加载失败提供重试按钮；确认后走独立 Pack 卸载契约并校验快照一致 |
 | [`20260916-pack-frontend-presentation.md`](20260916-pack-frontend-presentation.md) D4（已装集合包区呈现成员状态与所有权） | **修改**：`adopted` 所有权在已装集合包区加「接管」徽标 |
 | [`20261216-contained-item-source-presentation.md`](../registry/20261216-contained-item-source-presentation.md) D4.1 与不变量 5（仅 `managed_by_pack` 标注「由集合包带入」） | **继承并明确边界**：`adopted` 不触发「由集合包带入」来源标注，避免将接手 Pack 错标为原始带入来源 |
 
@@ -65,19 +65,19 @@ status: approved
 
 ### D4：严格限定范围的 `VersionChanged` 可选一并移除与动态联动
 
-- `PackUninstallConfirm` 弹窗对所有 `preserve` 成员明确提示「该成员及其提供的 Skills 将保留」。
+- `PackUninstallConfirm` 弹窗按当前勾选结果展示保留和移除提示：对最终保留的成员明确提示「该成员及其提供的 Skills 将保留」；勾选一并移除某 `VersionChanged` 成员后，将其显示为待移除，取消勾选后恢复保留提示。
 - **按需渐进披露**：仅当计划中存在 `preserve(VersionChanged)`（经 D1 已严格限定为 `ownership ∈ {managed_by_pack, adopted}` 且未共享）成员时，才渲染「同时卸载已独立升级的集合包成员」可勾选区；无此类成员时不增加任何多余控件。
 - **数据处置**：被勾选一并移除的 `VersionChanged` 成员默认沿用 Pack 卸载的数据处置，并在该勾选区提供「保留已独立升级成员的配置数据」切换开关（由独立 Pack 卸载请求显式传递），避免误删用户独立升级后调整过的配置数据。
 - **动态联动**：用户勾选或取消勾选 `VersionChanged` 成员时，前端工作流卸载影响分析（`useWorkflowUninstallImpact`）的待移除列表以及 Hook `deinit` 披露清单必须同步动态更新；后端执行前调用 `suspend_plugin_agent` 必须同时挂起 `plan.remove` 与被勾选移除的 `VersionChanged` 成员。
 
 ### D5：Pack 卸载使用独立契约与「部分完成」outcome
 
-- **独立请求契约**：不再复用 `UninstallPluginRequest` 并在其中堆叠 Pack 专用字段（否则单插件卸载和 Pack 卸载各携带一组无意义字段）。新增独立的 Pack 卸载请求契约，显式携带：
+- **独立请求契约与旧入口收口**：不再复用 `UninstallPluginRequest` 并在其中堆叠 Pack 专用字段（否则单插件卸载和 Pack 卸载各携带一组无意义字段）。改造后，单插件 `UninstallPluginRequest` 入口必须拒绝 `pack_id`，防止调用方绕过计划快照与 Hook 授权校验。新增独立的 Pack 卸载请求契约，显式携带：
   - `pack_id` 与默认 `data_disposition`；
   - `expected_remove_member_ids`（用户确认的自动移除成员集合）；
   - `force_remove_member_ids`（用户勾选一并移除的 `VersionChanged` 成员集合）及 `force_remove_data_disposition`；
   - `acknowledged_hook_member_ids`（用户确认授权执行 `deinit` 的 Hook 成员集合，见 Hook 卸载 ADR）。
-- **「部分完成」响应 outcome**：不再在任一成员卸载失败时直接返回 `Err`（否则前序已删除 Hook 成员的 `deinit` 失败或超时结果会随错误一起丢失，而包已删除、前端已无卡片可展示）。Pack 卸载响应改为参照 `InstallOutcome::PackInstalled { failed }` 的「部分完成」结构：返回 `pack_id`、已移除成员、已保留成员（含移交情况）、已缺失成员、逐成员的 Hook `deinit` 执行摘要，以及可选的 `failed`（记录中途失败的成员 ID 与错误码/原因）。
+- **「部分完成」响应 outcome 与前端失败呈现**：不再在任一成员卸载失败时直接返回 `Err`（否则前序已删除 Hook 成员的 `deinit` 失败或超时结果会随错误一起丢失，而包已删除、前端已无卡片可展示）。Pack 卸载响应改为参照 `InstallOutcome::PackInstalled { failed }` 的「部分完成」结构：返回 `pack_id`、已移除成员、已保留成员（含移交情况）、已缺失成员、逐成员的 Hook `deinit` 执行摘要，以及可选的 `failed`（记录中途失败的成员 ID 与错误码/原因）。当响应包含 `failed` 时，前端**不得**将其显示为卸载成功，必须明确呈现失败成员及原因，并告知用户该集合包尚未完成卸载、仍在已装集合包列表中且可排查后重试。
 
 ### D6：并发锁依赖、计划快照一致性校验与前端缓存强制重取
 
@@ -106,21 +106,21 @@ status: approved
 4. 同一共享成员的「释放当前 Pack 日志行 + 更新唯一接手 Pack 为 `adopted`」必须在同一 SQLite 事务内原子完成；降级迁移必须将 `'adopted'` 映射回 `'pre_existing'`。
 5. 已安装插件列表的「由集合包带入」来源文字仅认 `managed_by_pack`；`adopted` 仅在已装集合包区以「接管」徽标区分呈现。
 6. 被删除成员严格维持「删一个、释放一个」；失败成员保留日志行与根记录。
-7. Pack 卸载使用独立请求与响应契约；中途成员卸载失败时，前序已执行的逐成员 Hook `deinit` 结果仍随「部分完成」outcome 返回，不被丢弃。
+7. Pack 卸载使用独立请求与响应契约，单插件 `UninstallPluginRequest` 入口拒绝 `pack_id`；中途成员卸载失败时，前序已执行的逐成员 Hook `deinit` 结果仍随「部分完成」outcome 返回，不被丢弃；当响应包含 `failed` 时，前端不得显示为卸载成功，必须指出失败成员与原因，并说明集合包仍在、可以重试。
 8. 后端持锁重算的待移除集合、可选移除成员资格或需授权 Hook 集合与用户确认快照不一致时，必须拒绝执行并返回 typed 错误「计划已变化」，不产生任何磁盘或日志副作用。
 9. 打开 `PackUninstallConfirm` 弹窗时必须强制重取最新计划；收到「计划已变化」typed 错误时自动重取；加载失败时提供重试入口。
 
 ## 本决策未解决的问题
 
-- **细粒度插件/集合包锁与前端按钮互斥**：本决策依赖既有全局变更互斥锁，按 key 集合细化锁与前端 `usePluginOperationStore` 互斥留给后续并发优化任务（`ora-space/circus#2054`）。
-- **技能页「查看来源插件」对隐藏/本地导入/源已移除插件的跳转落空**：属于 `20261127-plugin-origin-presentation.md` D5.2 的实现缺陷，已拆出独立修复（`ora-space/circus#2050`）。
-- **Windows 文件占用导致的 `rename` 退避重试与占用错误码**：留给专门的 Windows 卸载鲁棒性任务（`ora-space/circus#2055`）。
+- **细粒度插件/集合包锁与前端按钮互斥**：本决策依赖外层全局变更互斥锁，按 key 集合细化锁与前端 `usePluginOperationStore` 互斥留给后续并发优化任务。
+- **技能页「查看来源插件」对隐藏/本地导入/源已移除插件的跳转落空**：属于 `20261127-plugin-origin-presentation.md` D5.2 的实现缺陷，另行修复。
+- **Windows 文件占用导致的 `rename` 退避重试与占用错误码**：留给专门的 Windows 卸载鲁棒性任务。
 
 ## 落地顺序
 
-1. **存储与契约层**：新增 `pack_installation_member` 重建表迁移（含 `'adopted'` 升降级测试）；扩展 `PackMemberOwnership`、`PackPreserveReason`、计划 DTO、独立 Pack 卸载请求与「部分完成」outcome 及 typed「计划已变化」错误并重新生成前端 TS 类型。完成条件：迁移升降级与契约序列化单测通过。
-2. **后端编排与校验层**：实现共享成员引用保护与 `adopted` 唯一接手者原子事务、锁内计划重算与快照一致性校验、`VersionChanged` 可选一并移除（含独立数据处置与 `suspend_plugin_agent` 挂起）及「部分完成」结果组装。完成条件：覆盖全部新不变量的后端集成测试通过。
-3. **前端弹窗与呈现层**：已装集合包区加「接管」徽标、保持「由集合包带入」仅认 `managed_by_pack`；改造 `PackUninstallConfirm` 强制重取、加载失败重试、保留提示、渐进披露可选移除区与联动、以及「计划已变化」自动重取。完成条件：前端组件测试与端到端行为验证通过。
+1. **存储与契约层**：新增 `pack_installation_member` 重建表迁移（含 `'adopted'` 升降级测试）；扩展 `PackMemberOwnership`、`PackUninstallPreservationReason`、计划 DTO、独立 Pack 卸载请求与「部分完成」outcome 及 typed「计划已变化」错误并重新生成前端 TS 类型。完成条件：迁移升降级与契约序列化单测通过。
+2. **后端编排与校验层**：实现共享成员引用保护与 `adopted` 唯一接手者原子事务、锁内计划重算与快照一致性校验、旧单插件卸载入口拒绝 `pack_id`、`VersionChanged` 可选一并移除（含独立数据处置与 `suspend_plugin_agent` 挂起）及「部分完成」结果组装。完成条件：覆盖全部新不变量的后端集成测试通过。
+3. **前端弹窗与呈现层**：已装集合包区加「接管」徽标、保持「由集合包带入」仅认 `managed_by_pack`；改造 `PackUninstallConfirm` 强制重取、加载失败重试、按当前勾选动态更新保留/移除提示、渐进披露可选移除区与联动、「计划已变化」自动重取，以及部分完成 `failed` 呈现（不得显示为卸载成功，展示失败成员与原因并提示集合包仍在可重试）。完成条件：前端组件测试与端到端行为验证通过。
 
 ## 核心测试用例
 

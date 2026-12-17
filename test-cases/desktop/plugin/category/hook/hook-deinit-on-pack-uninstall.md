@@ -22,6 +22,7 @@
 ### 必须成立
 
 - `PackUninstallPlan` 携带 `H1`、`H2`、`H4` 的 Hook/`deinit` 披露信息；弹窗按需逐个列出待执行 `deinit` 的成员，无阻塞额外勾选框，点击「卸载集合包」即授权；勾选 `H4` 时清单动态纳入 `H4`。
+- 对未声明 `deinit` 的 `H2`，即使待移除集合中不存在任何声明 `deinit` 的 Hook 成员（弹窗隐藏待执行命令清单），弹窗仍逐个提示 `H2` 写入的 Agent 配置将保留。
 - 对 `H1`（及勾选时的 `H4`），后端在删除包目录**之前**（可执行文件仍在原位并复校 containment 通过）执行 `deinit`，再删除包目录并释放日志。
 - 对未声明 `deinit` 的 `H2` 与被保留的 `H3`，不执行任何命令；pack 安装与安装回滚维持不执行 `init`/`deinit`。
 - 请求中的 `acknowledged_hook_member_ids` 与后端持锁重算的待执行 `deinit` 集合不一致时，拒绝执行并返回 typed 错误「计划已变化」，不执行任何 `deinit` 或删包。
@@ -36,7 +37,7 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 计划 DTO 携带 Hook/`deinit` 信息，弹窗按需逐个披露并与勾选 `VersionChanged` 成员动态联动 | 待实现补充 | `Missing` |
+| 计划 DTO 携带 Hook/`deinit` 信息，弹窗按需逐个披露并与勾选 `VersionChanged` 成员动态联动；仅存在未声明 `deinit` 的待移除 Hook 时仍展示配置保留提示 | 待实现补充 | `Missing` |
 | 授权的待移除 Hook 成员在包目录删除前执行 `deinit`，保留成员与无 `deinit` 成员不执行 | 待实现补充 | `Missing` |
 | `acknowledged_hook_member_ids` 与持锁重算集合不一致时拒绝执行并返回 typed 错误「计划已变化」 | 待实现补充 | `Missing` |
 
@@ -117,3 +118,36 @@
 ### 决策依据
 
 - 决策 D4，不变量 5。
+
+## Pack Uninstall Must Safely Run Deinit For Never-Initialized Hook Members
+
+### 风险
+
+pack 安装不执行 `init`，且宿主不持久化 Hook 是否初始化过。如果卸载时错误地试图跳过未初始化 Hook，或在 `deinit` 契约上未要求「未 `init` 时安全无副作用」，就会导致行为不可预期或破坏用户已有 Agent 配置。
+
+### 前置状态
+
+- 集合包 Pack A 已安装，包含声明了 `lifecycle.deinit` 的待移除 Hook 成员 `H1`；安装后用户从未对 `H1` 执行过单插件 `init`。
+
+### 触发
+
+用户直接发起 Pack A 卸载，在 `PackUninstallConfirm` 确认包含 `H1` 的 `deinit` 清单后提交卸载。
+
+### 必须成立
+
+- 卸载计划仍将 `H1` 纳入待执行 `deinit` 的 Hook 清单并要求在 `acknowledged_hook_member_ids` 中授权。
+- 后端在删包前照常对 `H1` 执行 `deinit`；在未 `init` 过的情况下，`deinit` 安全地什么都不做、不破坏用户已有配置，随后正常删除 `H1` 包目录并释放日志。
+
+### 禁止结果
+
+- 因宿主未记录 `init` 状态而绕过披露/授权，或 `deinit` 在未初始化状态下破坏用户配置或阻断卸载。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 从未执行过 `init` 的待移除 Hook 成员在 pack 卸载时同样按授权清单执行 `deinit`，且安全无副作用地完成卸载 | 待实现补充 | `Missing` |
+
+### 决策依据
+
+- 决策 D1、D4，不变量 1、5。
