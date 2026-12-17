@@ -16,6 +16,7 @@
 - 安装所有权日志（D3-A 阶段）：见 [pack-ownership.md](pack-ownership.md)
 - 重启对账（D3-B 阶段）：见 [pack-reconciliation.md](pack-reconciliation.md)
 - 所有权感知卸载（D3-C 阶段）：见 [pack-uninstall.md](pack-uninstall.md)
+- 共享成员引用保护、`adopted` 移交、已升级成员可选移除与独立卸载契约（`20261217` ADR，`approved`）：见 [pack-uninstall-shared-and-optional-removal.md](pack-uninstall-shared-and-optional-removal.md)
 - 安装事务回滚（D3-D 阶段）：见 [pack-rollback.md](pack-rollback.md)
 - 前端呈现（D4 阶段）：见 [pack-frontend-presentation.md](pack-frontend-presentation.md)
 

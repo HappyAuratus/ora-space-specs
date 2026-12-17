@@ -1,0 +1,195 @@
+# Extension Pack：共享成员保护、`adopted` 移交、已升级成员可选移除与独立卸载契约核心用例
+
+对应决策：[Pack 卸载共享成员引用保护、`adopted` 移交、已升级成员可选移除与独立卸载契约](../../../../decisions/desktop/plugin/extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md)（`approved`）。
+
+本文件记录多集合包共享成员引用保护、`adopted` 移交与迁移降级、严格限定的 `VersionChanged` 可选移除、独立 Pack 卸载契约与计划缓存重取的长期验证义务。
+
+## Shared Member Must Be Preserved And Adopted Ownership Handed Off Atomically
+
+### 风险
+
+多集合包共享同一成员时，若卸载先安装的 Pack 不检查其他 Pack 的日志引用，会直接删除仍在被其他 Pack 依赖的插件；若移交所有权时直接改写 `managed_by_pack` 或非原子更新，会污染历史来源事实或导致回收资格丢失。
+
+### 前置状态
+
+- Pack A 先安装并创建成员 `S1`（`managed_by_pack`、`version_at_install = 1.0.0`）。
+- Pack B（`created_at` 较早）与 Pack C（`created_at` 较晚）后安装并复用 `S1`（均为 `pre_existing`、`version_at_install = 1.0.0`），磁盘版本仍为 `1.0.0`。
+
+### 触发
+
+先卸载 Pack A；随后依次卸载 Pack C 与 Pack B。另有变体：Pack A 卸载前 `S1` 已被用户独立升级为 `2.0.0`。
+
+### 必须成立
+
+- 卸载 Pack A 时，计划将 `S1` 归入 `preserve(SharedByOtherPack)`，不删除 `S1` 包目录。
+- 释放 Pack A 对 `S1` 的日志行与将 Pack B（`created_at` 最早、版本一致）的日志行更新为 `adopted` 在同一 SQLite 事务内原子完成；Pack B 的 `version_at_install` 不被改写；Pack C 保持 `pre_existing`。
+- 卸载 Pack C 时 `S1` 仍被 Pack B 引用而保留；最后卸载 Pack B 时，由于 Pack B 持有 `adopted` 且无其他 Pack 引用且版本未漂移，`S1` 被干净回收。
+- 若 `S1` 在卸载 Pack A 前已 `VersionChanged`，则只释放 Pack A 日志行，**不**向 Pack B 移交 `adopted`。
+
+### 禁止结果
+
+- 卸载 Pack A 时物理删除仍被 Pack B/C 引用的 `S1`。
+- 将 Pack B 的所有权改写为 `managed_by_pack`，或同时将多个 Pack 更新为 `adopted`。
+- 对 `VersionChanged` 或 `pre_existing` 成员触发所有权移交。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 共享成员在卸载计划中以 `SharedByOtherPack` 最高优先级保留，不触发物理卸载 | 待实现补充 | `Missing` |
+| 满足移交条件时按 `created_at` 升序（同值按 `pack_id` 字典序）唯一选中版本一致的候选 Pack，与释放源 Pack 行在同一 SQLite 事务内更新为 `adopted` | 待实现补充 | `Missing` |
+| 最后一个持有 `adopted` 且版本未漂移的 Pack 卸载时回收该共享成员 | 待实现补充 | `Missing` |
+| 源 Pack 为 `pre_existing`、成员已 `VersionChanged` 或其他 Pack 已有 `managed_by_pack`/`adopted` 时不触发移交 | 待实现补充 | `Missing` |
+
+### 决策依据
+
+- 决策 D1、D2、D3，不变量 1、3、4。
+
+## Ownership Migration Must Preserve Existing Rows And Downgrade Adopted Safely
+
+### 风险
+
+`pack_installation_member.ownership` 在 `schema_v0014` 上带有 `CHECK (ownership IN ('managed_by_pack', 'pre_existing'))` 约束。若迁移未重建表则写入 `'adopted'` 直接失败；若降级迁移未把 `'adopted'` 映射回 `'pre_existing'`，旧版本宿主读表或约束校验将直接失败。
+
+### 前置状态
+
+- 数据库已应用到 `schema_v0014` 并包含 `managed_by_pack` 与 `pre_existing` 成员记录。
+
+### 触发
+
+执行升级迁移后写入一条 `ownership = 'adopted'` 的记录，随后执行降级迁移。
+
+### 必须成立
+
+- 升级迁移完整保留原有 `pack_installation` 与 `pack_installation_member` 行，并允许写入 `'adopted'`。
+- 降级迁移将 `'adopted'` 行映射回 `'pre_existing'`，同时保持既有 `managed_by_pack` 与 `pre_existing` 行不变且满足旧 `CHECK` 约束。
+
+### 禁止结果
+
+- 升级迁移丢失既有行或外键级联删除关系。
+- 降级迁移保留 `'adopted'` 值导致 `CHECK` 约束失败或旧版本读取报错。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 升级迁移通过重建表扩展 `CHECK` 约束并保留既有数据，支持写入 `'adopted'` | 待实现补充 | `Missing` |
+| 降级迁移将 `'adopted'` 映射回 `'pre_existing'` 且不破坏其他行 | 待实现补充 | `Missing` |
+
+### 决策依据
+
+- 决策 D2，不变量 4。
+
+## Only Owned Unshared VersionChanged Members May Be Optionally Removed
+
+### 风险
+
+若把 `pre_existing` 或仍被其他 Pack 引用的成员放进可选移除列表，用户一次勾选就会误删自有插件或打坏其他 Pack；若勾选移除成员未纳入 Agent 挂起、工作流影响提示或数据处置控制，会造成配置数据误删或运行中 Agent 崩溃。
+
+### 前置状态
+
+- Pack A 包含三类保留成员：`M1`（`managed_by_pack`、`VersionChanged`、未共享）、`M2`（`pre_existing`、`VersionChanged`、未共享）、`M3`（`managed_by_pack`、`VersionChanged`、被 Pack B 共享）。
+
+### 触发
+
+打开 Pack A 卸载确认弹窗，勾选移除 `M1`（并测试切换「保留配置数据」开关）后提交卸载；另外构造恶意或陈旧请求将 `M2` / `M3` 放进 `force_remove_member_ids`。
+
+### 必须成立
+
+- 弹窗仅当存在符合条件的 `preserve(VersionChanged)` 成员时才显示可选移除区，且列表中仅包含 `M1`，不包含 `M2` 与 `M3`。
+- 弹窗对所有 `preserve` 成员明确提示「该成员及其提供的 Skills 将保留」。
+- 勾选 `M1` 后，工作流影响提示与 Hook `deinit` 清单动态纳入 `M1`；后端执行卸载前将 `M1` 纳入 `suspend_plugin_agent` 挂起列表，并按请求中的 `force_remove_data_disposition` 处理其数据目录。
+- 后端拒绝任何包含 `M2`（`pre_existing`）或 `M3`（`SharedByOtherPack`）的 `force_remove_member_ids` 请求。
+
+### 禁止结果
+
+- `pre_existing` 或 `SharedByOtherPack` 成员出现在可选移除 UI 或被后端允许强制移除。
+- 无可勾选成员时弹窗仍显示多余的勾选区。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 仅未共享且 `ownership ∈ {managed_by_pack, adopted}` 的 `VersionChanged` 成员可被勾选移除，且支持独立数据处置 | 待实现补充 | `Missing` |
+| 后端拒绝将 `pre_existing` 或 `SharedByOtherPack` 成员放入 `force_remove_member_ids` | 待实现补充 | `Missing` |
+| 勾选 `VersionChanged` 成员时，后端挂起对应 Agent，前端动态联动工作流影响提示与按需渐进披露 | 待实现补充 | `Missing` |
+
+### 决策依据
+
+- 决策 D1、D4，不变量 1、2。
+
+## Pack Uninstall Must Use Dedicated Contract With Partial Completion And Plan Conflict Re-fetch
+
+### 风险
+
+若卸载弹窗复用 30 秒缓存的旧计划，或中途某个成员卸载失败时直接返回 `Err` 丢弃已执行结果，用户会在 30 秒内重开弹窗时被后端计划校验反复拒绝，且已删成员的 Hook `deinit` 失败信息永久丢失。
+
+### 前置状态
+
+- Pack A 正在准备卸载；全局 `QueryClient` 保持 30 秒 `staleTime`。
+- 场景 1：弹窗拉取计划后，后台磁盘或日志状态发生变化（如某成员被升级或新增其他 Pack 引用）。
+- 场景 2：Pack A 包含成员 `M1`（成功删除）与 `M2`（物理删除失败）。
+
+### 触发
+
+- 场景 1：点击确认卸载提交基于旧计划的请求；或中途失败后 30 秒内再次打开 `PackUninstallConfirm`。
+- 场景 2：执行独立 Pack 卸载请求，在 `M2` 处触发删除失败。
+- 场景 3：打开弹窗时计划查询接口报错。
+
+### 必须成立
+
+- 场景 1：后端持锁重算发现计划不一致，拒绝执行任何删除/日志修改并返回 typed 错误「计划已变化」；前端弹窗收到该 typed 错误后自动重取最新计划；打开弹窗时强制重取最新计划，不复用 30 秒旧缓存。
+- 场景 2：后端维持「删一个、释放一个」（`M1` 已释放、`M2` 及根记录保留），并通过「部分完成」outcome 返回已移除成员、逐成员 `deinit` 摘要及 `failed` 成员信息，而非直接以 `Err` 丢弃前序结果；前端卸载完成后失效计划缓存。
+- 场景 3：弹窗加载计划失败时展示明确错误与重试按钮，点击可重新拉取。
+
+### 禁止结果
+
+- 计划不一致时仍继续执行部分删除或修改日志。
+- 中途失败后 30 秒内重开弹窗命中旧缓存。
+- 任一成员卸载失败导致前序已执行的 `deinit` 摘要丢失。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 后端持锁重算与用户确认快照不一致时拒绝执行并返回 typed 错误「计划已变化」，无副作用 | 待实现补充 | `Missing` |
+| 中途成员卸载失败时通过独立 Pack 卸载「部分完成」outcome 返回已移除/失败成员与逐成员 `deinit` 摘要，并保留失败成员与根日志 | 待实现补充 | `Missing` |
+| 打开弹窗强制重取计划、卸载后失效缓存、收到「计划已变化」typed 错误自动重取、加载失败提供重试按钮 | 待实现补充 | `Missing` |
+
+### 决策依据
+
+- 决策 D3、D5、D6，不变量 6、7、8、9。
+
+## Adopted Ownership Must Show Takeover Badge Without Altering Pack Origin Attribution
+
+### 风险
+
+若把 `adopted` 视同 `managed_by_pack` 渲染「由集合包带入」，会把接手 Pack 错标为原始带入来源；若已装集合包区不区分 `adopted` 与 `pre_existing`，用户无法理解为何卸载该集合包时会回收该成员。
+
+### 前置状态
+
+- Pack B 对成员 `S1` 的所有权日志已由 `pre_existing` 移交更新为 `adopted`。
+
+### 触发
+
+在 Desktop 设置页查看「已安装插件」列表与「已装集合包」区。
+
+### 必须成立
+
+- 已安装插件列表中，`S1` **不**显示「由 Pack B 带入」来源文字（「由集合包带入」仅认 `managed_by_pack`）。
+- 已装集合包区中，Pack B 下的 `S1` 显示「接管」徽标以区分 `managed_by_pack` 与 `pre_existing`。
+
+### 禁止结果
+
+- `adopted` 成员在已安装插件列表或子项来源中被标注为由接手 Pack 原始带入。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 已安装插件列表的「由集合包带入」来源仅认 `managed_by_pack`，忽略 `adopted` | 待实现补充 | `Missing` |
+| 已装集合包区对 `adopted` 成员展示「接管」徽标 | 待实现补充 | `Missing` |
+
+### 决策依据
+
+- 决策 D2，不变量 5；继承 `20261216-contained-item-source-presentation.md` D4.1 与不变量 5。
