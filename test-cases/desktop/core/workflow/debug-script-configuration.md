@@ -169,7 +169,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 存在未结束 `script` 调试操作（`stopping` / 未释放 `stop_failed`）或最近一条 `workflow_debug_baselines` 之后存在 `applied` `script` 补丁的可续算 run（含 `Running`/`Failed`/`Cancelled`/`Succeeded`）时，独立降级闸门 `down_sql` 中止降级事务并保留原始数据，新版可重开 | — | Missing |
-| 受影响 run 删除或切换新基线后（无受影响可续算 run），独立降级闸门放行且不留占位行或临时触发器，旧版完成降级后再次重启仍可正常启动 | — | Missing |
+| 受影响 run 删除或（父工作流仍存活时）切换新基线后（无受影响可续算 run），独立降级闸门放行且不留占位行或临时触发器，旧版完成降级后再次重启仍可正常启动；父工作流已软删的归档 run 不可切换基线，仅通过删除该归档 run 或恢复兼容备份补救（见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)） | — | Missing |
 | 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | — | Missing |
 
 ### 决策依据
