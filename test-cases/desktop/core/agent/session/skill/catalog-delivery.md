@@ -222,23 +222,24 @@ Agent CLI 只在 prompt 以斜杠命令开头时才把它当作命令。清单�
 ### 必须成立
 
 - 整个过程中 Workspace 与 worktree 的文件集合不因 Skill 而变化。
-- 发送 prompt 不读取任何 Skill 状态，不等待；前端没有 Skill 同步门禁、冲突横幅或恢复入口。
+- 发送 prompt 不读取任何 Skill 就绪状态，不等待 Skill 同步；前端没有 Skill 同步门禁、冲突横幅或恢复入口。带有选中 Skill 的
+  消息在发送前校验选中项，由[聊天中选中的 Skill 交给 Agent](chat-selected-skill.md#an-unusable-pick-must-refuse-the-whole-message)承接。
 - Skill 变化不占用 Agent Session Barrier，不重启 Agent，不 reload 任何会话，也不打断进行中的 turn。
 
 ### 禁止结果
 
 - 在 Workspace 中创建、复制、链接或修改 Skill 目录、`.ora-managed.json` 或 Git exclude。
-- 因 Skill 状态阻止或延迟发送。
+- 等待 Skill 同步或就绪而阻止、延迟发送；因消息没有选中的 Skill 的状态拒绝发送。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | Skill 与插件生命周期全过程中 Workspace 文件集合不变 | [`desktop_session_delivers_storage_path_catalog_deltas_and_leaves_workspace_untouched`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/e2e/tests/desktop/core/session/tests/skill_catalog.rs#L82) 覆盖预装插件配合本地 Skill 新建与删除，[`freezes_catalog_bindings_for_local_and_plugin_skills_without_writing_workspace`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/backend/src/workflow/run/prerequisites/tests.rs#L74) 覆盖工作流预检不写 workspace；尚未覆盖会话中途改名、改内容及会话中途安装 / 升级 / 卸载插件 | `Partial` |
-| 发送不等待 Skill 状态，前端不再有 Skill 门禁 | 后端与桌面端直接发送且无门禁阻塞见 [`desktop_session_delivers_storage_path_catalog_deltas_and_leaves_workspace_untouched`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/e2e/tests/desktop/core/session/tests/skill_catalog.rs#L82)；前端 composer 未保留专门的 Effect 门禁负向断言 | `Partial` |
+| 发送不等待 Skill 同步或就绪，前端不再有 Skill 同步门禁 | 后端与桌面端直接发送且无门禁阻塞见 [`desktop_session_delivers_storage_path_catalog_deltas_and_leaves_workspace_untouched`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/e2e/tests/desktop/core/session/tests/skill_catalog.rs#L82)；前端 composer 未保留专门的 Effect 门禁负向断言 | `Partial` |
 | Skill 变化不占用 barrier、不重启 Agent、不 reload 会话 | [`skill_catalog_delivery_deltas_resets_capabilities_and_history_across_live_sessions`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/skill_catalog_runtime_tests.rs#L1309)、[`desktop_session_delivers_storage_path_catalog_deltas_and_leaves_workspace_untouched`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/e2e/tests/desktop/core/session/tests/skill_catalog.rs#L82)、[`mcp_refresh_holds_one_agent_session_barrier_per_agent`](https://github.com/ora-space/desktop/blob/9f3ed63fa3f36701d4d2f8ca25414ea018d779cf/crates/agent-runtime/src/session_setup/barrier.rs#L102)；barrier 侧义务也登记在 [MCP Refresh Must Hold One Agent Session Barrier Per Agent](../mcp/acp-session-setup-delivery.md#mcp-refresh-must-hold-one-agent-session-barrier-per-agent) | `Covered` |
 
 ### 决策依据
 
 - Skill 会话清单决策 D1、D2、D7。
-- 不变量 1、7。
+- 不变量 1、7；其中选中项的发送前校验由[聊天中选中的 Skill 按 Catalog ID 交给 Agent](../../../../../../decisions/desktop/core/agent/session/skill/20261216-chat-selected-skill.md)修改。
