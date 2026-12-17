@@ -4,6 +4,9 @@ status: implemented
 
 # 工作流 Skill 绑定改存 Catalog ID，依赖报告与卸载检查按运行时解析判定
 
+> 历史决策：D4 第 1 条的裸名称导出，以及 D2 中 `local:` 引用的解析、展示和缺失处理，已由
+> [导出工作流时本地 Skill 写成 `local:<名称>`](20261216-portable-local-skill-reference.md) 修改，以后者为准。
+
 Desktop 工作流编辑器为 Agent 节点新选择的 Skill 一律写入 Catalog ID（本地 Skill 是 UUID，插件 Skill 是
 `plugin:<canonical-plugin-id>:<canonical-skill-name>`），用户因此能在同名 Skill 之间指定来源；已有图里的裸
 名称不迁移，继续按运行时规则兼容。导入依赖报告、卸载影响检查和运行页展示不再按 Skill 名称精确比对，
