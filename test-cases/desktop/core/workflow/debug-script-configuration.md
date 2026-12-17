@@ -97,7 +97,7 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 持锁提交执行幂等回读、异凭据冲突与取消栅栏/修订/读集/确认复核；过期或确认不匹配时零新操作、零修订、零派发，停稳前新修订不生效 | — | Missing |
+| 持锁提交执行幂等回读、异凭据冲突与取消栅栏/修订/读集/确认复核；过期或确认不匹配时零新操作、零修订、零派发，停稳前新修订不生效 | [持锁确认与幂等回读][gated-confirmation] 验证等待运行锁期间脚本变更时拒绝提交且无新增历史，确认再次失效后同键回读仍返回原回执。 | Partial |
 | 调度波 run 级门禁（包括调试生效后经 `engine.resume` 恢复调度的那一波）跳过已结算保留位置、按有效修订配置检查剩余可派发位置，且逐尝试门禁、重试策略与解释器读取同一绑定修订配置 | [候选脚本派发与重试][dispatch-revision] 验证确认后按绑定修订派发，重试继续使用该修订。 | Partial |
 | 外部或来源未知文件脚本门禁与解释器使用同一份入口字节副本；受理后变为未确认指纹被拒绝且不激活 `failBranch`，切回已确认指纹允许派发；本地来源免确认且原路径执行 | — | Missing |
 | Desktop 进程重启续办已生效调试操作时，尚未认领的位置继续经同一有效修订门禁校验后派发 | — | Missing |
@@ -131,8 +131,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 普通失败恢复（含续跑容器与重建容器）的确认材料、解释器探测与 run 级门禁均按恢复计划的有效修订取数，并跳过已保留结果 | — | Missing |
-| 整次运行重启按新根与顶层修订取数，重建容器使用入口配置且不继承旧容器成员修订 | [终态整次重启][restart-confirmation] 验证旧确认无法放行已成功前缀中的新脚本，重新确认后可整次重启。 | Partial |
+| 普通失败恢复（含续跑容器与重建容器）的确认材料、解释器探测与 run 级门禁均按恢复计划的有效修订取数，并跳过已保留结果 | [终态整次重启测试][restart-confirmation] 的失败恢复分支验证确认预览仅列出剩余脚本，跳过已完成前缀。 | Partial |
+| 整次运行重启按新根与顶层修订取数，重建容器使用入口配置且不继承旧容器成员修订 | — | Missing |
 | 恢复时切换发布快照按新快照与恢复计划取数，旧脚本补丁留在历史基线 | — | Missing |
 | 含工作区回滚的普通失败恢复若回滚后脚本入口变为未确认指纹，派发门禁拒绝执行且已回滚的工作区保持原状、节点与 run 再次失败 | — | Missing |
 
@@ -170,7 +170,7 @@
 | --- | --- | --- |
 | 存在未结束 `script` 调试操作（`stopping` / 未释放 `stop_failed`）或最近一条 `workflow_debug_baselines` 之后存在 `applied` `script` 补丁的可续算 run（含 `Running`/`Failed`/`Cancelled`/`Succeeded`）时，独立降级闸门 `down_sql` 中止降级事务并保留原始数据，新版可重开 | [未结束操作降级测试][down-pending] 验证中止、保留操作记录与新版重新对齐版本；[可续算状态测试][down-resumable] 验证四种运行状态均被拦截。 | Partial |
 | 删除受影响 run 或在父工作流仍存活时切换新基线，确认已无受影响的可续算 run 后，独立降级闸门放行且不留占位行或临时触发器。符合其他既有兼容条件且不含归档运行的测试库降级后，旧版可再次启动。归档 run 无法切换基线，使用旧版前须按[降级要求](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support)清理全部归档运行或恢复兼容备份 | [无残留降级测试][down-clean] 验证降级后无占位行、无临时数据库对象，旧版迁移执行器可再次对齐版本。 | Partial |
-| 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | [可续算状态测试][down-resumable] 覆盖各运行状态下基线之后补丁的拦截；[无残留降级测试][down-clean] 覆盖删除、旧基线及修订等于基线时的放行。 | Covered |
+| 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | [可续算状态测试][down-resumable] 覆盖无基线记录时四种运行状态下的拦截。[无残留降级测试][down-clean] 覆盖删除及补丁修订早于或等于基线时的放行。非零基线之后存在补丁时的拦截仍缺直接证据。 | Partial |
 
 ### 决策依据
 
@@ -192,3 +192,4 @@
 [down-resumable]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/migration/schema/schema_v0035.rs#L311
 [down-clean]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/migration/schema/schema_v0035.rs#L333
 [v3-replay]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/db/src/workflow_debug/script_scope.rs#L591
+[gated-confirmation]: https://github.com/ora-space/desktop/blob/ccc89ea8ba0c7ac0b2a9d4d6f46ae370bc6918c2/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L308
