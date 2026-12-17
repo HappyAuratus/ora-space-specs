@@ -70,12 +70,12 @@
 - **必须成立**：
   - 目录缺失、空 `<ns>/<name>` 目录与确定无效清单归入 `Missing`；
   - 暂时不可读与 `UnsupportedResolver` 明确报告无法判定 / 版本不支持，不映射到 `Missing`；
-  - `list_pack_installations` 不因单个成员不可读或 `UnsupportedResolver` 整体失败；
+  - `list_pack_installations` 显示成员及账本版本，对账标为「无法判定」，分别说明暂时不可读或当前宿主版本不支持，其他成员正常展示；
   - 对账全程只读，磁盘、日志与 Skill 投影均保持原状；临时不可读解除后，按真实磁盘版本回到原有三个确定分类之一。
 - **禁止结果**：把不可读或 `UnsupportedResolver` 映射为 `Missing`；因单个异常成员导致 `list_pack_installations` 整体失败；对账改写磁盘、日志或投影。
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
-  | 空目录与确定无效清单归入 `Missing`，不可读与 `UnsupportedResolver` 独立报告且不映射到 `Missing` | 待实现补充 | Missing |
+  | 空目录与确定无效清单归入 `Missing`，列表保留异常成员及账本版本，并显示无法判定及各自原因 | 待实现补充 | Missing |
   | `list_pack_installations` 不因单个成员不可读或 `UnsupportedResolver` 整体失败，且对账全程只读、故障解除后恢复确定分类 | 待实现补充 | Missing |
 - **决策依据**：[插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D1、D3、不变量 1；对账决策 D1。

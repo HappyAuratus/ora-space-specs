@@ -101,10 +101,11 @@
 ## An already-missing managed member is reconciled before notification
 
 - **风险**：当 `managed_by_pack` 成员已被外部删除、留下空 `<ns>/<name>` 目录或因清单确定无效无法被发现时，若 `already_missing` 分支只删日志而不刷新快照、不清理 Skill 投影或不发通知，技能页会残留无法删除的孤儿 Skill；若触碰磁盘目录又会违背不变量 4。
-- **触发**：构造集合包中 `managed_by_pack` 成员的磁盘目录缺失、空 `<ns>/<name>` 目录或确定无效清单，数据库仍存在其 Skill 投影；生成卸载计划并执行集合包卸载。
+- **触发**：构造集合包中 `managed_by_pack` 成员的磁盘目录缺失、空 `<ns>/<name>` 目录或确定无效清单，数据库仍存在其 Skill 投影；生成卸载计划并执行集合包卸载。另注入投影清理失败，解除故障后重试。
 - **必须成立**：
   - 上述状态均进入 `already_missing`；
-  - 执行阶段清理成员 Skill 投影、释放对应成员日志行并刷新安装快照（移除已缺失成员），完成后才发布 `plugin_status_changed`；
+  - 执行阶段刷新安装快照并清理成员 Skill 投影，两项均成功后释放日志行，再发布 `plugin_status_changed`；
+  - 投影清理失败时保留成员日志行并停止卸载。如果快照已变化，投影清理尝试结束后仍发布通知。重试时可从该日志行重新定位并清理残留投影；
   - 接到通知的窗口重查已安装列表与技能列表时，该成员及 Skill 已移除；
   - 确定无效的磁盘目录仍保持原状（零文件操作）。
 - **禁止结果**：残留可见 Skill；先发布 `plugin_status_changed` 后清理投影或刷新快照；在 `already_missing` 分支移动或删除坏成员目录。
@@ -112,6 +113,7 @@
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
   | 缺失、空目录与确定无效成员进入 `already_missing` 并零文件操作 | 待实现补充 | Missing |
+  | 投影失败保留关系并停止，快照变化时仍发通知，重试成功清理投影并释放关系 | 待实现补充 | Missing |
   | 释放关系前刷新快照并清理 Skill 投影，完成后发布 `plugin_status_changed` 且公开查询读到新状态 | 待实现补充 | Missing |
 - **决策依据**：[插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D1、D3、不变量 3；卸载决策不变量 4。
 

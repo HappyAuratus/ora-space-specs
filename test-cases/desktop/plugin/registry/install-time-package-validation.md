@@ -326,7 +326,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 ### 触发
 
-经更新公开入口分别注入 `retire_stale_versions` 失败与 `sync_plugin_skills` 失败。
+经更新公开入口验证提交目标版本后的正常清退（含不可读和 `resolver` 不受支持的较低版本），另分别注入 `retire_stale_versions` 失败与 `sync_plugin_skills` 失败。
 
 ### 必须成立
 
