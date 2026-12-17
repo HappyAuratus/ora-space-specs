@@ -16,7 +16,7 @@ status: approved
 | [运行内局部调试](20261124-debug-from-selected-execution.md) D5–D7 | 继承并补充 | 沿用预览、幂等、运行锁、停稳、历史、重启续办和降级归档。待确认对象按实际派发位置解析，并通过降级闸门迁移保护可续算 run。 |
 | [脚本运行节点](20261208-script-execution-node.md) D1–D6 | 扩展 | 复用来源策略、精确指纹、解释器探测和进程树停止规则，将脚本确认、预检及派发建立在有效修订上。 |
 | [脚本编辑态 Mock 试跑](20261210-script-node-editor-dry-run.md) | 继承 | 编辑态试跑与运行内调试各自使用原入口，分别适用各自的持久化和脚本来源规则。 |
-| [节点级统一失败路由 D1、D2、D5（ora-space/specs#445）](https://github.com/ora-space/specs/blob/6ebcda15d391b16edceac9eddf3a009a0f44efeb/decisions/desktop/core/workflow/20261208-node-failure-routing.md#d5局部重算与版本边界) | 继承 | 冻结 `data.failureStrategy`；补丁路径相对于内层节点 `data`，与 `ora-space/specs#445` 的 v3 外层封装及交换元数据无关。启用 `failBranch` 的节点重跑时，正常和失败下游均进入影响范围，派发门禁拒绝沿用既有失败路径。本 ADR 在 `ora-space/specs#445` 合入之后合入，届时改为相对链接。 |
+| [节点级统一失败路由 D1、D2、D5（ora-space/specs#445）](20261208-node-failure-routing.md#d5局部重算与版本边界) | 继承 | 冻结 `data.failureStrategy`；补丁路径相对于内层节点 `data`，与 `ora-space/specs#445` 的 v3 外层封装及交换元数据无关。启用 `failBranch` 的节点重跑时，正常和失败下游均进入影响范围，派发门禁拒绝沿用既有失败路径。 |
 
 ## D1　按规范化有效配置应用白名单补丁
 

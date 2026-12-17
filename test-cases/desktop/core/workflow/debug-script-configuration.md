@@ -27,11 +27,11 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 7 条白名单路径的整对象替换、缺省展开与清空语义在预览、持锁重放与历史回放中一致，缺省与等价默认值生成相同指纹 | — | Missing |
-| 仅 `/scriptConfig/workingDir` 接受 `null` 且与缺省生成相同指纹；其余白名单路径提交 `null` 均被校验拒绝 | — | Missing |
-| `/scriptConfig/source` 混入另一种 `kind` 成员、外部/来源未知提交非空 `env`、输入绑定越界或非法、修改 `data.failureStrategy`/输出声明/`executionProfile` 等冻结项均被拒绝并定位字段路径 | — | Missing |
-| 同一节点类型白名单路径互不为前缀，容器内不同位置的多条脚本修订按各自生效边界叠加回放，未编辑路径保持原边界，`Recorded` 回放仍按完整规则校验脚本路径 | — | Missing |
-| 本地工作流编辑 `env` 时，表单提交前提示该值会持久化进入调试历史，且补丁历史可回查 | — | Missing |
+| 7 条白名单路径的整对象替换、缺省展开与清空语义在预览、持锁重放与历史回放中一致，缺省与等价默认值生成相同指纹 | [默认值展开][patch-defaults] 验证规范化结果相同；[预览与历史回放][patch-replay] 验证值域复用。 | Partial |
+| 仅 `/scriptConfig/workingDir` 接受 `null` 且与缺省生成相同指纹；其余白名单路径提交 `null` 均被校验拒绝 | [清空语义][patch-null] 验证七条路径的 `null` 边界；[默认值展开][patch-defaults] 验证缺省与显式 `null` 的规范化结果相同。 | Partial |
+| `/scriptConfig/source` 混入另一种 `kind` 成员、外部/来源未知提交非空 `env`、输入绑定越界或非法、修改 `data.failureStrategy`/输出声明/`executionProfile` 等冻结项均被拒绝并定位字段路径 | [来源成员校验][patch-source] 覆盖两种跨类型字段；[预览补丁校验][preview-validation] 覆盖非本地 `env` 与冻结字段。 | Partial |
+| 同一节点类型白名单路径互不为前缀，容器内不同位置的多条脚本修订按各自生效边界叠加回放，未编辑路径保持原边界，`Recorded` 回放仍按完整规则校验脚本路径 | [白名单检查][patch-whitelist] 验证无前缀重叠；[断点枚举][preview-scope] 验证正文与超时跨修订叠加；[历史回放][patch-replay] 验证中间非法值被拒绝。 | Partial |
+| 本地工作流编辑 `env` 时，表单提交前提示该值会持久化进入调试历史，且补丁历史可回查 | [运行表单测试][env-form] 验证提交前显示 `env` 持久化提示。 | Partial |
 
 ### 决策依据
 
@@ -62,10 +62,10 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 容器内多修订断点叠加（如第 3 项改正文、第 4 项已有超时修订）时，预览与确认枚举全部组合（第 3 项与第 4 项起各自有效配置），并排除保留前缀与独立分支 | — | Missing |
+| 容器内多修订断点叠加（如第 3 项改正文、第 4 项已有超时修订）时，预览与确认枚举全部组合（第 3 项与第 4 项起各自有效配置），并排除保留前缀与独立分支 | [断点枚举][preview-scope] 验证两个有效配置及适用范围，结果排除保留前缀与独立脚本。 | Partial |
 | 启用 `failBranch` 的节点重跑时，正常下游与失败下游中的脚本配置均进入预览、解释器探测与确认范围 | — | Missing |
 | 外部或来源未知工作流按 `(node_id, fingerprint)` 去重展示并持久化 `(workflow_id, node_id, fingerprint)`，展示与指纹共用同一份入口字节，文件或候选变更后要求重新展示 | — | Missing |
-| 预览阶段探测修改后的运行时解释器；表单修改、切换位置或迟到响应不会覆盖当前预览与确认状态 | — | Missing |
+| 预览阶段探测修改后的运行时解释器；表单修改、切换位置或迟到响应不会覆盖当前预览与确认状态 | [运行时变更预览][preview-runtime] 验证探测修改后的解释器。 | Partial |
 
 ### 决策依据
 
@@ -98,7 +98,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 持锁提交执行幂等回读、异凭据冲突与取消栅栏/修订/读集/确认复核；过期或确认不匹配时零新操作、零修订、零派发，停稳前新修订不生效 | — | Missing |
-| 调度波 run 级门禁（包括调试生效后经 `engine.resume` 恢复调度的那一波）跳过已结算保留位置、按有效修订配置检查剩余可派发位置，且逐尝试门禁、重试策略与解释器读取同一绑定修订配置 | — | Missing |
+| 调度波 run 级门禁（包括调试生效后经 `engine.resume` 恢复调度的那一波）跳过已结算保留位置、按有效修订配置检查剩余可派发位置，且逐尝试门禁、重试策略与解释器读取同一绑定修订配置 | [候选脚本派发与重试][dispatch-revision] 验证确认后按绑定修订派发，重试继续使用该修订。 | Partial |
 | 外部或来源未知文件脚本门禁与解释器使用同一份入口字节副本；受理后变为未确认指纹被拒绝且不激活 `failBranch`，切回已确认指纹允许派发；本地来源免确认且原路径执行 | — | Missing |
 | Desktop 进程重启续办已生效调试操作时，尚未认领的位置继续经同一有效修订门禁校验后派发 | — | Missing |
 
@@ -132,7 +132,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 普通失败恢复（含续跑容器与重建容器）的确认材料、解释器探测与 run 级门禁均按恢复计划的有效修订取数，并跳过已保留结果 | — | Missing |
-| 整次运行重启按新根与顶层修订取数，重建容器使用入口配置且不继承旧容器成员修订 | — | Missing |
+| 整次运行重启按新根与顶层修订取数，重建容器使用入口配置且不继承旧容器成员修订 | [终态整次重启][restart-confirmation] 验证旧确认无法放行已成功前缀中的新脚本，重新确认后可整次重启。 | Partial |
 | 恢复时切换发布快照按新快照与恢复计划取数，旧脚本补丁留在历史基线 | — | Missing |
 | 含工作区回滚的普通失败恢复若回滚后脚本入口变为未确认指纹，派发门禁拒绝执行且已回滚的工作区保持原状、节点与 run 再次失败 | — | Missing |
 
@@ -168,12 +168,26 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 存在未结束 `script` 调试操作（`stopping` / 未释放 `stop_failed`）或最近一条 `workflow_debug_baselines` 之后存在 `applied` `script` 补丁的可续算 run（含 `Running`/`Failed`/`Cancelled`/`Succeeded`）时，独立降级闸门 `down_sql` 中止降级事务并保留原始数据，新版可重开 | — | Missing |
-| 受影响 run 删除或切换新基线后（无受影响可续算 run），独立降级闸门放行且不留占位行或临时触发器，旧版完成降级后再次重启仍可正常启动 | — | Missing |
-| 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | — | Missing |
+| 存在未结束 `script` 调试操作（`stopping` / 未释放 `stop_failed`）或最近一条 `workflow_debug_baselines` 之后存在 `applied` `script` 补丁的可续算 run（含 `Running`/`Failed`/`Cancelled`/`Succeeded`）时，独立降级闸门 `down_sql` 中止降级事务并保留原始数据，新版可重开 | [未结束操作降级测试][down-pending] 验证中止、保留操作记录与新版重新对齐版本；[可续算状态测试][down-resumable] 验证四种运行状态均被拦截。 | Partial |
+| 受影响 run 删除或切换新基线后（无受影响可续算 run），独立降级闸门放行且不留占位行或临时触发器，旧版完成降级后再次重启仍可正常启动 | [无残留降级测试][down-clean] 验证降级后无占位行、无临时数据库对象，旧版迁移执行器可再次对齐版本。 | Partial |
+| 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | [可续算状态测试][down-resumable] 覆盖各运行状态下基线之后补丁的拦截；[无残留降级测试][down-clean] 覆盖删除、旧基线及修订等于基线时的放行。 | Covered |
 
 ### 决策依据
 
 [运行内脚本配置编辑按调试候选图确认，D5][adr] 及不变量 6。
 
 [adr]: ../../../../decisions/desktop/core/workflow/20261216-debug-script-configuration.md
+[patch-defaults]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_patch.rs#L233
+[patch-null]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_patch.rs#L180
+[patch-source]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_patch.rs#L203
+[patch-whitelist]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_patch.rs#L139
+[patch-replay]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/configuration.rs#L432
+[env-form]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/packages/app-shell/src/features/workflow-editor/run-node-config-form.test.tsx#L855
+[preview-scope]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/workflow_debug/script_scope.rs#L587
+[preview-validation]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L674
+[preview-runtime]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L731
+[dispatch-revision]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L528
+[restart-confirmation]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/backend/src/workflow/run/script_confirmation_tests.rs#L862
+[down-pending]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/migration/schema/schema_v0034.rs#L277
+[down-resumable]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/migration/schema/schema_v0034.rs#L311
+[down-clean]: https://github.com/ora-space/desktop/blob/14d7c672415dc5e043cd3c035c390b9fe2751b58/crates/db/src/migration/schema/schema_v0034.rs#L333
