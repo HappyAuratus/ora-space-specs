@@ -62,3 +62,20 @@
   | --- | --- | --- |
   | 未记录的 pack 对账为空 | `crates/backend/src/plugin/operations/install_tests.rs` `reconcile_returns_none_for_an_unrecorded_pack` | Covered |
 - **决策依据**：对账决策 D3、不变量 5。
+
+## Reconciliation distinguishes absent or invalid from unreadable and unsupported-resolver
+
+- **风险**：对账若把暂时不可读（如权限拒绝、共享冲突）或 `UnsupportedResolver` 混同为 `Missing`，下游卸载会误判成员缺失并清理投影与日志；若因单个成员不可读或版本不支持就让 `list_pack_installations` 整体失败，用户将无法查看其他正常集合包。
+- **触发**：集合包日志存在多个成员，分别构造目录缺失、空 `<ns>/<name>` 目录、确定无效清单、暂时不可读与 `UnsupportedResolver`；调用对账与 `list_pack_installations`，随后解除临时不可读再次对账。
+- **必须成立**：
+  - 目录缺失、空 `<ns>/<name>` 目录与确定无效清单归入 `Missing`；
+  - 暂时不可读与 `UnsupportedResolver` 明确报告无法判定 / 版本不支持，不映射到 `Missing`；
+  - `list_pack_installations` 不因单个成员不可读或 `UnsupportedResolver` 整体失败；
+  - 对账全程只读，磁盘、日志与 Skill 投影均保持原状；临时不可读解除后，按真实磁盘版本回到原有三个确定分类之一。
+- **禁止结果**：把不可读或 `UnsupportedResolver` 映射为 `Missing`；因单个异常成员导致 `list_pack_installations` 整体失败；对账改写磁盘、日志或投影。
+- **验证义务与证据**：
+  | 义务 | 证据 | 状态 |
+  | --- | --- | --- |
+  | 空目录与确定无效清单归入 `Missing`，不可读与 `UnsupportedResolver` 独立报告且不映射到 `Missing` | 待实现补充 | Missing |
+  | `list_pack_installations` 不因单个成员不可读或 `UnsupportedResolver` 整体失败，且对账全程只读、故障解除后恢复确定分类 | 待实现补充 | Missing |
+- **决策依据**：[插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D1、D3、不变量 1；对账决策 D1。
