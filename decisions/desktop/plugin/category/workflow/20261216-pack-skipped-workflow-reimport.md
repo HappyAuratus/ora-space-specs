@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Pack 安装对已跳过的市场 Workflow 成员做周期内补导入，不复活已删副本
@@ -13,7 +13,7 @@ Desktop 从市场安装 Pack 且没有失败回滚（`failed.is_none()`）时，
 warning Toast；只产生 `SkippedProcessed` 时保持静默；没有任何新导入且只剩 `SkippedDeletedCopy` 时在成功
 提示中明确说明恢复方法。影响面限于 Desktop 市场 Pack 安装的 Workflow 文档导入与设置界面呈现。
 
-本文为 `approved`：方案已经评审通过，核心用例随本决策补充，实现与落地按「落地与验收」的三个运行推进。
+本决策为 `implemented`。D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档同步补写了 Pack 跳过成员重判的说明（非 UTF-8 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正，见 D1）；核心用例见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md)。
 范围包括 Desktop 后端的 Pack 安装与市场工作流导入，以及设置界面的 Pack 安装结果呈现；不改写 Pack 的成员
 安装、跳过与回滚语义，也不改变单插件安装、升级、卡片重试、卸载和本地 `.orax` 导入的行为。Cloud 沿用自己的
 [资产导入规则](../../../../cloud/plugin-marketplace/20261016-workflow-plugin-assets.md)。
@@ -24,8 +24,8 @@ warning Toast；只产生 `SkippedProcessed` 时保持静默；没有任何新�
 
 ## 背景
 
-Pack 安装目前只为本次实际安装成功的 `members` 采集工作流文档；已经在装的成员进入 `skipped`，本次不读取
-其文档。这留下两类用户可见的缺口：
+本决策之前，Pack 安装只为本次实际安装成功的 `members` 采集工作流文档；已经在装的成员进入 `skipped`，本次
+不读取其文档。这留下两类用户可见的缺口：
 
 - **跨版本遗留**：用户在尚无 `workflow_document_imports` 来源表的旧版本装过含 workflow 成员的 Pack，
   升级后回到市场反复点击 Pack「安装」，成员都已安装、全部返回 `skipped`，工作流零导入，前端仍弹出
@@ -34,7 +34,7 @@ Pack 安装目前只为本次实际安装成功的 `members` 采集工作流文�
   读取、解析失败而没有终态记录；用户清理同名工作流或修复条件后，直觉是回到市场再点一次 Pack「安装」，
   但全员 `skipped` 时补导不会发生。
 
-现有补导入口只有已安装成员卡片上的「重试导入未导入的文档」，而 Pack 详情页的成员列表不可点击，用户
+在本决策之前，补导入口只有已安装成员卡片上的「重试导入未导入的文档」，而 Pack 详情页的成员列表不可点击，用户
 必须理解 Pack 与成员插件是两个安装单位才能找到入口。前置修复已经把非 UTF-8 文档降为单文档 `Failed`、
 可重试，不再因一份内容损坏的文档让整次 Pack 安装失败；因此把文档扫描范围扩大到 `skipped` 成员不会因
 **内容错误**连坐，但真正的 IO 读取错误仍沿用既有内部错误边界（见 D1 与「风险与兼容性」）。
@@ -85,7 +85,7 @@ Pack 安装目前只为本次实际安装成功的 `members` 采集工作流文�
 | 前状态（来源记录 + 当前副本） | 补导结果 | 来源记录变化 |
 | --- | --- | --- |
 | 无记录（旧版遗留或此前失败未落终态） | 尝试导入：成功返回 `Imported`；同名冲突返回 `SkippedConflict`（携带当前阻塞工作流名，`known_conflict = false`）；其他失败返回 `Failed` | 成功写 `imported`；同名写 `conflict_skipped`；其他失败不写终态记录，仍可重试 |
-| `conflict_skipped` | 按当前存活工作流重判：冲突已清除则导入并返回 `Imported`；仍同名则保留冲突记录并返回 `SkippedConflict`（当前阻塞名；前状态是冲突记录，故 `known_conflict = true`） | 导入成功改写为 `imported`；仍冲突保持 `conflict_skipped` |
+| `conflict_skipped` | 先解析内容、再按当前存活工作流重判：冲突已清除则导入并返回 `Imported`；仍同名则保留冲突记录并返回 `SkippedConflict`（当前阻塞名；前状态是冲突记录，故 `known_conflict = true`）；内容错误或后续非同名导入失败则返回 `Failed`，保留冲突记录与重试资格 | 导入成功改写为 `imported`；仍冲突或失败保持 `conflict_skipped` |
 | `imported`，副本存活（含已改名、编辑） | `SkippedProcessed`，不重复导入、不覆盖、不改名 | 保持 `imported` 与副本关联 |
 | `imported`，副本已删除（不存在或 `is_deleted = 1`） | `SkippedDeletedCopy`，绝不复活用户已删副本 | 保持 `imported` 记录与删除事实 |
 
@@ -101,9 +101,10 @@ D2 的文件名排序规则）。处理顺序与结果顺序一致：先处理 `
 
 文档读取沿用与新装成员相同的包内文档读取路径与错误分类，两类错误分开处理：
 
-- **内容或导入错误**（无效 JSON、图不可执行、非 UTF-8 等）：只对实际尝试导入的文档（无记录或
-  `conflict_skipped` 且冲突已解除的路径）逐文档返回 `Failed`，不写终态记录并保留可重试资格，不阻断同批
-  其他文档或成员，也不使成功的 Pack 安装失败；副本存活或已删除的路径不进入导入尝试，仍按上表返回
+- **内容或导入错误**（无效 JSON、图不可执行、非 UTF-8 等）：周期内 `Retry` 对无记录或已有
+  `conflict_skipped` 记录的文档先解析内容，再按文档名重判同名冲突。解析失败或后续导入发生非同名失败时，
+  逐文档返回 `Failed`，保留原来源状态（无记录或 `conflict_skipped`）与重试资格，同批其他文档和成员继续
+  处理，不阻断，也不使成功的 Pack 安装失败；副本存活或已删除的路径不进入导入尝试，仍按上表返回
   `SkippedProcessed` / `SkippedDeletedCopy`。
 - **真正的 IO 读取错误**（例如数据目录不可用）：按核心用例
   [`Discovering A Workflow Package Must Not Parse Its Documents`](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md#discovering-a-workflow-package-must-not-parse-its-documents)
@@ -127,8 +128,11 @@ D2 的文件名排序规则）。处理顺序与结果顺序一致：先处理 `
 - 内部错误发生在安装提交之后是本决策之前就已存在的边界（新装成员的文档读取已在同一位置）；本决策不改
   安装提交与文档读取的先后顺序，也不回滚已安装成员与所有权登记。
 
-该边界的回归用例与文档措辞由独立事项承接；若将来决定把真正的 IO 读取错误降级为逐文档结果，须另开
-决策并同时覆盖新装成员与被跳过成员。
+该边界的回归用例（`pack_reinstall_propagates_a_real_io_error_from_a_skipped_member_document`）与双语文档中的
+对应说明已随本次实现落地；但 `f64477bf` 的双语文档仍把非 UTF-8 文档写成在所有导入入口都报 `failed`
+（`docs/plugins/workflow-packages.zh.md` 第 58 行、英文版第 80–81 行），与 D1「副本存活或已删除时不返回
+`Failed`」矛盾，这处措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正（尚未关闭）。若将来决定把真正的 IO 读取错误降级为逐文档结果，须
+另开决策并同时覆盖新装成员与被跳过成员。
 
 为什么这样选：把「Pack 安装周期」与「同周期内未交付文档的补齐」解耦。`members` 是新安装，仍按
 `Install` 开启新周期；`skipped` 成员仍是原来那个已安装周期，只是借用户再次安装 Pack 的动作，对该周期内
@@ -222,38 +226,13 @@ Pack 安装入口使用同一份响应与同一套规则，不各写一套判定
 - 用户不再次安装 Pack、也不主动重试时，旧版遗留的无记录路径不会自动补齐；启动或升级时的自动全量回填
   仍被本决策与 `20261109` / `20261124` 排除，若将来需要须另开决策。
 - 真正的 IO 读取错误沿用现有内部错误边界：已安装的 Pack 与所有权登记保留，但本次安装响应报错；本决策
-  不为补导路径单独降级为逐文档结果。该边界对新装与被跳过成员统一，回归用例与文档措辞由独立事项承接；若
-  将来改为逐文档降级，须另开决策并同时覆盖新装成员与被跳过成员。
+  不为补导路径单独降级为逐文档结果。该边界对新装与被跳过成员统一，回归用例与双语文档中的 IO 错误说明已随本
+  决策实现落地；非 UTF-8 文档 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正（见 D1）。若将来改为逐文档降级，须另开决策并
+  同时覆盖新装成员与被跳过成员。
 
 ## 落地与验收
 
-本决策按三个运行推进：运行 1（本 ADR）评审到 `approved`；运行 2 在 Desktop 实现后端补导与前端提示，
-PR 描述写明实现本 ADR 且合并前 ADR 须为 `approved`；运行 3 在实现合并后将本 ADR 改为 `implemented`，按
-最终实现同步正文并回填核心用例证据。
-
-1. **ADR 评审到 `approved`（本运行完成）**：本决策已按评审意见修订并转为 `approved`，核心用例同步如下：
-   - 在[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md)
-     新增核心用例
-     [`Reinstalling A Pack Reimports Skipped Marketplace Members Within Their Cycle`](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md#reinstalling-a-pack-reimports-skipped-marketplace-members-within-their-cycle)，
-     覆盖：Pack 未失败回滚时，`skipped` 中市场 Workflow 成员按周期内 `Retry` 补导——无记录与
-     `conflict_skipped` 补导入（含冲突清除后重装导入、仍冲突返回 `SkippedConflict`），`ImportedAlive` 返回
-     `SkippedProcessed`，`ImportedDeleted` 保持 `SkippedDeletedCopy` 不复活；`failed` 非 `None` 时不补导；
-     `local/` 命名空间与本地 `.orax` 导入不受影响；处理顺序为先 `members` 后 `skipped`、同名文档由新装成员
-     优先；前端静默、并入导入报告与 warning Toast、仅剩已删副本时的明确提示规则；真正的 IO 读取错误沿用
-     内部错误边界（不产生逐文档 `Failed`，本次安装响应报错且新装成员文档也不导入）；补导结果进入宿主导入
-     日志。实现尚未合入，新用例的证据在评审阶段标为 `Missing`，由运行 3 回填。
-   - 现有用例中「不复活 `ImportedDeleted`」「Pack 仅对本次实际安装的成员开启新周期」「禁止对未实际安装的 pack
-     成员开启新周期」继续成立，只在正文补上指向新用例的交叉引用。
-   - 回归测试边界：`pack_install_opens_a_new_cycle_only_for_members_installed_by_that_run` 现有断言只接受单条
-     `Imported`；改为同时断言新装成员的 `Imported` 与被跳过成员的 `SkippedDeletedCopy`，并保留库中该副本
-     仍处于删除状态，在此基础上新增「补导 `Unrecorded` / `conflict_skipped`」。
-2. **Desktop 实现（运行 2）**：后端在 `finish_pack_install` 的成功路径为 `skipped` 中市场来源的 workflow
-   成员执行周期内 `Retry` 补导，前端按 D2 呈现。完成条件是上述核心用例的证据补齐并通过。保持不变：
-   `members` 走 `Install`、单插件安装、升级、卡片重试、本地 `.orax` 导入、Pack 成员跳过与回滚语义及归属
-   登记。开始改变：成功 Pack 安装会对 `skipped` 中的市场 workflow 成员产生逐文档导入结果并可能补导入
-   文档；前端据此展示报告、warning 或已删副本提示。
-3. **落地（运行 3）**：实现合并后把本 ADR 改为 `implemented`，精简为最终系统承诺，并按最终实现同步核心
-   用例证据。
+D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档 `docs/plugins/workflow-packages.md` / `.zh.md` 已同步补写 Pack 跳过成员重判的说明（非 UTF-8 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正）；核心用例与证据见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md) 的 [`Reinstalling A Pack Reimports Skipped Marketplace Members Within Their Cycle`](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md#reinstalling-a-pack-reimports-skipped-marketplace-members-within-their-cycle)。
 
 验收条件（与决策结论一致）：
 
@@ -267,6 +246,4 @@ PR 描述写明实现本 ADR 且合并前 ADR 须为 `approved`；运行 3 在�
   `SkippedDeletedCopy`；真正的 IO 读取错误沿用新装成员同一内部错误边界（已安装 Pack、成员与所有权登记
   保留，本次 `install_plugin` 返回 `Err`，本次新装成员的文档也不导入）；
 - 处理顺序为先 `members` 后 `skipped`，两边同名文档由新装成员优先导入；被跳过成员的补导结果与新装成员结果
-  一并进入宿主导入日志；
-- `pack_install_opens_a_new_cycle_only_for_members_installed_by_that_run` 改为同时断言新装成员的 `Imported`
-  与被跳过成员的 `SkippedDeletedCopy`，保留库中副本仍删除，并覆盖补导 `Unrecorded` / `conflict_skipped`。
+  一并进入宿主导入日志。

@@ -530,7 +530,7 @@ Tauri/Rust 后端或真实远程市场。`retries failed workflow document impor
 ## Reinstalling A Pack Reimports Skipped Marketplace Members Within Their Cycle
 
 依据[Pack 安装 skipped 成员补导后续决策](../../../../../decisions/desktop/plugin/category/workflow/20261216-pack-skipped-workflow-reimport.md)
-（`approved`）。实现尚未合入 desktop main，下表证据全部为 `Missing`，转为 `implemented` 时按合并提交回填。
+（`implemented`）。实现已随 desktop#968（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）落地，下表证据按该提交回填。
 
 ### 风险
 
@@ -592,14 +592,17 @@ Pack 安装只处理本次新装成员的文档时，跨版本遗留的无记录
 
 ### 验证义务与证据
 
+> 下列证据固定在 desktop#968 的合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)：`crates/backend` 指 `crates/backend/src/plugin/operations/install_tests.rs`（Pack 跳过成员过滤的单元测试在 `crates/backend/src/plugin/pack.rs`），`crates/application` 指 `crates/application/src/workflow/marketplace_import.rs`，`plugins-settings.test.tsx` 与 `workflow-import-report.test.ts` 在 `packages/app-shell/src/features/settings/`。
+
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| Pack 未失败回滚时 `skipped` 市场 workflow 成员按周期内 `Retry` 补导无记录与 `conflict_skipped` 路径（冲突清除则导入，仍冲突返回带阻塞名且 `known_conflict = true` 的 `SkippedConflict`） | 尚无；实现合并后由落地运行回填 | `Missing` |
-| `members` 走 `Install` 开新周期；`skipped` 成员按 `Retry`：存活返回 `SkippedProcessed`，已删除保持 `SkippedDeletedCopy` 不复活；`failed` 非 `None` 时不补导；`local/` 与本地 `.orax` 不参与 | 尚无；实现合并后由落地运行回填（既有 `pack_install_opens_a_new_cycle_only_for_members_installed_by_that_run` 的断言按回归测试边界扩展） | `Missing` |
-| 处理顺序为 `members` 先、`skipped` 后，两边同名文档由新装成员优先导入；结果顺序为 `members` 前、`skipped` 后 | 尚无；实现合并后由落地运行回填 | `Missing` |
-| 被跳过成员补导结果进入宿主导入日志，与新装成员共用安装操作的逐文档日志与摘要 | 尚无；实现合并后由落地运行回填 | `Missing` |
-| 内容错误只让实际尝试导入的文档 `Failed`，存活/已删除副本仍如实返回；真正的 IO 读取错误让本次 `install_plugin` 返回 `Err` 且新装成员文档也不导入，已安装 Pack、成员与所有权登记保留，重装后按 `skipped` 的 `Retry` 处理 | 尚无；实现合并后由落地运行回填 | `Missing` |
-| 前端对 `skipped` 成员的静默、并入安装报告与 warning Toast、仅剩已删副本及同批有结果时的「先卸载对应成员再重装」提示规则（市场卡片与 Pack 详情页一致） | 尚无；实现合并后由落地运行回填 | `Missing` |
+| Pack 未失败回滚时 `skipped` 市场 workflow 成员按周期内 `Retry` 补导无记录与 `conflict_skipped` 路径（冲突清除则导入，仍冲突返回带阻塞名且 `known_conflict = true` 的 `SkippedConflict`） | `crates/backend` 的 `pack_install_opens_a_new_cycle_only_for_members_installed_by_that_run`（无记录与冲突清除后的 skipped 成员均 `Imported`）与 `pack_reinstall_rejudges_a_skipped_members_conflict`（首次冲突 `known_conflict = false` → 重装仍冲突返回阻塞名与 `known_conflict = true` 并保留冲突记录 → 改名后重装 `Imported`，原工作流保留） | `Covered` |
+| `members` 走 `Install` 开新周期；`skipped` 成员按 `Retry`：存活返回 `SkippedProcessed`，已删除保持 `SkippedDeletedCopy` 不复活；`failed` 非 `None` 时不补导；`local/` 与本地 `.orax` 不参与 | `crates/backend` 的 `pack_install_opens_a_new_cycle_only_for_members_installed_by_that_run`（仅本次新装成员恢复其已删副本；被跳过成员的已删副本保持 `SkippedDeletedCopy` 不复活，同时补导无记录与冲突路径）；`failed_pack_install_does_not_reimport_skipped_member_documents`（`failed` 非 `None` 时无任何补导且文档仍未导入）；`pack_reinstall_leaves_local_orax_workflow_copies_untouched`（本地 `.orax` 已删副本不复活，只重试市场被跳过成员）；`crates/backend/src/plugin/pack.rs` 的 `keeps_only_marketplace_members_for_the_skipped_document_retry`（`local/` 与非法 ID 被排除出补导集合）。被跳过成员副本存活返回 `SkippedProcessed` 在后端只有 `crates/application` 的 `skips_an_unreadable_document_whose_copy_is_alive` 等处理器单元测试，没有 Pack 重装的端到端断言 | `Partial` |
+| 处理顺序为 `members` 先、`skipped` 后，两边同名文档由新装成员优先导入；结果顺序为 `members` 前、`skipped` 后 | `crates/backend` 的 `pack_install_opens_a_new_cycle_only_for_members_installed_by_that_run` 断言 `InstallPluginResponse.workflows` 为新装成员在前、`skipped` 成员按 `PackInstalled.skipped` 顺序在后；`pack_install_logs_skipped_member_retry_outcomes_in_the_install_log` 断言日志先记录新装成员再记录被跳过成员。两边同名文档由新装成员优先只由处理顺序（先 `Install` 后 `Retry`）保证，没有混合同名冲突的直接用例 | `Partial` |
+| 被跳过成员补导结果进入宿主导入日志，与新装成员共用安装操作的逐文档日志与摘要 | `crates/backend` 的 `pack_install_logs_skipped_member_retry_outcomes_in_the_install_log`（两条 `operation = install` 逐文档日志按各自成员 `plugin_id` 记录，共用一份以 Pack 为 `plugin_id`、`documents = 2` / `imported = 2` 的操作级摘要） | `Covered` |
+| 两个被跳过成员在相同包内路径提供名称不同的工作流时，各自以成员的 canonical Plugin ID 与包内路径写入独立来源记录，`InstallPluginResponse.workflows` 中每条补导结果也返回对应成员的 ID 和路径 | `workflow-import-report.test.ts` 的 `preserves each Pack member id on unresolved and deleted entries`（同一包内路径 `assets/workflows/1.0.0.json` 的两个 Pack 成员名称不同，没有传入被跳过成员集合，报告保留各自 `pluginId` 与 `sourceFile`）；`crates/backend` 的 `pack_install_opens_a_new_cycle_only_for_members_installed_by_that_run` 断言不同路径的多成员响应保留各自的 `plugin_id` 和 `source_file`；`pack_install_logs_skipped_member_retry_outcomes_in_the_install_log` 在响应中断言成员 ID，在日志中断言成员 ID 与路径。两个被跳过成员使用同一包内路径时的独立来源记录及响应归因仍缺后端直接证据 | `Partial` |
+| 内容错误只让实际尝试导入的文档 `Failed`，存活/已删除副本仍如实返回；真正的 IO 读取错误让本次 `install_plugin` 返回 `Err` 且新装成员文档也不导入，已安装 Pack、成员与所有权登记保留，重装后按 `skipped` 的 `Retry` 处理 | `crates/application` 的 `reports_an_unreadable_document_as_failed_and_retryable`（不可读文档返回 `Failed` 且可重试）与 `skips_an_unreadable_document_whose_copy_is_alive`（副本存活时即使文档不可读也返回 `SkippedProcessed`）覆盖内容错误与存活副本的处理器规则；`conflict_skipped` 遇内容错误与 `Retry` 下已删副本的如实返回没有单独的处理器用例。`crates/backend` 的 `pack_reinstall_propagates_a_real_io_error_from_a_skipped_member_document`（被跳过成员文档真实 IO 错误使 `install_plugin` 返回 `Internal` `Err`，库中无新工作流；恢复读取后重装 Pack 按 `Retry` 补导 `Imported`）。该 IO 用例只有被跳过成员，未包含同批新装成员，没有直接断言已安装 Pack/所有权保留与新装成员文档不导入；被跳过成员的内容错误也没有直接走 Pack 安装的集成用例 | `Partial` |
+| 前端对 `skipped` 成员的静默、并入安装报告与 warning Toast、仅剩已删副本及同批有结果时的「先卸载对应成员再重装」提示规则（市场卡片与 Pack 详情页一致） | `plugins-settings.test.tsx` 的 `keeps a Pack reinstall silent when a skipped member's surviving copy is unchanged`、`imports a skipped member's unrecorded document on a Pack reinstall and opens its report`、`reports a skipped member's remaining name conflict through the Pack install warning and report`、`explains that a skipped Pack member's deleted copy needs that member uninstalled and reinstalled`、`uses the member reinstall guidance for a skipped member's deleted copy when the Pack report opens` 覆盖市场卡片的静默、导入成功、同名冲突与已删副本提示；被跳过成员返回 `Failed` 时的报告与 warning Toast 缺少市场卡片直接断言（`plugins-settings.test.tsx` 里其他 `failed` 用例只有本地导入和卡片重试）。`workflow-import-report.test.ts` 的 `marks deleted copies from skipped Pack members for the member reinstall recovery` 与 `preserves each Pack member id on unresolved and deleted entries` 覆盖报告条目的恢复指引与成员归因。Pack 详情页入口只有 `opens the member conflict report after installing a Pack from its detail page` 直接断言 `skipped_conflict` 打开报告，其余规则共用呈现函数，缺少详情页独立断言 | `Partial` |
 
 ### 决策依据
 
