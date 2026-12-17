@@ -7,6 +7,8 @@ status: implemented
 > 历史决策：后续[市场工作流冲突恢复决策](20261124-marketplace-workflow-conflict-recovery.md)记录了 D1–D4 中来源重判、重装恢复与报告触发条件的修改，具体适用规则见该文的状态及「继承与修改」。
 >
 > 历史决策：D4 中依赖报告的 Skill 判定、卸载检查里 Skill 的身份边界与警告措辞，以及「本决策未解决的问题」中卸载警告与运行时一致的 Skill 匹配，已由[工作流 Skill 绑定改存 Catalog ID](20261126-workflow-skill-binding-by-catalog-id.md)修改，具体适用规则见该文的状态及「继承与修改」。
+>
+> 历史决策：D1 中 Pack 安装只处理本次实际安装的 `InstallOutcome::PackInstalled.members` 的边界，以及 Pack 安装的文档结果呈现，已由[Pack 安装补导入跳过的市场 Workflow 成员](20261216-pack-skipped-workflow-reimport.md)修改：成功且未失败回滚的 Pack 安装还会对 `skipped` 中市场来源的 Workflow 成员按周期内 `Retry` 补导入；具体适用规则见该文的状态及「继承与修改」。
 
 市场首次安装、升级及 pack 成员安装都导入包内工作流文档；已处理的来源路径持久跳过，保护用户编辑、
 改名和删除的选择。已安装的 workflow 插件卡片提供「重试导入失败的文档」动作，升级也重试尚无终态
