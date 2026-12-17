@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: approved
 ---
 
 # 插件安装恢复隔离已确认的坏包，并按版本撤销失败提交
 
 Desktop 使用同一套包校验区分可用、确定无效、版本不支持与暂时不可读。重装在新包下载并校验通过后，隔离已确认损坏且阻挡安装或发现的存量版本，绝不移走暂时不可读或 `resolver` 不受支持的包。新装提交后的失败按本次写入的版本撤销。卸载在安装快照和 Skill 投影收敛后通知订阅方。
 
-本文是待评审提案，覆盖插件安装存储、生命周期及集合包对账与卸载。现有安装树和所有权日志无需迁移。恢复由显式安装或卸载触发，宿主启动只清扫已隔离目录。
+当前状态为 `approved`：覆盖插件安装存储、生命周期及集合包对账与卸载，受影响的核心测试用例已同步登记（验证义务在代码合入前保持 `Missing`）。现有安装树和所有权日志无需迁移。恢复由显式安装或卸载触发，宿主启动只清扫已隔离目录。
 
 ## 继承与修改
 
@@ -17,7 +17,8 @@ Desktop 使用同一套包校验区分可用、确定无效、版本不支持与
 | [包含子项的插件展示来源插件](20261216-contained-item-source-presentation.md) | 继承来源展示与所有权标签语义。 |
 | [不可读包的 Skill 可用性](../category/skill/20261211-unknown-availability-for-unreadable-packages.md) | 继承不可读时保留投影和数据的边界，复用该证据区分。 |
 | [集合包安装事务回滚](../extension-pack/20260916-pack-install-transactional-rollback.md) D2、不变量 3 | 修改回滚粒度，在同一卸载生命周期中撤销本次版本，包括已提交但尚未入快照的成员及已经完成安装收尾的前序成员。继承逆序、首错停止和残余记账。 |
-| [集合包重启对账](../extension-pack/20260916-pack-restart-reconciliation.md) D1 | 三个确定状态保持封闭。证据不可读时显式返回无法判定，对账保持只读。 |
+| [Pack 安装对 skipped 市场 Workflow 成员补导入](../category/workflow/20261216-pack-skipped-workflow-reimport.md) D1、不变量 8 | 继承集合包安装完成后的工作流文档读取失败只报错、不回滚已安装 Pack、成员与所有权登记的边界；本决策 D4 的工作流文档读取失败回滚仅限单插件安装与本地导入。 |
+| [集合包重启对账](../extension-pack/20260916-pack-restart-reconciliation.md) D1 | 三个确定状态保持封闭。证据不可读或命中 `UnsupportedResolver` 时不映射到 `Missing`，对账保持只读。 |
 | [集合包卸载所有权](../extension-pack/20260916-pack-uninstall-ownership.md) D1、不变量 4 | 收紧 `already_missing` 的证据要求，释放关系前刷新快照并清理 Skill 投影，完成后通知。该分支继续遵守对包目录零文件操作的约束。 |
 
 ## 决策
@@ -51,13 +52,13 @@ Desktop 使用同一套包校验区分可用、确定无效、版本不支持与
 
 ### D3 卸载按证据清理投影与快照，完成后发布事件
 
-对账仍只针对日志成员。可判定时返回 `ExpectedAndPresent`、`VersionChanged` 或 `Missing`（空的 `<ns>/<name>` 目录归为缺失）。存在 D1 的不可读证据时报告无法判定，且不阻塞无关读取：
+对账仍只针对日志成员。可判定时返回 `ExpectedAndPresent`、`VersionChanged` 或 `Missing`（空的 `<ns>/<name>` 目录归为缺失）。存在 D1 的不可读或 `UnsupportedResolver` 证据时不映射到 `Missing`，且不阻塞无关读取：
 
-- `list_pack_installations` 不因单个成员不可读而整体失败。
-- 集合包卸载规划仅在持有回收资格的成员（当前为 `managed_by_pack`，共享保护 ADR 落地后含 `adopted`）不可读时返回可重试错误，错误中附带成员 ID；`pre_existing` 成员在任何状态下都保留，其不可读不阻断集合包卸载。
+- `list_pack_installations` 不因单个成员不可读或命中 `UnsupportedResolver` 而整体失败。
+- 集合包卸载规划仅在持有回收资格的成员（当前为 `managed_by_pack`，共享保护 ADR 落地后含 `adopted`）命中不可读或 `UnsupportedResolver` 时失败并附带成员 ID：不可读返回可重试错误；`UnsupportedResolver` 说明当前宿主版本不支持该清单格式且**不提示「重试」**（用户出口为升级 Desktop 或显式单插件卸载该成员）。`pre_existing` 成员在任何状态下都保留，其不可读或 `UnsupportedResolver` 不阻断集合包卸载。
 - 满足所有权条件且已确认缺失或确定无效的成员才进入 `already_missing`。执行该分支时清理成员 Skill 投影、释放对应日志行并刷新安装快照（移除已缺失成员），完成后发布 `plugin_status_changed`。磁盘包目录由独立的显式卸载或 D2 恢复处理。
 
-显式单插件卸载以规范插件 ID 定位安装根，不受 D1 不可读判定阻断（为长期不可读的包保留人工退出路径），且不强依赖内存快照命中：
+显式单插件卸载以规范插件 ID 定位安装根，不受 D1 不可读判定与 `UnsupportedResolver` 判定阻断（为长期不可读或版本不支持的包保留人工退出路径），且不强依赖内存快照命中：
 
 - 无论内存快照是否命中，若确认 `<ns>/<name>` 根目录为 `NotFound` 或已为空目录，视为包目录已移除（不返回 `UninstallStaging`），继续按 `data_disposition` 处理私有数据/日志、更新内存快照并清理残留 Skill 投影。
 - 若磁盘仍有包目录，在卸载前先处理同 ID 的待停止句柄（见 D5），再按 `data_disposition` 走现有卸载链。
@@ -102,15 +103,30 @@ Desktop 使用同一套包校验区分可用、确定无效、版本不支持与
 
 ## 不变量
 
-1. 暂时无法读取或 `resolver` 不受支持的版本保留在安装树中，相关投影及日志保持原样；仅持有回收资格的不可读成员会阻断集合包卸载。
+1. 暂时无法读取或 `resolver` 不受支持的版本保留在安装树中，相关投影及日志保持原样；持有回收资格的成员不可读（返回可重试错误）或 `resolver` 不受支持（返回版本不支持错误且不提示重试）时均阻断集合包卸载，`pre_existing` 成员不阻断。
 2. 恢复只在下载并校验通过后、提交之前隔离已证明无效且阻挡此次安装或发现的版本。启动清扫只处理隔离区中的历史项。
 3. `already_missing` 只刷新快照、更新 Skill 投影和所有权日志，成员的磁盘包保持原状。
-4. 安装回滚只影响本次提交的版本，已有版本和历史私有数据受保护；收尾及后续文档读取失败均不留下半成品。
+4. 安装回滚只影响本次提交的版本，已有版本和历史私有数据受保护；收尾失败，以及单插件安装与本地导入收尾后的工作流文档读取失败，均不留下半成品（集合包安装完成后的工作流文档读取失败仍按 [20261216-pack-skipped-workflow-reimport.md](../category/workflow/20261216-pack-skipped-workflow-reimport.md) D1 与不变量 8 不回滚）。
 5. 卸载和回滚的状态通知在相应投影清理尝试后发出，即使投影清理失败也不漏发。待停止的旧实例支持真实重试并与同 ID 新实例独立。
 6. 所有公开变更在同一串行边界内执行，竞争请求在执行副作用之前收到 `plugin_operation_busy` 并向用户展示本地化提示。
 
+## 核心测试用例
+
+- 集合包卸载（[`pack-uninstall.md`](../../../../test-cases/desktop/plugin/extension-pack/pack-uninstall.md)）：
+  - [An already-missing managed member is reconciled before notification](../../../../test-cases/desktop/plugin/extension-pack/pack-uninstall.md#an-already-missing-managed-member-is-reconciled-before-notification)
+  - [An unreadable or unsupported-resolver managed member blocks uninstall planning without cleanup](../../../../test-cases/desktop/plugin/extension-pack/pack-uninstall.md#an-unreadable-or-unsupported-resolver-managed-member-blocks-uninstall-planning-without-cleanup)
+  - [Explicit uninstall clears orphaned skills before notification](../../../../test-cases/desktop/plugin/extension-pack/pack-uninstall.md#explicit-uninstall-clears-orphaned-skills-before-notification)
+- 安装版本级回滚（[`pack-rollback.md`](../../../../test-cases/desktop/plugin/extension-pack/pack-rollback.md)）：
+  - [Rollback retracts the committed version and restores the surviving projection](../../../../test-cases/desktop/plugin/extension-pack/pack-rollback.md#rollback-retracts-the-committed-version-and-restores-the-surviving-projection)
+- 集合包对账（[`pack-reconciliation.md`](../../../../test-cases/desktop/plugin/extension-pack/pack-reconciliation.md)）：
+  - [Reconciliation distinguishes absent or invalid from unreadable and unsupported-resolver](../../../../test-cases/desktop/plugin/extension-pack/pack-reconciliation.md#reconciliation-distinguishes-absent-or-invalid-from-unreadable-and-unsupported-resolver)
+- 安装期恢复、更新收敛、待停止句柄重试与并发锁（[`install-time-package-validation.md`](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md)）：
+  - [Reinstall quarantines only proven corrupt blocking versions](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#reinstall-quarantines-only-proven-corrupt-blocking-versions)
+  - [Failed recovery can be retried and startup sweeps only quarantine](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#failed-recovery-can-be-retried-and-startup-sweeps-only-quarantine)
+  - [Update converges after cleanup or projection failures](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#update-converges-after-cleanup-or-projection-failures)
+  - [A scan retries stopped runtimes independently of a reinstall](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#a-scan-retries-stopped-runtimes-independently-of-a-reinstall)
+  - [Plugin mutations reject concurrent entry before side effects](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#plugin-mutations-reject-concurrent-entry-before-side-effects)
+
 ## 验收范围
 
-现有的安装期校验、集合包卸载、回滚、对账核心用例继续作为对应行为的入口。新增验证覆盖坏版本在提交前隔离与重试、`UnsupportedResolver` 与非 `NotFound` I/O 错误、`already_missing` 的快照/投影/磁盘边界、快照命中但目录已缺失的显式卸载、版本级回滚顺序（含收尾后读取工作流文档失败）、更新与扫描的部分失败、真实 `DenoPluginRuntime` / `PluginProcessHost` 的待停止句柄重试与同 ID 卸载前置清理，以及并发入口、Hook 与前端忙碌提示的锁范围。
-
-合并顺序：先合并本 ADR，再由集合包共享成员保护与可选移除事项（`specs#458`）按本 ADR 对齐对账/卸载计划边界（D1 第 4 条在归入 `already_missing` 前排除不可读；D2 共享成员不可读且本集合包持有 `managed_by_pack` / `adopted` 回收资格时返回可重试错误）并合并。全量 Skill 投影差集清理、细粒度锁、Windows 重命名退避和卸载弹窗计划重新获取分别由各自事项承接。
+现有的安装期校验、集合包卸载、回滚、对账核心用例继续作为对应行为的入口。上述新增用例覆盖坏版本在提交前隔离与重试、`UnsupportedResolver` 与非 `NotFound` I/O 错误、`already_missing` 的快照/投影/磁盘边界、快照命中但目录已缺失的显式卸载、版本级回滚顺序（含单插件安装/本地导入收尾后读取工作流文档失败，以及集合包不回滚边界）、更新与扫描的部分失败、真实 `DenoPluginRuntime` / `PluginProcessHost` 的待停止句柄重试与同 ID 卸载前置清理，以及并发入口、Hook 与前端忙碌提示的锁范围。全量 Skill 投影差集清理、细粒度锁、Windows 重命名退避和卸载弹窗计划重新获取分别由各自事项承接。
