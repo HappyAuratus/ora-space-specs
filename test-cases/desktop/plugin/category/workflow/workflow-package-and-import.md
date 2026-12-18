@@ -89,6 +89,7 @@
 | --- | --- | --- |
 | 发现阶段不解析文档内容，坏文档不影响包的发现结果 | `ora_plugin_manager::tests::discovers_workflow_package_documents` 用内容为 `{}` 的文档证明枚举阶段不解析内容；`crates/backend` 的 `retry_workflow_import_reconsiders_only_unrecorded_paths` 在市场包里混入 `{ not json` 与一份有效文档，安装仍然成功，坏文档只在逐文档结果里失败 | `Covered` |
 | 文档内容错误在导入阶段逐文档报告 | `ora_application::workflow::import::tests::reports_one_bad_document_without_stopping_the_batch`; `crates/backend` 的 `imports_workflow_package_documents_alongside_the_plugin`; `crates/backend` 的 `retry_workflow_import_reconsiders_only_unrecorded_paths` | `Covered` |
+| 读取一份文档失败（数据目录不可用）是内部错误，不降级为该文档的内容错误 | `crates/backend` 的 `workflow_document_directory_read_error_fails_the_whole_install`：本地 `.orax` 导入遇到非 `InvalidData` 的文档读取错误时返回 `Internal` 并撤回本次提交的 `local/...` 版本 | `Covered` |
 
 ### 决策依据
 
