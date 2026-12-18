@@ -4,6 +4,8 @@ status: implemented
 
 # Pack 重启对账：只识别漂移，不修复状态
 
+> 历史决策：D1 的缺失归类已由[安装恢复、版本级回滚与卸载对账](../registry/20261217-install-time-corrupt-package-recovery.md) D1、D3 收紧。不可读或 resolver 不支持的成员显示为无法判定，保留账本版本与关系，对账仍保持只读。
+
 [Pack 安装所有权决策](20260916-pack-installation-ownership.md) 落地后，所有权日志与
 安装树是两个可能漂移的事实：成员可能被用户独立升级、独立卸载，或被外部手段直接删除。
 本决策为重启后的对账定义封闭的分类与只读语义：对账**只识别**，不修复、不改写日志、

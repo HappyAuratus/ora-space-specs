@@ -7,8 +7,12 @@
 cloud 侧适配及证据由独立的 cloud 决策和用例承接。
 
 `local:<名称>` 引用的导出、解析、替换与内容摘要依据
-[导出工作流时本地 Skill 写成 `local:<名称>`](../../../../../decisions/desktop/plugin/category/workflow/20261216-portable-local-skill-reference.md)（`approved`，尚未落地），
-相关义务的状态是 `Missing`，落地时补证据。
+[导出工作流时本地 Skill 写成 `local:<名称>`](../../../../../decisions/desktop/plugin/category/workflow/20261216-portable-local-skill-reference.md)（desktop 范围
+`implemented`）。证据大多固定在 desktop 提交
+[`231b54cb`](https://github.com/ora-space/desktop/commit/231b54cb9d2624df1b3efcedfb544f4948ca81c8)。“改写草稿并发布新版本”
+共用操作的证据固定在两处：后端在 desktop#986 的合并提交
+[`777e914e`](https://github.com/ora-space/desktop/commit/777e914ead811af265d0ae920d811e30d72862b7)；导入结果窗口改用它之后的前端在
+desktop#994 的提交 [`0f23fbd3`](https://github.com/ora-space/desktop/commit/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6)。
 
 ## Editor Must Bind New Skill Selections By Catalog ID
 
@@ -112,7 +116,7 @@ cloud 侧适配及证据由独立的 cloud 决策和用例承接。
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 除 `local:` 外，前端解析顺序、大小写不敏感与「含不可用候选」规则与后端解析器一致（共享样例；`local:` 分支见「Local References Must Resolve Only To The Local Skill Library」，尚无证据） | [前端共享样例](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L23) 与 [后端共享样例](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/crates/backend/src/workflow/run/prerequisites/tests.rs#L557)；[软删除 ID 不回落](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L32) 与 [删除/卸载 ID 不回落](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/crates/backend/src/workflow/run/prerequisites/tests.rs#L266) | `Covered` |
+| 除 `local:` 外，前端解析顺序、大小写不敏感与「含不可用候选」规则与后端解析器一致（共享样例；`local:` 分支见「Local References Must Resolve Only To The Local Skill Library」） | [前端共享样例](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L23) 与 [后端共享样例](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/crates/backend/src/workflow/run/prerequisites/tests.rs#L557)；[软删除 ID 不回落](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L32) 与 [删除/卸载 ID 不回落](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/crates/backend/src/workflow/run/prerequisites/tests.rs#L266) | `Covered` |
 | 除 `local:` 外，四种状态的映射、阻断呈现与处理入口（含按插件 ID 搜索市场） | [不可用与歧义计入阻断](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/settings/workflow-import-report.test.ts#L393)；[缺失依赖安装入口](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L1418)；[不可用 Skill 设置入口](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L1844)；[歧义编辑器导航及保存失败保留报告](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L4237)；[插件 ID 搜索词](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L41)。尚无 plugin: 缺失值从报告实际跳转市场的完整断言 | `Partial` |
 | 不可用 Skill 计入阻断横幅，不可用 MCP 保持提示级 | [实际报告阻断与 Skill 设置入口](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L1844)；[MCP 提示横幅](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L1780)；[预览按启用项区分 Skill 阻断与 MCP 提示](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L2948) | `Covered` |
 | 只有启用绑定计入横幅；报告说明针对全局 Skill 目录 | [禁用项保留明细而不计入阻断](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/settings/workflow-import-report.test.ts#L363)；[预览排除禁用 Skill](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L2948)；[真实报告横幅及全局范围说明](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L4214) | `Covered` |
@@ -263,10 +267,10 @@ Skill，又会执行错误的说明。
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 本机 Skill 的 UUID（含软删除记录）导出为 `local:<名称>` | 已有测试断言的是旧的裸名称格式；尚无新格式的直接断言 | `Missing` |
-| 导出后相同的引用在节点内合并 | 尚无直接断言 | `Missing` |
-| 其他引用原样导出 | [活跃/已删 UUID 与其他引用的导出矩阵](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L456)；[真实目录响应保留软删除名称](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/crates/backend/src/skill/package_tests.rs#L53)；[草稿与已发布实际写出的文件含可移植引用](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L2869)。尚无直接断言覆盖图里已有的 `local:` 引用 | `Partial` |
-| 导出不改写本机图 | [导出前后完整图相等](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L456) | `Covered` |
+| 本机 Skill 的 UUID（含软删除记录）导出为 `local:<名称>` | [UUID、软删除记录与其他引用的导出矩阵](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L506)；[真实目录响应保留软删除名称](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/backend/src/skill/package_tests.rs#L55) | `Covered` |
+| 导出后相同的引用在节点内合并 | [本地 ID 与已有的 local: 引用合并为一条](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L528) | `Covered` |
+| 其他引用原样导出 | [导出矩阵，含图里已有的 `local:` 引用](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L506)；[草稿与已发布实际写出的文件](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L4509) | `Covered` |
+| 导出不改写本机图 | [导出前后完整图相等](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L506) | `Covered` |
 | 导出再导入后插件 Skill 来源保留，缺插件时按插件 ID 提示安装 | [导出保留 plugin: 引用](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L456)、[安装查询使用插件 ID](https://github.com/ora-space/desktop/blob/bb31a1b3e3746cd481abc7f192bbbb6573e973ce/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L41) 仅分段覆盖；尚无导出文件在另一目录状态下导入并跳转安装的完整断言 | `Partial` |
 
 ### 决策依据
@@ -315,11 +319,11 @@ Skill，又会执行错误的说明。
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 前端与后端按同一组样例把 `local:` 引用只解析到本地库 | 尚无直接断言 | `Missing` |
-| 本地记录不可用、已软删除或名称不合法时不改用插件 Skill | 尚无直接断言 | `Missing` |
-| 同一节点内指向同一 Skill 的引用只交付一次 | 尚无直接断言 | `Missing` |
-| 编辑器、依赖报告和启动错误显示名称与“本地”来源 | 尚无直接断言 | `Missing` |
-| 只用 `local:` 引用的工作流不受卸载同名插件影响 | 尚无直接断言 | `Missing` |
+| 前端与后端按同一组样例把 `local:` 引用只解析到本地库 | [后端共享样例](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/backend/src/workflow/run/prerequisites/tests.rs#L562)、[前端同一样例](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L29) | `Covered` |
+| 本地记录不可用、已软删除或名称不合法时不改用插件 Skill | [软删除记录](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/backend/src/workflow/run/prerequisites/tests.rs#L266)；[共享样例中的不可用与不合法名称](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/backend/src/workflow/run/prerequisites/tests.rs#L562)。尚缺两种直接断言：本地 Skill 不可用、同时有同名可用的插件 Skill；`local:` 引用命中读取失败（`unknown`）的本地记录 | `Partial` |
+| 同一节点内指向同一 Skill 的引用只交付一次 | [本地 ID 与 local: 引用派发为一条](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/backend/src/workflow/run/executor.rs#L1043) | `Covered` |
+| 编辑器、依赖报告和启动错误显示名称与“本地”来源 | [未解析的本地 Skill 显示名称与来源](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L96)；[启动错误](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/i18n/contract-error.test.ts#L194)。依赖报告没有直接断言完整的显示文字 | `Partial` |
+| 只用 `local:` 引用的工作流不受卸载同名插件影响 | [共享样例只验证 `local:` 引用不解析到插件 Skill](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-reference.test.ts#L29)。尚无直接断言覆盖卸载影响检查 | `Partial` |
 | 恢复升级前把 `local:` 引用冻结到插件 Skill 的运行时，仍使用冻结的 Catalog ID | 尚无直接断言 | `Missing` |
 
 ### 决策依据
@@ -371,13 +375,15 @@ Skill，又会执行错误的说明。
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 候选的列出与默认选择，没有候选时的入口 | 尚无直接断言 | `Missing` |
-| 一次确认覆盖全部引用，包括大小写不同和禁用的绑定，并合并重复 | 尚无直接断言 | `Missing` |
-| 确认时重新解析，状态变化后不写入 | 尚无直接断言 | `Missing` |
-| 三个入口各自的写入、发布与撤销行为 | 尚无直接断言 | `Missing` |
-| 改写草稿与发布在同一个事务内完成；失败、发布快照变化或草稿内容不同时都不生效，仅 `viewport` 不同时正常发布 | 尚无直接断言 | `Missing` |
-| 改写不改变其他字段的值，包括超出 64 位的整数和高精度小数 | 尚无直接断言 | `Missing` |
-| 替换与打开着的编辑器不互相覆盖，多个工作流分别保护 | 尚无直接断言 | `Missing` |
+| 候选的列出与默认选择，没有候选时的入口 | [只列出同名可用的插件 Skill](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-replacement.test.ts#L42)；[单个预选、多个不选](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-replacement.test.ts#L71)；[编辑器中的导入入口](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L5004) | `Covered` |
+| 一次确认覆盖全部引用，包括大小写不同和禁用的绑定，并合并重复 | [改写所有节点与写法](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-replacement.test.ts#L112)；[合并已有的绑定](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-replacement.test.ts#L139)；[导入结果窗口把每种写法都交给共用操作](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/workflow-editor/workflow-skill-replacement.test.ts#L163)；[共用操作合并本次改写产生的重复绑定](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/application/src/workflow/skill_rewrite.rs#L398) | `Covered` |
+| 确认时重新解析，状态变化后不写入 | [导入结果窗口发现候选消失后不写入](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5895)；[校验函数在本地 Skill 恢复可用后拒绝原替换计划](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-replacement.test.ts#L90)；[复查目录期间打开版本预览，返回草稿后仍可替换](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L5031)；[共用操作拒绝不可用的候选](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L335)。尚缺本地 Skill 恢复可用后，从入口确认替换仍不写入的直接断言 | `Partial` |
+| 三个入口各自的写入、发布与撤销行为 | [导入预览](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L4792)；[导入结果窗口更新草稿并发布](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5774)；[导入结果窗口只调用共用操作](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5821)；[草稿有未发布改动](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5871)；[编辑器一步撤销](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L5108)。尚缺导入预览首次发布的快照已替换引用，以及编辑器替换时不发布新版本的直接断言 | `Partial` |
+| 改写草稿与发布在同一个事务内完成，任一步失败都不生效；发布快照变化，或草稿在忽略顶层 `viewport` 后仍有差异时，返回冲突且不写入 | [成功时草稿与新快照一致、旧快照不变](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L239)；[后端拒绝不可用候选和预检失败，草稿有未发布改动时返回冲突且保留草稿和当前发布快照](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L335)；[导入结果窗口在后端拒绝时不写入](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5976)；[草稿有未发布改动时引导去编辑器](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5871)。尚缺直接断言，覆盖候选不可用或预检失败后草稿不变、预期快照已不是当前发布版本时返回冲突、v3 草稿仅有 `graph.viewport` 差异时返回冲突且不写入，以及事务中途写入失败时整体回滚 | `Partial` |
+| 发布快照未变、草稿只有顶层 `viewport` 不同时替换成功，更新后的草稿和新发布的快照都保留替换前草稿的 `viewport` | [后端忽略顶层 `viewport` 差异后发布](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L239)；[基线比较忽略顶层 `viewport`、字段顺序和格式差异](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/application/src/workflow/skill_rewrite.rs#L371)；[使用内存后端时，导入结果窗口替换后保留移动后的视口](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5912)。尚缺真实后端保存的草稿和新快照均保留替换前草稿视口的直接断言 | `Partial` |
+| 改写不改变其他字段的值，包括超出 64 位的整数和高精度小数 | [改写保留数字原文](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/application/src/workflow/skill_rewrite.rs#L398)；[发布的新快照保留超出 64 位的整数和高精度小数](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L239)；[前端不自己写图，只调用共用操作](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5821) | `Covered` |
+| 导入结果窗口只要求所选插件 Skill 可用，其他引用可以继续缺失 | [后端 `new_references_only` 在有其他缺失和歧义绑定时照常发布](https://github.com/ora-space/desktop/blob/777e914ead811af265d0ae920d811e30d72862b7/crates/backend/src/workflow/run/prerequisites/disambiguation_tests.rs#L513)；[导入结果窗口在另一个本地 Skill 保持缺失时发布](https://github.com/ora-space/desktop/blob/0f23fbd30fddb5db9d654494ee1bf2d6560d32d6/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5953) | `Covered` |
+| 替换与打开着的编辑器不互相覆盖，多个工作流分别保护 | [写入期间不接受编辑](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L4937)；[其他工作流仍可编辑](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L4985)；[编辑器保存失败时不写入](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5967)。尚缺以下场景的直接断言：同时替换同一次导入的两个工作流；另一个窗口在替换期间只平移画布、保存其他改动或发布同一个工作流 | `Partial` |
 
 ### 决策依据
 
@@ -418,11 +424,116 @@ Skill，又会执行错误的说明。
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 摘要与独立算出的固定样例一致 | 尚无直接断言 | `Missing` |
-| 不能稳定表示的目录不生成摘要，也不阻止导出 | 尚无直接断言 | `Missing` |
-| 两个导入入口只在内容不同时提醒，且不计入阻断 | 尚无直接断言 | `Missing` |
+| 摘要与独立算出的固定样例一致 | [固定样例](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/utils/src/directory/content_digest/tests.rs#L48)；[忽略系统文件与换行差异](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/utils/src/directory/content_digest/tests.rs#L54)。尚未在真实的 Windows、macOS、Linux 之间比对 | `Partial` |
+| 导出文件顶层的 `skillDigests` 以 `local:<名称>` 为键记录摘要 | [草稿与已发布版本实际写出的摘要](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L4509) | `Covered` |
+| 不能稳定表示的目录不生成摘要，也不阻止导出 | [链接（仅 Unix）](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/utils/src/directory/content_digest/tests.rs#L101)；[规范化后重名（仅 Linux）](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/utils/src/directory/content_digest/tests.rs#L116)；[不可用的包没有摘要](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/crates/backend/src/skill/package_tests.rs#L93)；[已删除 Skill 省略摘要且文件仍写出](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L4589)；[超过导入上限时省略](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-transfer.test.ts#L621)。尚缺以下直接断言：特殊文件和非 UTF-8 文件名不生成摘要；目录因含链接、规范化后重名或读取失败而算不出摘要时，导出仍写出文件 | `Partial` |
+| 两个导入入口只在内容不同时提醒，且不计入阻断 | [导入预览的三种情况](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L4855)；[导入结果窗口在摘要不同时提醒且不显示阻断横幅](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L5995)；[不认识的摘要格式不参与比较](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/workflow-skill-digest.test.ts#L14)；[重新读取失败时撤下提醒](https://github.com/ora-space/desktop/blob/231b54cb9d2624df1b3efcedfb544f4948ca81c8/packages/app-shell/src/features/workflow-editor/use-local-skill-digests.test.tsx#L26)。尚缺导入结果窗口在摘要相同或无法比较时不提醒的直接断言 | `Partial` |
 
 ### 决策依据
 
 - [导出工作流时本地 Skill 写成 `local:<名称>`](../../../../../decisions/desktop/plugin/category/workflow/20261216-portable-local-skill-reference.md)
   D4 与不变量 7。
+
+## Skill Archive Import Must Converge Plugin Name Collisions And Reject Stale Commits
+
+### 风险
+
+用户导入 Skill 压缩包时若未感知已安装插件的同名 Skill，会无预警落盘重复的本地副本并立即触发旧工作流裸名称歧义；预检与提交之间若插件安装、内容或重命名目标发生变化而未拦截，则会静默覆盖或制造未预期的同名冲突。
+
+### 前置状态
+
+- 导入压缩包包含仅与插件同名的多个候选、同时与本地库和插件同名的候选，以及原为 `Ready` 的候选。比对样本覆盖摘要一致、内容不同、摘要计算失败，以及多个可用插件同名且只有其中一个摘要一致。
+- 准备在预检后、提交前发生的并发变化：新安装与 `Ready` 候选同名的插件、变更已识别插件的内容或安装状态、以及占用重命名目标新名称。
+
+### 触发
+
+1. 执行 Skill 压缩包导入预检，分别查看「与本地库同名冲突」区与「仅与已安装插件同名」区的展示、默认决定和批量操作。
+2. 对插件同名候选分别选择跳过、仍导入为本地副本、以及另存为新名称（含非法名称、跨本地/同批次/插件大小写不敏感重名）并提交；尝试提交缺少决定的请求。
+3. 在预检后制造上述三类漂移，再提交原导入会话。
+
+### 必须成立
+
+- 本地冲突区保持不预选、不自动覆盖且批量操作仅作用于本地冲突项；同时命中本地与插件的候选归入本地冲突区并附轻提示；仅插件同名候选在独立分区展示。
+- 仅插件同名区达到两项时提供本区批量操作，执行后本地冲突项的决定不变。
+- 至少一个可用同名插件 Skill 的摘要一致时默认勾选跳过，界面说明匹配到的插件。所有比对均不同或无法计算时默认推荐跳过，提供跳过 / 仍导入为本地副本 / 重命名导入三选一。
+- 重命名导入校验 `parse_manifest` 合法性与跨本地/同批次/已安装插件的大小写不敏感唯一性，落盘时最小侵入重写 `SKILL.md` frontmatter 的 `name:`。
+- 候选缺少所属分区要求的决定时，后端返回 `DecisionMissing`。同时命中本地与插件时，提交本地冲突区的 `Overwrite` 或 `Skip` 即满足决定要求，并沿用本地冲突校验。
+- commit 阶段仅插件同名候选的同名状态或摘要变化、`Ready` 候选被新装同名插件命中、或重命名新名称已被占用时，该候选返回 `StaleConflict` 且不写入。同批次其他候选照常处理。
+
+### 禁止结果
+
+- 摘要计算失败被误判为内容一致。
+- 同时命中本地与插件的候选出现两套冲突操作按钮。
+- 预检与提交之间发生漂移仍静默落盘。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 本地冲突区与仅插件同名区分区、同时命中归入本地冲突区并附轻提示 | 尚无直接断言 | `Missing` |
+| 两个冲突区的批量操作各自只作用于本区 | 尚无直接断言 | `Missing` |
+| 摘要一致时默认勾选跳过并说明匹配插件，含多个同名插件中仅一个一致的情况；无匹配时默认推荐跳过并提供三选一 | 尚无直接断言 | `Missing` |
+| 仅要求所属分区的决定，缺少时报 `DecisionMissing`；双重同名沿用本地冲突校验 | 尚无直接断言 | `Missing` |
+| 重命名导入合法性与跨源大小写不敏感查重，落盘重写 `SKILL.md` `name:` | 尚无直接断言 | `Missing` |
+| commit 阶段覆盖三类漂移，只有发生漂移的候选返回 `StaleConflict` 且不写入 | 尚无直接断言 | `Missing` |
+
+### 决策依据
+
+- [跨来源同名 Skill 导入智能收敛与工作流裸名称歧义一键消歧](../../../../../decisions/desktop/plugin/category/workflow/20261217-skill-import-convergence-and-workflow-disambiguation.md)
+  D2 与不变量 2、3。
+
+## Workflow Bare Name Disambiguation Must Resolve The Whole Graph And Publish Atomically
+
+### 风险
+
+工作流包含多个裸名称歧义时，只报第一个歧义会迫使用户反复弹窗或逐节点修改；消歧改写若允许选中不可用候选、遗漏同组写法、改动图内其他数字、跳过发布前完整 Skill 预检，或在草稿有未发布改动时自动发版，会破坏运行确定性与快照基线。
+
+### 前置状态
+
+- 工作流可执行图包含多个存在裸名称歧义的 Skill 引用，覆盖大小写变体和历史 `ns:name`。图中另有禁用绑定、精确绑定（`local:`、`plugin:`、Catalog ID）和独立解析的 `<ns>/<id>` 引用。
+- 候选同时包含 `available`、`unavailable` 和 `unknown` 状态。
+- 分别准备只有多 Skill 插件的 `<ns>/<id>` 歧义、该歧义与可处理的裸名称歧义共存、以及某个裸名称歧义组没有 `available` 候选的图。均使用当前已发布快照，草稿与之相同。
+- 分别准备：新建运行且目标为当前已发布快照（草稿一致或仅顶层 `viewport` 不同）、历史快照、续跑、草稿有未发布改动、改写后图仍存在缺失/不可用或调用名冲突、以及发布成功但后续启动失败的状态。
+
+### 触发
+
+1. 从工作流运行入口新建运行，分别检查启动预检错误，以及运行入口展示的弹窗或编辑器引导。
+2. 选择本地或插件 `available` 候选并确认一键消歧发布后启动；在历史快照、续跑或草稿存在未发布改动时触发消歧。
+3. 在确认前让所选候选失效，或让改写后的图触发缺失/不可用/调用名冲突，或让另一窗口修改草稿/发布新版本。
+4. 让改写发布事务成功但后续启动失败，再触发重试启动。
+
+### 必须成立
+
+- 启动预检仍在首个歧义处拒绝，返回单个节点的 `workflow_skill_ambiguous { nodeId, nodeTitle, skillRef, candidates }`。运行入口收到错误后另做整图解析，收集全部裸名称歧义，按 ASCII 大小写不敏感规范化名称分组（历史 `ns:name` 落入名称匹配时按末段归组）。`<ns>/<id>` 独立解析，不参与批量改写。
+- 遇到多 Skill 插件的 `<ns>/<id>` 歧义或任一组没有 `available` 候选时，说明原因并引导去编辑器定位对应节点，草稿和已发布快照均保持原样。
+- 仅允许选择 `available` 候选（`unavailable` / `unknown` 仅只读展示）；选本地写入 `local:<名称>`，选插件写入 `plugin:<id>:<name>`。
+- 本入口列全同组全部旧引用（含大小写变体、历史 `ns:name` 与禁用绑定）交给共用改写发布操作，保留启用状态并合并同节点重复绑定，不改动图内其他数字（含超 64 位整数与高精度小数）。
+- 仅新建运行、目标为当前已发布快照且草稿除顶层 `viewport` 外无差异时自动改写发布；历史快照、续跑或草稿有未发布改动时拦截并引导去编辑器。
+- 发布前重新解析所选候选并对改写后的图执行与启动相同的完整 Skill 预检（含歧义、缺失/不可用、调用名冲突），任一不通过或基线冲突时均不写入、不发布。
+- 事务成功后失效草稿缓存、通知已打开编辑器重新加载，并显式以新快照 ID 启动；发布成功但启动失败时保留新版本，重试使用新快照 ID 且不重复发版。
+
+### 禁止结果
+
+- 允许选中 `unavailable` 或 `unknown` 候选，或将本地选择改写为本机 UUID。
+- 改写 `<ns>/<id>` 或改动图内超 64 位整数/高精度小数。
+- 仅有 `<ns>/<id>` 歧义时弹出空弹窗，或在一种歧义无法处理时只改写并发布其余组。
+- 未通过完整 Skill 预检、存在基线冲突或草稿有未发布改动时仍写入或发布新版本。
+- 发布成功但启动失败后重试再次发布重复版本。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 启动预检在首个歧义处返回既有的单节点错误，再由运行入口单独解析整图 | 尚无直接断言 | `Missing` |
+| 整图一次性收集全部裸名称歧义并按规则分组，`ns:name` 归组、`<ns>/<id>` 独立且不参与改写 | 尚无直接断言 | `Missing` |
+| `<ns>/<id>` 歧义单独出现或与裸名称歧义共存、以及某组没有可用候选时，说明原因并定位节点，不弹窗、不改写、不发布 | 尚无直接断言 | `Missing` |
+| 仅可选 `available` 候选，本地写 `local:<名称>`、插件写 `plugin:<id>:<name>` | 尚无直接断言 | `Missing` |
+| 列全同组旧引用调用共用事务改写并合并重复绑定，不改动图内其他数字 | 尚无直接断言 | `Missing` |
+| 自动发版前置条件（新建/当前快照/仅忽略顶层 `viewport`）与历史快照/续跑/未发布草稿的编辑器引导 | 尚无直接断言 | `Missing` |
+| 发布前重查候选与完整 Skill 预检（歧义、缺失/不可用、调用名冲突），失败或基线冲突时原子回滚不写入不发布 | 尚无直接断言 | `Missing` |
+| 成功后草稿缓存失效、编辑器重载并显式以新快照 ID 启动；发布成功但启动失败时保留新版本且重试不重复发版 | 尚无直接断言 | `Missing` |
+
+### 决策依据
+
+- [跨来源同名 Skill 导入智能收敛与工作流裸名称歧义一键消歧](../../../../../decisions/desktop/plugin/category/workflow/20261217-skill-import-convergence-and-workflow-disambiguation.md)
+  D1、D3、D4 与不变量 1、4、5、6、7、8。
