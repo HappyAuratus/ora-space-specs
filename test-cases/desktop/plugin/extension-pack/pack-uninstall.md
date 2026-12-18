@@ -84,19 +84,23 @@
 ## A failed member uninstall keeps the journal and a retry completes
 
 - **风险**：成员卸载中途失败若清空日志，剩余关系的历史事实丢失；若继续处理后续成员，
-  失败定位与重试语义都会模糊。
-- **触发**：计划生成后外部删除第二个成员的包目录，使陈旧计划的执行在该成员处失败；
-  随后重试卸载。
+  失败定位与重试语义都会模糊。目录短暂占用也可能造成不必要的半卸载，旧计划可能误导用户再次确认。
+- **触发**：在 Windows 单插件卸载中持有日志文件句柄，分别覆盖短时释放与持续占用；另安装包含两个可回收成员的集合包，使第二个成员因日志目录持续占用而失败，解除占用后再次卸载。前端覆盖失败后计划正常刷新或因断网暂停的情况。
 - **必须成立**：
-  - 首个成员在失败前已被移除并保持移除；
-  - 失败成员的日志行保留，pack 根记录保留；
-  - 重试基于存活日志重新生成计划：失败成员此时为 `Missing` → 关系释放、日志清空。
-- **禁止结果**：失败时删除根记录；重试从头重装已移除的成员。
+  - Windows 暂存目录重命名遇到短暂占用时有界退避，句柄及时释放即可继续完成卸载；持续占用时有界返回并回滚失败成员已经暂存的目录；
+  - 首个成员在失败前已被移除并保持移除，失败成员的包、日志目录、所有权关系及 pack 根记录保留；
+  - 实际暂存 rename 持续占用返回 `plugin_uninstall_directory_occupied`，保留失败成员、路径及底层 OS 错误的诊断链；其他暂存错误保持原分类；
+  - 解除占用后，重试基于存活日志重新生成计划，只处理剩余成员，最终移除剩余包和日志目录并清空所有权日志；
+  - 前端说明占用及从断点继续的办法，失败后刷新剩余成员计划；计划刷新或暂停时禁止确认，暂停时明确提示等待网络恢复。
+- **禁止结果**：失败时删除根记录；失败成员留下半删除的目录；重试从头重装已移除的成员；在旧计划尚未刷新时再次确认卸载。
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
-  | 失败保留日志 + 重试完成卸载 | 无直接测试（此前的证据条目引用了不存在的测试名，按证据规则如实降级） | Missing |
-- **决策依据**：卸载决策 D3、不变量 5、6。
+  | Windows 短暂占用自动重试，持续占用有界失败且完整回滚 | [真实 Windows 生命周期测试](https://github.com/ora-space/desktop/blob/06f59023a3e9243c185c6a8b1b76e2d399008d7d/crates/plugin-lifecycle/src/log_directory_tests.rs#L66) `delete_uninstall_fails_and_rolls_back_while_the_log_is_open`、`delete_uninstall_retries_a_transient_log_handle` | Covered |
+  | 实际占用返回专用公开错误码并保留具体失败成员的底层诊断；普通暂存失败维持原类别 | [错误分类测试](https://github.com/ora-space/desktop/blob/06f59023a3e9243c185c6a8b1b76e2d399008d7d/crates/backend/src/error.rs#L620) `maps_uninstall_staging_contention`、[真实 Windows 集合包测试](https://github.com/ora-space/desktop/blob/06f59023a3e9243c185c6a8b1b76e2d399008d7d/crates/backend/src/plugin/operations/install_tests.rs#L1747) `pack_uninstall_continues_after_directory_contention` | Covered |
+  | 失败保留日志和根记录，首成员保持移除，解除占用后只清理剩余成员与日志 | 同一真实 Windows 集合包测试 `pack_uninstall_continues_after_directory_contention` | Covered |
+  | 前端展示占用和恢复提示，刷新剩余成员计划；断网阻止确认并提示原因，恢复后可继续卸载 | [前端操作回归](https://github.com/ora-space/desktop/blob/06f59023a3e9243c185c6a8b1b76e2d399008d7d/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L1053) `reports a Pack uninstall failure and refreshes the retry plan (offline: %s)` 的在线与断网输入 | Covered |
+- **决策依据**：卸载决策 D2、D3、不变量 5、6；[Pack 前端呈现决策](../../../../decisions/desktop/plugin/extension-pack/20260916-pack-frontend-presentation.md) D3、不变量 4。
 
 ## An already-missing managed member is reconciled before notification
 
