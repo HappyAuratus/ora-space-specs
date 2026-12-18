@@ -55,7 +55,7 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 三种模式预览的文件正文来自实际预期恢复结果，且预览无工作区副作用 | `keep_resume_ignores_missing_retained_upstream_entry`、`rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing`（Checkpoint 和 NodeFiles） | Covered |
+| 三种模式预览的文件正文来自实际预期恢复结果，且预览无工作区副作用 | `keep_resume_ignores_missing_retained_upstream_entry`、`rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing`（Checkpoint 和 NodeFiles）；Git 索引中的属性可能改变实际恢复字节，回滚中间符号链接也存在未覆盖路径。实际派发仍校验真实字节；这两种情况下，准入前识别并拒绝尚待补齐 | Partial |
 | 重叠路径恢复顺序正确；不存在、未跟踪及被忽略入口符合恢复语义 | `rollback_script_sources_follow_restore_order_and_unchanged_paths` | Covered |
 | 正文及指纹取同一份字节，异常编码或过大文件拒绝 | `rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing`；既有脚本确认编码/大小证据见 [script-node.md](script-node.md)，尚缺恢复内容异常编码及超限的直接组合测试 | Partial |
 
