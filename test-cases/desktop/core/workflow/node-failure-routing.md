@@ -122,10 +122,10 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 目标 v3 图关闭成员失败路由，容器重跑实际软删除旧行并撤销错误值时，预览允许且提交后旧尝试、错误值、账本和选路均不参与调度 | [清除 foreach 单元](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/backend/src/workflow/run/retry_composite_tests.rs#L94) | Partial |
-| 相同目标图保留该行时，预览与提交均拒绝；沿用错误值的声明缺失或类型变化时也拒绝，原快照、修订和变量仍可读 | [保留失败路由门禁](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/backend/src/workflow/run/retry_edge_tests.rs#L93)、[保留路由及变量声明校验](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/application/src/workflow_run/engine/snapshot_switch.rs#L357) | Partial |
-| 保留行具有失败路由及兼容声明时，切换后按持久终态走失败路径，读取切换前已赋值的错误值 | [保留失败行、变量及实际失败路径](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/backend/src/workflow/run/retry_edge_tests.rs#L93) | Partial |
-| 预览豁免集合分别受提交实际清除行及撤销值的约束，覆盖作用域关闭、局部调试保留前缀和容器重放；其他快照兼容性检查继续生效 | [保留调试 foreach 前缀](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/backend/src/workflow/run/debug_tests/foreach/boundaries/cross_container.rs#L7) | Partial |
+| 目标 v3 图关闭成员失败路由，容器重跑实际软删除旧行并撤销错误值时，预览允许且提交后旧尝试、错误值、账本和选路均不参与调度 | [清除 foreach 单元](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/backend/src/workflow/run/retry_composite_tests.rs#L94) | Partial |
+| 相同目标图保留该行时，预览与提交均拒绝；沿用错误值的声明缺失或类型变化时也拒绝，原快照、修订和变量仍可读 | [保留失败路由门禁](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/backend/src/workflow/run/retry_edge_tests.rs#L93)、[保留路由及变量声明校验](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/application/src/workflow_run/engine/snapshot_switch.rs#L357) | Partial |
+| 保留行具有失败路由及兼容声明时，切换后按持久终态走失败路径，读取切换前已赋值的错误值 | [保留失败行、变量及实际失败路径](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/backend/src/workflow/run/retry_edge_tests.rs#L93) | Partial |
+| 预览豁免集合分别受提交实际清除行及撤销值的约束，覆盖作用域关闭、局部调试保留前缀和容器重放；其他快照兼容性检查继续生效 | [保留调试 foreach 前缀](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/backend/src/workflow/run/debug_tests/foreach/boundaries/cross_container.rs#L7) | Partial |
 
 **决策依据**：[快照切换续跑 D1][snapshot-resume-adr]。
 
@@ -141,9 +141,9 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 成功切换时快照、修订、行、变量、作用域、容器账本、选路、待重放和运行状态同事务生效，新调度读取提交后的有效状态 | [发布快照切换和失败节点续跑](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L243) | Partial |
-| 预检后改变运行状态或栅栏、源或目标快照和修订或配置基线、变量池 revision 或 payload、有效行与作用域或恢复状态、历史失败行时，过时计划不能提交或启动调度 | [运行、快照、修订和 payload 变化](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L433) | Partial |
-| 注入清除或修订写入失败，数据库各项状态保持提交前一致，工作区回滚仍可通过既有 checkpoint 恢复 | [过时依据与基线写入失败回滚](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L378) | Partial |
+| 成功切换时快照、修订、行、变量、作用域、容器账本、选路、待重放和运行状态同事务生效，新调度读取提交后的有效状态 | [发布快照切换和失败节点续跑](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L243) | Partial |
+| 预检后改变运行状态或栅栏、源或目标快照和修订或配置基线、变量池 revision 或 payload、有效行与作用域或恢复状态、历史失败行时，过时计划不能提交或启动调度 | [运行、快照、修订和 payload 变化](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L433) | Partial |
+| 注入清除或修订写入失败，数据库各项状态保持提交前一致，工作区回滚仍可通过既有 checkpoint 恢复 | [过时依据与基线写入失败回滚](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L378) | Partial |
 
 **决策依据**：[快照切换续跑 D2][snapshot-resume-adr]。
 
@@ -174,7 +174,7 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 | 从仍有激活 v3 发布版本和引用运行的库开始，保存原格式，发布并激活兼容版本，删除引用运行再删除 v3 版本（或若父工作流已软删，删除最后一个引用 v3 快照的归档运行时同事务回收孤儿 v3 快照，见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)）。只剩软删除 v3 行时闸门放行，非法 JSON 也不会使版本检查抛错 | [软删除后回退](https://github.com/ora-space/desktop/blob/f1173daad0b4b5d170f8a0efe5e38443f1fdc9e5/crates/db/src/migration/schema/schema_v0034.rs#L39) | Partial |
 | 放行后 `migrations` 无占位行，执行连接无检查产生的临时表或触发器，关闭后再次启动旧版成功 | [回退无残留并以旧目录重开](https://github.com/ora-space/desktop/blob/f1173daad0b4b5d170f8a0efe5e38443f1fdc9e5/crates/db/src/migration/schema/schema_v0034.rs#L39) | Partial |
 | 脚本配置的检查与 v3 闸门使用独立的持久化迁移，任一步失败都会停止后续回退。已成功回退的较新迁移可在新版打开时重新应用 | — | Missing |
-| 目标冻结快照为非 v3 时，存在本次将清除或此前已软删除的 `FailedHandled` 行的运行，预览与提交均拒绝改绑；无历史失败行的运行仍可按既有兼容门禁切换，在用 v3 快照仍能拦住旧版 | [含有效及软删除失败行的格式门禁](https://github.com/ora-space/desktop/blob/c7b5995248e9eb8cc75e35ec05a9131f48a8fcb7/crates/backend/src/workflow/run/retry_edge_tests.rs#L93) | Partial |
+| 目标冻结快照为非 v3 时，存在本次将清除或此前已软删除的 `FailedHandled` 行的运行，预览与提交均拒绝改绑；无历史失败行的运行仍可按既有兼容门禁切换，在用 v3 快照仍能拦住旧版 | [含有效及软删除失败行的格式门禁](https://github.com/ora-space/desktop/blob/2e89dc83f402aa87295be9acda0af1593bc1ff7c/crates/backend/src/workflow/run/retry_edge_tests.rs#L93) | Partial |
 | 用户自行制作的升级前备份可由对应旧版恢复，原 v3 数据仍可从保留的新版数据库打开 | — | Missing |
 | 在旧版读者边界测试中，仅读取运行级的摘要仍可返回。遇到 `FailedHandled` 的节点读取和续算失败，reconcile 跳过受影响运行 | — | Missing |
 
