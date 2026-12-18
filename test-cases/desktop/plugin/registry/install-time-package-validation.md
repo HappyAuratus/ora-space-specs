@@ -254,10 +254,10 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 ### 必须成立
 
-- 隔离动作仅在新包下载/解包并完成包内校验通过之后、原子提交目标目录之前执行；下载或校验失败时不改动安装树。
+- 需要新包时，隔离动作在下载/解包并完成包内校验通过之后、原子提交目标目录之前执行；下载或校验失败时不改动安装树。有效目标因坏高版本遮蔽时，核实存量目标后可直接隔离坏版本并复用。
 - 仅当目标版本或更高遮蔽版本确定无效时，经同文件系统原子重命名移至 `<data>/plugins/.corrupt-staging/<unique-id>`，随后目标版本正常提交并可被发现。
-- 有效同版本沿用明确的 `AlreadyInstalled` 公开错误（集合包编排层维持幂等复用）；有效更高版本与非版本文件不被移动。
-- 命中 `UnsupportedResolver` 或非 `NotFound` I/O 不可读时，立即失败并返回独立公开错误码（不落入笼统内部错误），绝不移走目录；不可读解除后重试可按真实版本重新判定；集合包安装失败反馈透出本地化具体原因。
+- 有效同版本无遮挡时沿用明确的 `AlreadyInstalled` 公开错误（集合包维持幂等复用）；被坏高版本遮蔽的有效目标复用后刷新快照和投影，保持既有集合包成员所有权。有效更高版本与非版本文件不被移动。
+- 检查存量版本命中 `UnsupportedResolver` 或非 `NotFound` I/O 不可读时，立即失败并返回独立公开错误码（不落入笼统内部错误），绝不移走目录；不可读解除后重试可按真实版本重新判定；集合包安装失败反馈透出本地化具体原因。
 
 ### 禁止结果
 
@@ -330,6 +330,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 ### 必须成立
 
+- 显式更新成功提交新版本后，较低版本（含清单暂时不可读和 `resolver` 不受支持的版本）均可按正常清退流程移除；发生实际删除错误时遵循下面的失败收敛规则。
 - `retire_stale_versions` 失败时记录带插件身份的告警，继续完成 `finalize_new_install` 并返回更新成功，上层继续执行 Hook `init`。
 - `sync_plugin_skills` 失败时仍刷新安装快照指向新版本，再按原契约报告投影同步失败。
 
@@ -342,6 +343,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
+| 成功更新清退较低版本（含不可读或 resolver 不支持） | `crates/plugin-manager/src/install.rs` `updates_installed_plugin_and_retires_old_versions`（普通较低版本清退已验证，另两种清单状态尚缺直接测试） | `Partial` |
 | 旧版本清理失败记告警且更新仍完成收尾与 Hook `init` | `crates/backend/src/plugin/operations/install_tests.rs` `update_converges_after_old_version_cleanup_failure`（Windows，Skill 更新已验证；告警和 Hook init 尚缺直接证据） | `Partial` |
 | Skill 投影同步失败后仍刷新快照再报告投影失败 | `crates/backend/src/plugin/operations/install_tests.rs` `update_converges_after_projection_failure` | `Covered` |
 

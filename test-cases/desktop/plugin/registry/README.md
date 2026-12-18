@@ -65,6 +65,11 @@ namespace 相关的身份、绑定与去重规则以来源派生 Namespace 决�
 - [Failed Installs Must Leave No Package or Cache Residue](install-time-package-validation.md#failed-installs-must-leave-no-package-or-cache-residue)
 - [Same Name and Version From Different Sources Must Not Share a Cache Path](install-time-package-validation.md#same-name-and-version-from-different-sources-must-not-share-a-cache-path)
 - [Package Content Failures Must Surface as Actionable Field Errors](install-time-package-validation.md#package-content-failures-must-surface-as-actionable-field-errors)
+- [Reinstall quarantines only proven corrupt blocking versions](install-time-package-validation.md#reinstall-quarantines-only-proven-corrupt-blocking-versions)
+- [Failed recovery can be retried and startup sweeps only quarantine](install-time-package-validation.md#failed-recovery-can-be-retried-and-startup-sweeps-only-quarantine)
+- [Update converges after cleanup or projection failures](install-time-package-validation.md#update-converges-after-cleanup-or-projection-failures)
+- [A scan retries stopped runtimes independently of a reinstall](install-time-package-validation.md#a-scan-retries-stopped-runtimes-independently-of-a-reinstall)
+- [Plugin mutations reject concurrent entry before side effects](install-time-package-validation.md#plugin-mutations-reject-concurrent-entry-before-side-effects)
 
 ### [origin-presentation.md](origin-presentation.md)
 
