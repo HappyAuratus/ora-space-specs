@@ -179,6 +179,8 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 - 确认记录必须绑定实际要执行的脚本内容和执行配置（含 `env`）。删除工作流时清理其确认记录。
 - 非 `local`（含 `unknown`）节点声明自定义 `env` 时，预览、确认、启动与派发均拒绝，并指明节点、全部键名及修正方式。声明为空的节点可在确认后执行。
+- 每次外部文件脚本派发都以确认校验通过的快照字节写出私有副本；JavaScript `.js` 私有副本沿用原入口的显式模块模式，清单读取受普通文件、大小与尝试取消和超时约束。
+- foreach 成员实际派发时若入口字节与确认不匹配，即使区域策略为 `continue`，成员仍按 `ScriptOriginBlocked` 失败，整次运行结束为 `Failed`。
 - 脚本内容或执行配置任一发生变化时，旧确认失效并必须重新向用户展示变更后的脚本与配置并取得确认；未重新确认前必须拒绝执行。
 
 ### 禁止结果
@@ -190,6 +192,10 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 确认记录绑定实际待执行的脚本内容与执行配置；内容或配置未变化时按已确认处理 | [`external_and_unknown_script_workflows_confirm_persist_across_restart_and_execute`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L145)、[`workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L632) | Covered |
+| 校验通过的文件快照私有副本保持校验字节，即使原工作区入口在校验后被改写 | [实际派发私有副本](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L632)、[快照后写盘改写再执行](https://github.com/ora-space/desktop/blob/a4b92c22648c8dd5d1ec787d1654ec82c1914948/crates/backend/src/workflow/run/script/tests.rs#L1179) | Covered |
+| JavaScript 私有副本的显式 CommonJS 或 ESM 模式由原入口包作用域决定，独立于临时父包 | [两种模式真实执行](https://github.com/ora-space/desktop/blob/a4b92c22648c8dd5d1ec787d1654ec82c1914948/crates/backend/src/workflow/run/script/tests.rs#L1179)、[临时父包冲突](https://github.com/ora-space/desktop/blob/a4b92c22648c8dd5d1ec787d1654ec82c1914948/crates/backend/src/workflow/run/script/tests.rs#L1226) | Covered |
+| 候选包清单只读取普通文件，超过上限拒绝，无写端 FIFO 不阻塞，尝试取消或超时不能被清单读取阻塞 | [大小上限](https://github.com/ora-space/desktop/blob/a4b92c22648c8dd5d1ec787d1654ec82c1914948/crates/utils/src/fs/regular_file.rs#L39)、[FIFO 拒绝](https://github.com/ora-space/desktop/blob/a4b92c22648c8dd5d1ec787d1654ec82c1914948/crates/utils/src/fs/regular_file.rs#L49)（清单读取期间取消与超时的独立端到端证据待补） | Partial |
+| 已确认的 foreach 成员入口在上游改写后派发被拒，成员记录 ScriptOriginBlocked，整次运行 Failed，改写字节未执行 | [真实派发拒绝](https://github.com/ora-space/desktop/blob/a4b92c22648c8dd5d1ec787d1654ec82c1914948/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1629) | Covered |
 | 确认指纹包含 `env`，其他配置相同时仅修改自定义环境变量也会改变指纹 | [仅改自定义环境变量会改变指纹](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1003) | Covered |
 | 删除工作流后，其已保存的脚本确认记录一并清理；父工作流已软删的归档运行拒绝新的脚本确认写入与执行（返回 `workflow_run_workflow_deleted`，详见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)） | [删除工作流时级联清理确认记录](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1179)（删除级联清理已覆盖；归档运行拒绝确认待补） | Partial |
 | 脚本内容或执行配置发生变化后，旧确认失效且未重新确认前拒绝执行 | [`confirmation_invalidates_on_any_code_or_config_mutation_and_does_not_leak_to_copies`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L256)、[`workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L632) | Covered |
