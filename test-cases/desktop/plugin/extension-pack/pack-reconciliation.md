@@ -76,6 +76,6 @@
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
-  | 空目录与确定无效清单归入 `Partial`，列表保留异常成员及账本版本，并显示无法判定及各自原因 | `crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_distinguishes_unsupported_from_confirmed_invalid`、`pack_uninstall_retries_after_a_member_manifest_becomes_readable`（后者 Windows）；`packages/app-shell/src/features/settings/plugins-settings.test.tsx` `shows separate reasons and recorded versions for undetermined Pack members`；空目录待验证 | Missing |
+  | 空目录与确定无效清单归入 `Missing`，列表保留异常成员及账本版本，并显示无法判定及各自原因 | `crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_distinguishes_unsupported_from_confirmed_invalid`、`pack_uninstall_retries_after_a_member_manifest_becomes_readable`（后者 Windows）；`packages/app-shell/src/features/settings/plugins-settings.test.tsx` `shows separate reasons and recorded versions for undetermined Pack members`；空目录待验证 | Partial |
   | `list_pack_installations` 不因单个成员不可读或 `UnsupportedResolver` 整体失败，且对账全程只读、故障解除后恢复确定分类 | `crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_distinguishes_unsupported_from_confirmed_invalid`、`pack_uninstall_retries_after_a_member_manifest_becomes_readable`、`reconcile_identifies_a_missing_member_without_touching_the_ledger`（共享冲突用例 Windows）；多成员及解除后的只读对账待验证 | Partial |
 - **决策依据**：[插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D1、D3、不变量 1；对账决策 D1。

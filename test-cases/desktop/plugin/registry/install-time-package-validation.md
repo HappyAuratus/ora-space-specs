@@ -270,7 +270,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
 | 下载校验后、提交前仅隔离确定无效的目标/高版本并成功提交；有效版本与非版本文件不受影响 | `crates/plugin-manager/src/install.rs` `reinstall_replaces_only_proven_corrupt_blocking_versions`、`reinstall_reuses_a_valid_target_hidden_by_a_corrupt_release` | `Covered` |
-| `UnsupportedResolver` 与非 `NotFound` I/O 不可读返回独立公开错误码、拒绝移走且不可读解除后可重试 | `crates/plugin-manager/src/install.rs` `reinstall_does_not_move_a_higher_unsupported_version`、`reinstall_preserves_temporarily_unreadable_packages`（后者 Windows）；`crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_retries_after_a_member_manifest_becomes_readable`（Windows）；市场安装公开错误映射缺直接证据 | `Partial` |
+| `UnsupportedResolver` 与非 `NotFound` I/O 不可读返回独立公开错误码、拒绝移走且不可读解除后可重试 | `crates/plugin-manager/src/install.rs` `reinstall_does_not_move_a_higher_unsupported_version`、`reinstall_preserves_temporarily_unreadable_packages`（后者 Windows）；市场安装公开错误映射缺直接证据 | `Partial` |
 | 三个安装入口与集合包前端失败反馈均透出具体本地化原因 | `packages/app-shell/src/i18n/contract-error.test.ts` `covers every generated public code in Chinese and English with valid interpolation`；`packages/app-shell/src/features/settings/plugins-settings.test.tsx` `reports a Pack member failure with an error toast`；三个入口错误映射与具体原因的完整组合待验证 | `Partial` |
 
 ### 决策依据
