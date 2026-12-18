@@ -22,13 +22,13 @@ status: approved
 | 前序决策与条款 | 本决策 |
 | --- | --- |
 | [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) D2（触发点仅绑定单插件操作；pack 安装、pack 卸载与安装回滚均不执行生命周期命令） | **修改**：pack 卸载的待移除 Hook 成员在删包前经明确披露与授权后执行 `deinit`；pack 安装与安装回滚维持不执行 `init`/`deinit` |
-| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) D4（授权为请求上的显式声明，缺省拒绝；最小执行环境、120s 超时、256 KiB 流捕获） | **继承并细化**：pack 卸载请求用具体的 `acknowledged_hook_member_ids: Vec<String>` 替代布尔开关，未列在授权集合中的 Hook 成员拒绝执行；执行环境、超时与捕获上限完全继承 |
-| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) D5（卸载确认必须说明会执行 `deinit` 及无 `deinit` 时配置保留） | **继承并扩展**：`PackUninstallConfirm` 在最终待移除集合包含声明 `deinit` 的 Hook 成员时按需逐个列出待执行命令清单，点击「卸载集合包」即授权；无声明 `deinit` 的 Hook 时隐藏待执行命令清单，但只要存在未声明 `deinit` 的待移除 Hook 成员，仍逐个提示其写入的配置将保留 |
+| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) D4（授权为请求上的显式声明，缺省拒绝；最小执行环境、120s 超时、256 KiB 流捕获） | **修改**：pack 卸载请求用具体的 `acknowledged_hook_member_ids: Vec<String>` 替代布尔开关，未列在授权集合中的 Hook 成员拒绝执行；执行环境、超时与捕获上限完全继承 |
+| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) D5（卸载确认必须说明会执行 `deinit` 及无 `deinit` 时配置保留） | **修改**：`PackUninstallConfirm` 在最终待移除集合包含声明 `deinit` 的 Hook 成员时按需逐个列出待执行命令清单，点击「卸载集合包」即授权；无声明 `deinit` 的 Hook 时隐藏待执行命令清单，但只要存在未声明 `deinit` 的待移除 Hook 成员，仍逐个提示其写入的配置将保留 |
 | [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) D6（工具契约仅明确 `init` 必须幂等） | **修改**：明确 **`deinit` 同样必须幂等**，以支撑删包失败留盘重试时安全再次执行 |
-| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) D8（执行结果放内存与结构化日志，呈现截断 4 KiB，失败不阻断卸载） | **继承并扩展结果通道**：因 pack 卸载后包卡片与单插件卡片均已消失，逐成员 `deinit` 结果经独立 pack 卸载「部分完成」outcome 返回给前端全局反馈区展示（失败/超时持久化直至用户手动关闭），同时保留结构化日志 |
-| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) 不变量 3（请求显式声明授权、卸载确认说明 `deinit`） | **继承并细化**：pack 卸载授权绑定成员 ID 集合并与后端持锁重算计划核对一致 |
+| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) D8（执行结果放内存与结构化日志，呈现截断 4 KiB，失败不阻断卸载） | **修改**：因 pack 卸载后包卡片与单插件卡片均已消失，逐成员 `deinit` 结果经独立 pack 卸载「部分完成」outcome 返回给前端全局反馈区展示（失败/超时持久化直至用户手动关闭），同时保留结构化日志 |
+| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) 不变量 3（请求显式声明授权、卸载确认说明 `deinit`） | **修改**：pack 卸载授权绑定成员 ID 集合并与后端持锁重算计划核对一致 |
 | [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) 不变量 12（批量流程不执行任何生命周期命令） | **修改**：改为「pack 安装与安装回滚不执行生命周期命令；pack 卸载仅对用户确认清单中待移除且声明 `deinit` 的授权 Hook 成员执行 `deinit`」 |
-| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) 被否决方案表（保留「安装 pack 时一并执行成员 `init`」的否决） | **继承安装否决，区分卸载**：安装跳过 `init` 可事后逐个补跑，故继续禁止；卸载删包不可逆，故通过逐个列清单 + 成员 ID 绑定授权放行 `deinit` |
+| [`0-hook-plugin-pack.md`](0-hook-plugin-pack.md) 被否决方案表（保留「安装 pack 时一并执行成员 `init`」的否决） | **修改**：安装跳过 `init` 可事后逐个补跑，故继续禁止；卸载删包不可逆，故通过逐个列清单 + 成员 ID 绑定授权放行 `deinit` |
 
 ## 决策
 

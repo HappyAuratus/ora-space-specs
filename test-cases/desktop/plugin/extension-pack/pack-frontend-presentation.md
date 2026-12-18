@@ -68,5 +68,6 @@
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
+  | 勾选可选移除成员后同步更新移除/保留、工作流影响与 Hook 披露，提交独立 Pack 卸载请求的确认快照 | 尚无直接证据 | Missing |
   | 确认框逐桶呈现后端计划 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` `renders the backend plan buckets in the uninstall confirmation` | Covered |
 - **决策依据**：呈现决策 D3、不变量 4，及 [Pack 卸载共享成员引用保护、`adopted` 移交、已升级成员可选移除与独立卸载契约](../../../../decisions/desktop/plugin/extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md) D4–D6。

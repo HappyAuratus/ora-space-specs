@@ -14,14 +14,14 @@ status: approved
 
 承担模块：`ora-db`（`pack_installation_member` 重建表迁移与跨 Pack 移交事务）、`crates/contracts`（`PackMemberOwnership`、`PackUninstallPreservationReason`、独立 Pack 卸载请求与部分完成 outcome、typed 计划变化错误及计划 DTO）、`crates/backend`（卸载计划、引用保护、锁内计划重算与编排）、`packages/app-shell`（已装集合包区「接管」徽标、卸载确认弹窗渐进披露、部分完成失败呈现与计划缓存强制重取）。
 
-兼容性边界：新增数据库迁移须通过重建表扩展 `pack_installation_member.ownership` 的 `CHECK` 约束；降级迁移必须将 `'adopted'` 映射回 `'pre_existing'`，避免旧版本读取整表报错。本决策不承担对旧版客户端的协议兼容，锁的粒度由插件变更准入决策定义，本契约依赖完整操作保护边界。
+兼容性边界：新增数据库迁移须通过重建表扩展 `pack_installation_member.ownership` 的 `CHECK` 约束；降级迁移必须将 `'adopted'` 映射回 `'pre_existing'`，避免旧版本读取整表报错。本决策不承担对旧版客户端的协议兼容，锁的粒度由[插件安装恢复 ADR D6](../registry/20261217-install-time-corrupt-package-recovery.md#d6-公开变更入口串行)定义，本契约依赖完整操作保护边界。
 
 ## 继承与修改
 
 | 前序决策与条款 | 本决策 |
 | --- | --- |
 | [`0-extension-pack.md`](0-extension-pack.md) D7（只回收未被用户改变的成员）与不变量 12（仅回收 `managed_by_pack` 且 `ExpectedAndPresent`；`VersionChanged` 永远保留） | **修改**：回收资格扩展为 `ownership ∈ {managed_by_pack, adopted}` 且未被其他 Pack 引用；未共享且 `ownership ∈ {managed_by_pack, adopted}` 的 `VersionChanged` 成员允许经用户显式勾选后一并移除；仍存在的共享成员最高优先级保留 |
-| [插件安装恢复 ADR](../registry/20261217-install-time-corrupt-package-recovery.md) D1、D3、D6、不变量 1、3、6 | 继承不可读与不支持版本的区分、确定缺失时零文件操作并先清理投影后释放日志，以及公开变更持锁和 busy 错误；回收资格扩展至 adopted，共享且确定缺失的有回收资格成员也执行对账清理。 |
+| [插件安装恢复 ADR](../registry/20261217-install-time-corrupt-package-recovery.md) D1、D3、D6、不变量 1、3、6 | **修改**：继承不可读与不支持版本的区分、确定缺失时零文件操作并先清理投影后释放日志，以及公开变更持锁和 busy 错误；回收资格扩展至 adopted，共享且确定缺失的有回收资格成员也执行对账清理。 |
 | [`20260916-pack-installation-ownership.md`](20260916-pack-installation-ownership.md) D1（`ownership` 仅 `managed_by_pack` / `pre_existing` 两值） | **修改**：新增独立取值 `adopted` 表示在共享成员移交时接手回收资格；`managed_by_pack` 仍保持「该安装行为创建了成员」的不可改写历史语义 |
 | [`20260916-pack-uninstall-ownership.md`](20260916-pack-uninstall-ownership.md) D1（`preserve` 仅 `pre_existing` / `version_changed`） | **修改**：新增最高优先级保留原因 `SharedByOtherPack`；计划 DTO 同步携带待移除成员（含可选移除成员）的 Hook 与 `deinit` 披露信息（与 Hook 卸载 ADR 协同） |
 | [`20260916-pack-uninstall-ownership.md`](20260916-pack-uninstall-ownership.md) D2（成员回收复用单插件卸载链；数据处置统一沿用 pack 参数） | **修改**：Pack 卸载入口改为独立请求与响应契约；被用户勾选一并移除的 `VersionChanged` 成员支持单独指定数据处置（默认沿用 Pack 处置，可切换为 `retain`）；成员物理卸载仍复用既有单插件卸载链与 `suspend_plugin_agent` 挂起（含勾选成员） |
@@ -30,7 +30,7 @@ status: approved
 | [`20260916-pack-uninstall-ownership.md`](20260916-pack-uninstall-ownership.md) 不变量 3（`VersionChanged` 永远保留） | **修改**：仅默认保留；未共享且 `ownership ∈ {managed_by_pack, adopted}` 的 `VersionChanged` 成员允许用户显式勾选后一并移除 |
 | [`20260916-pack-frontend-presentation.md`](20260916-pack-frontend-presentation.md) D3（卸载确认按三桶呈现计划）与不变量 4（呈现的桶与后端计划一致） | **修改**：按当前勾选结果展示保留和移除提示（最终保留的成员明确提示「该成员及其提供的 Skills 将保留」，勾选移除的成员切换为待移除显示）；仅存在可勾选 `VersionChanged` 成员时渐进披露可选移除区并动态联动工作流影响与 Hook 披露；打开弹窗强制重取计划，收到「计划已变化」错误自动重取，加载失败提供重试按钮；确认后走独立 Pack 卸载契约并校验快照一致 |
 | [`20260916-pack-frontend-presentation.md`](20260916-pack-frontend-presentation.md) D4（已装集合包区呈现成员状态与所有权） | **修改**：`adopted` 所有权在已装集合包区加「接管」徽标 |
-| [`20261216-contained-item-source-presentation.md`](../registry/20261216-contained-item-source-presentation.md) D4.1 与不变量 5（仅 `managed_by_pack` 标注「由集合包带入」） | **继承并明确边界**：`adopted` 不触发「由集合包带入」来源标注，避免将接手 Pack 错标为原始带入来源 |
+| [`20261216-contained-item-source-presentation.md`](../registry/20261216-contained-item-source-presentation.md) D4.1 与不变量 5（仅 `managed_by_pack` 标注「由集合包带入」） | **继承，不变**：`adopted` 不触发「由集合包带入」来源标注，避免将接手 Pack 错标为原始带入来源 |
 
 ## 决策
 
@@ -117,7 +117,7 @@ status: approved
 
 ## 本决策未解决的问题
 
-- **细粒度插件/集合包锁与前端按钮互斥**：锁准入实现与前端 `usePluginOperationStore` 互斥由插件变更准入决策维护，本决策遵循其完整持锁范围。
+- **细粒度插件/集合包锁与前端按钮互斥**：锁准入实现与前端 `usePluginOperationStore` 互斥由[插件安装恢复 ADR](../registry/20261217-install-time-corrupt-package-recovery.md) D6 维护，本决策遵循其完整持锁范围。
 - **技能页「查看来源插件」对隐藏/本地导入/源已移除插件的跳转落空**：属于 `20261127-plugin-origin-presentation.md` D5.2 的实现缺陷，另行修复。
 - **Windows 文件占用导致的 `rename` 退避重试与占用错误码**：留给专门的 Windows 卸载鲁棒性任务。
 
