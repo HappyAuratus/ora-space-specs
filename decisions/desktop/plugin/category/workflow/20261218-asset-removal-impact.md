@@ -1,30 +1,33 @@
 ---
-status: proposed
+status: approved
 ---
 
 # 统一工作流资产移除影响检查，提示活跃运行后允许用户确认
 
 Desktop 在插件卸载、Pack 卸载和本地 Skill 删除的确认界面统一检查工作流依赖。静态检查覆盖 Agent、
 MCP 和 Skill；同时增加活跃运行警告，通过后端读取实际运行绑定，指出哪些运行可能被中断或后续派发失败。
-用户看到影响后仍可明确确认操作。本 ADR 处于 proposed，待评审。
+用户看到影响后仍可明确确认操作。本 ADR 处于 `approved`，实现与用例证据待落地。
 
 ## 继承与修改
 
 | 前序约定 | 本文处理 |
 | --- | --- |
-| [Workflow 插件类别根决策](0-workflow-package-format.md) | 继承，卸载保留已导入的工作流副本 |
-| [市场工作流导入](20261109-marketplace-workflow-import.md) D4 | 扩展卸载警告覆盖 Agent 插件和本地 Skill 删除；草稿与已发布快照扫描、保留副本提示继续适用 |
-| [工作流 Skill 绑定](20261126-workflow-skill-binding-by-catalog-id.md) D3 | 扩展到本地 Skill，继续按删除前后解析结果判断静态影响；Agent 按插件 ID 匹配 |
-| [本地 Skill 可移植引用](20261216-portable-local-skill-reference.md) | 继承本地来源解析、Catalog ID 不回落和运行冻结规则；补充删除本地 Skill 的影响提示 |
-| [跨来源同名 Skill 收敛与消歧](20261217-skill-import-convergence-and-workflow-disambiguation.md) | 继承来源身份和解析规则 |
-| [Skill 按存储路径交付](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md) D8 | 继承运行冻结与派发按实时存储路径解析的约束，新增读侧影响检查 |
+| [Workflow 插件类别根决策](0-workflow-package-format.md) | 继承，不变：卸载保留已导入的工作流副本 |
+| [市场工作流导入](20261109-marketplace-workflow-import.md) D4：卸载只检查 MCP / Skill，缺少这两类目标即跳过图扫描 | 修改：Agent 按插件 ID 扫描草稿和已发布快照，本地 Skill 按 Catalog ID 进入同一检查；只有三类目标皆无才跳过图扫描。保留副本提示和只警告规则仍适用 |
+| [工作流 Skill 绑定](20261126-workflow-skill-binding-by-catalog-id.md) D3：卸载检查不包含 Agent | 修改：纳入 Agent 插件；本地 Skill 删除也比较删除前后解析结果 |
+| [本地 Skill 可移植引用](20261216-portable-local-skill-reference.md)「本决策未解决的问题」：本地 Skill 删除沿用现有行为 | 修改：删除本地 Skill 也显示静态依赖及活跃运行影响。本地来源解析、Catalog ID 不回落和运行冻结仍适用 |
+| [跨来源同名 Skill 收敛与消歧](20261217-skill-import-convergence-and-workflow-disambiguation.md) | 继承，不变：来源身份和解析规则 |
+| [Pack 卸载所有权](../../extension-pack/20260916-pack-uninstall-ownership.md) D1 | 继承，不变：实际移除集合来自生效的卸载决策，保留成员和 `already_missing` 无移除副作用 |
+| [Skill 按存储路径交付](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md) D8 | 继承，不变：运行冻结与派发按实时存储路径解析的约束 |
+| [工作流 MCP 派发前预检](../../../core/agent/session/mcp/20261119-workflow-mcp-preflight.md) D1–D3 | 继承，不变：MCP 派发前检查，Agent 可用性在创建 Session 时检查 |
 
 ## 决策
 
 ### D1：静态影响使用实际即将移除的身份
 
-待移除目标以插件 ID（Agent、MCP）及 Skill Catalog ID 表示。Pack 使用卸载计划中实际移除的成员，
-排除保留的成员。对本地 Skill 删除，目标是该本地 Skill 的 Catalog ID。同一资产在计划中重复出现时去重。
+待移除目标以插件 ID（Agent、MCP）及 Skill Catalog ID 表示。Pack 以当时生效的卸载决策确定本次实际
+移除集合，包括用户选中的可选移除成员，排除保留成员和 `already_missing`。对本地 Skill 删除，
+目标是该本地 Skill 的 Catalog ID。同一资产在计划中重复出现时去重。
 
 沿用草稿与打开的已发布快照的依赖扫描。Agent 节点按其显式 Agent 插件 ID 匹配，MCP 按选择的插件 ID
 匹配，Skill 比较启用绑定在移除前后按现有规则的解析结果。若删除导致原先可解析或歧义的引用变成缺失，
@@ -34,14 +37,18 @@ MCP 和 Skill；同时增加活跃运行警告，通过后端读取实际运行�
 ### D2：活跃运行影响以运行自身的绑定为准
 
 后端枚举所有工作区中的活跃运行，读取每个运行实际使用的快照及当前运行图，而非工作流最新草稿。
-范围包括 Running 和等待输入（持久化 Running 或已开始且 Pending 的人工暂停），以及尚未开始的
-Pending 运行，因为它们也已经冻结了 Skill 绑定。Succeeded、Failed、Cancelled 等终态运行不列入。
+范围是持久化状态为 `Pending` 或 `Running` 的运行（含派生的 `AwaitingInput`）。未开始的
+`Pending` 运行已冻结 Skill 绑定，也计入。已软删除的运行以及 `Succeeded`、`Failed`、`Cancelled`
+终态运行不列为活跃风险；它们后续合法重启或续跑时仍须通过依赖检查，缺少 Skill 或已选 MCP 分别以
+`workflow_skill_not_found`、`workflow_mcp_not_found` 拒绝派发，缺少 Agent 在对应节点建立 Session 时
+失败。用户可恢复资产，或在支持切换快照的续跑入口使用去掉依赖的新快照。
 
 Agent、MCP 根据运行图中的显式插件身份匹配；Skill 根据运行冻结回执中的 Catalog ID 匹配。
 旧回执没有 Catalog ID 时，使用运行时相同的兼容解析规则。已冻结的 Catalog ID 即便存在同名替代来源，
-仍必须视为受影响。依赖图内的后续节点以及当前节点均可构成风险，警告表述为「可能中断或后续节点失败」，
-避免把已经完成或条件分支不再执行的节点描述成必然失败。返回运行 ID、名称及受影响节点，供确认界面分组显示。
-不可读取的运行或扫描错误通过未知影响状态告知用户。
+仍必须视为受影响。当前阶段按非终态运行中冻结执行图的资产引用作保守检查，包括当前节点和后续可能
+派发的节点；不预测未来条件分支和循环次数，提示为可能影响运行。查询输入为待移除的 Agent / MCP 插件
+ID 及 Skill Catalog ID 列表，输出为按运行分组的运行 ID、名称和节点标题。运行无法完整读取或兼容解析失败时，
+报告未知运行数量并保留已经确认的影响；查询整体失败时报告影响未知。已归档或终态运行不作为活跃运行返回。
 
 ### D3：确认界面提供强提示和明确的继续入口
 
@@ -49,10 +56,19 @@ Agent、MCP 根据运行图中的显式插件身份匹配；Skill 根据运行�
 检查或刷新期间暂时禁用确认。静态依赖和活跃运行分别显示，活跃运行使用更高优先级的警告，
 建议等待完成或先取消运行。检查完成后始终允许显式确认，即使发现依赖或扫描失败。
 
-预检反映查询时的状态，用户确认后仍执行原有插件卸载或 Skill 删除路径。运行可能在检查后发生变化，
-因此预检提供知情确认而非全局排他锁。运行生命周期、冻结回执、插件安装和 Skill 持久化语义继承现有契约。
+| 资产 | 静态影响 | 活跃运行影响 |
+| --- | --- | --- |
+| Agent 插件 | 运行可以启动，到绑定节点创建 Session 时以 `agent_not_installed` 失败 | 正在使用该 Agent 的节点可能中断，后续派发可能失败 |
+| MCP 插件 | 缺少启用的绑定时，启动派发前以 `workflow_mcp_not_found` 拒绝 | 当前节点可能失去 MCP 连接，后续节点 setup 可能失败 |
+| 插件或本地 Skill | 缺少启用的绑定时，启动派发前以 `workflow_skill_not_found` 拒绝 | 后续节点解析冻结的 Skill 或读取存储路径时可能失败 |
 
-## 替代方案
+确认文案以这些不同失败时机解释潜在影响。
+
+预检反映查询时的状态，用户确认后仍执行原有插件卸载或 Skill 删除路径。运行可能在检查后发生变化，
+因此预检提供知情确认，工作流运行仍能继续调度；插件操作之间的互斥规则仍按插件生命周期契约处理。
+运行生命周期、冻结回执、插件安装和 Skill 持久化语义继承现有契约。
+
+## 为什么不是这些替代方案
 
 | 方案 | 取舍 |
 | --- | --- |
@@ -68,8 +84,17 @@ Agent、MCP 根据运行图中的显式插件身份匹配；Skill 根据运行�
 4. 未知影响明确显示；检查结束后由用户明确决定是否移除。
 5. 影响检查是只读操作。
 
+## 本决策未解决的问题
+
+- 插件升级移除 Skill 和禁用插件属于其他生命周期入口。
+- 工作流库和画布上的长期缺依赖标记属于独立产品事项。
+- 后续调度可达性分析定稿后，可复用统一的仍可能派发节点范围进一步缩小活跃运行警告。当前检查覆盖冻结执行图，
+  保留确定依赖和未知影响提示。
+
 ## 落地顺序
 
-先扩展静态匹配与本地 Skill 确认入口，再增加后端运行影响查询并接入共用确认界面。
-验证 Agent、MCP、插件 Skill、本地 Skill 与 Pack 入口，覆盖同名来源、冻结快照、等待输入、
-终态运行排除、扫描失败与用户继续确认。
+1. 扩展静态匹配与本地 Skill 确认入口，完成条件是能列出三个资产类别的工作流与节点，并验证身份匹配与禁用绑定。
+2. 增加后端运行影响查询并接入共用确认界面，完成条件是能按冻结快照和 Skill 回执显示非终态运行、未知影响，
+   验证同名来源、等待输入、终态运行排除、Pack 实际移除成员及用户继续确认。
+
+核心用例见 [工作流资产移除影响检查](../../../../../test-cases/desktop/plugin/category/workflow/asset-removal-impact.md)。
