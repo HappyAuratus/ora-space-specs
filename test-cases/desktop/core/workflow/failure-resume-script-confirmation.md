@@ -26,8 +26,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 保留成功上游的缺失入口不阻断续跑；仍可能派发的缺失入口拒绝 | — | Missing |
-| 复合区域、待重放 foreach、未派发分支使用统一范围，换快照采用新修订基线 | — | Missing |
+| 保留成功上游的缺失入口不阻断续跑；仍可能派发的缺失入口拒绝 | `keep_resume_ignores_missing_retained_upstream_entry` | Covered |
+| 复合区域、待重放 foreach、未派发分支使用统一范围，换快照采用新修订基线 | `snapshot_switch_resume_preserves_unconfirmed_changed_inline_prefix`（快照切换保留前缀）；[续跑依赖预检范围核心用例](resume-dependency-preflight-scope.md) 的恢复计划投影；尚缺回滚确认与待重放 foreach、未派发分支的组合直接证据 | Partial |
 
 ### 决策依据
 
@@ -55,9 +55,9 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 三种模式预览的文件正文来自实际预期恢复结果，且预览无工作区副作用 | — | Missing |
-| 重叠路径恢复顺序正确；不存在、未跟踪及被忽略入口符合恢复语义 | — | Missing |
-| 正文及指纹取同一份字节，异常编码或过大文件拒绝 | — | Missing |
+| 三种模式预览的文件正文来自实际预期恢复结果，且预览无工作区副作用 | `keep_resume_ignores_missing_retained_upstream_entry`、`rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing`（Checkpoint 和 NodeFiles） | Covered |
+| 重叠路径恢复顺序正确；不存在、未跟踪及被忽略入口符合恢复语义 | `rollback_script_sources_follow_restore_order_and_unchanged_paths` | Covered |
+| 正文及指纹取同一份字节，异常编码或过大文件拒绝 | `rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing`；既有脚本确认编码/大小证据见 [script-node.md](script-node.md)，尚缺恢复内容异常编码及超限的直接组合测试 | Partial |
 
 ### 决策依据
 
@@ -85,9 +85,9 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 目标快照、回滚选择、脚本内容或配置变化使旧确认失效，副作用前拒绝 | — | Missing |
-| 提交时恢复依据过时则拒绝未经确认的派发，数据库和预回滚引用符合事务边界 | — | Missing |
-| 确认一致则按所选方案恢复，实际派发验证并执行同次读取的入口字节 | — | Missing |
+| 目标快照、回滚选择、脚本内容或配置变化使旧确认失效，副作用前拒绝 | `rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing`、`resume_from_failure_blocks_unconfirmed_script_and_succeeds_after_confirmation` | Covered |
+| 提交时恢复依据过时则拒绝未经确认的派发，数据库和预回滚引用符合事务边界 | `snapshot_resume_rejects_changed_run_snapshot_revision_and_payload`（原子提交过时拒绝）；回滚产生检查点后通用恢复能力及其直接证据待落地 | Partial |
+| 确认一致则按所选方案恢复，实际派发验证并执行同次读取的入口字节 | `rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing`，实际派发私有字节快照的直接测试见 [script-node.md](script-node.md) | Covered |
 
 ### 决策依据
 
