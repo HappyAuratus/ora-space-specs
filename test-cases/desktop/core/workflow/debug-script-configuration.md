@@ -2,6 +2,8 @@
 
 本文件维护[运行内脚本配置编辑按调试候选图确认决策][adr]的核心验证义务。决策已进入 `implemented` 状态，实现与直接测试证据由 [ora-space/circus#1855](https://github.com/ora-space/circus/issues/1855) 的产品实现与落地运行承接。表中 `Covered` 表示有直接测试证据，`Partial` 表示已有证据仅覆盖部分义务，`Missing` 表示尚未登记直接证据。
 
+剩余直接验证义务由 [ora-space/circus#2111](https://github.com/ora-space/circus/issues/2111) 承接，工作区回滚场景与 #1897 协调。
+
 ## Script Patch Whitelist Normalization And Replay Stay Consistent
 
 ### 风险

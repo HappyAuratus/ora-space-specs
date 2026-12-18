@@ -8,6 +8,8 @@ status: implemented
 
 本决策承接 [ora-space/circus#1855](https://github.com/ora-space/circus/issues/1855)，并在 [ora-space/specs#445](https://github.com/ora-space/specs/pull/445) 合入之后合入。发布快照和工作流草稿继续由编辑器管理。本决策定义调试、普通失败恢复和整次重启的脚本配置选择，对应核心验证义务登记在[运行内脚本配置编辑核心用例](../../../../test-cases/desktop/core/workflow/debug-script-configuration.md)。定时工作流确认和失败恢复的工作区回滚内容分别由 [ora-space/circus#1895](https://github.com/ora-space/circus/issues/1895) 和 [ora-space/circus#1897](https://github.com/ora-space/circus/issues/1897) 承接。
 
+核心用例中的 `Missing` 和 `Partial` 验证义务由 [ora-space/circus#2111](https://github.com/ora-space/circus/issues/2111) 承接，其中工作区回滚场景与 #1897 协调。行为承诺及其验证义务继续有效，证据状态以核心用例表为准。
+
 ## 继承与修改
 
 | 前序决策 | 处理 | 本决策的边界 |
