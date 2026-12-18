@@ -1,6 +1,6 @@
 # 节点级失败路由
 
-本文件登记[节点级失败路由决策][adr]的核心验证义务。实现与直接测试证据由对应的产品工作承接。
+本文件登记[节点级失败路由决策][adr]及[快照切换续跑决策][snapshot-resume-adr]的核心验证义务。实现与直接测试证据由对应的产品工作承接。
 
 ## Failure Routing Is Available Only For Registered Capable Nodes
 
@@ -106,9 +106,46 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 | --- | --- | --- |
 | 成败双向切支均清理旧路径及变量，在新修订下只调度活动路径 | — | Missing |
 | 范围外保留的已处理失败终态仍正确投影，独立兄弟不重跑 | [保留终态投影](https://github.com/ora-space/desktop/blob/f1173daad0b4b5d170f8a0efe5e38443f1fdc9e5/crates/application/src/workflow_run/engine/branch_projection.rs#L298) | Partial |
-| 切换发布快照时，移除有效 `FailedHandled` 节点的失败路由会拒绝切换并保留原快照及修订。兼容切换保留已写入的错误变量 | [快照切换计划门禁与错误值迁移](https://github.com/ora-space/desktop/blob/f1173daad0b4b5d170f8a0efe5e38443f1fdc9e5/crates/application/src/workflow_run/engine/snapshot_switch.rs#L301) | Partial |
+| 切换发布快照时，保留的 `FailedHandled` 行须保留失败路由及沿用错误值的兼容声明，实际清除的行及撤销的错误值可豁免对应检查；详见下列快照切换用例 | — | Missing |
 
-**决策依据**：[节点级失败路由 D5][adr]及[运行内局部调试](debug-from-selected-execution.md)。
+**决策依据**：[节点级失败路由 D5][adr]、[快照切换续跑 D1][snapshot-resume-adr]及[运行内局部调试](debug-from-selected-execution.md)。
+
+## Snapshot Resume Validates Retained Handled Failures
+
+**风险**：错误豁免使保留的失败终态失去选路或错误值声明；过严的门禁拒绝可完整清除的旧尝试。
+
+**前置状态与触发**：运行含 `FailedHandled` 行及已赋值错误变量的容器，以目标 v3 快照续跑。分别让恢复计划重跑容器、保留含旧行的有效前缀，并改变目标节点的失败路由及错误变量声明。
+
+**必须成立**：预览与提交采用相同规划规则。实际保留的失败行仍能投影 `fail` 边，沿用的错误值具有兼容声明。只有提交实际软删除的行和撤销的错误值可豁免对应检查。清除后的旧尝试、变量、账本和选路不再参与调度。
+
+**禁止结果**：按容器成员身份直接豁免；把保留行误判为待清除；沿用声明缺失或类型变化的错误值；放宽其他快照兼容性门禁。
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 目标 v3 图关闭成员失败路由，容器重跑实际软删除旧行并撤销错误值时，预览允许且提交后旧尝试、错误值、账本和选路均不参与调度 | — | Missing |
+| 相同目标图保留该行时，预览与提交均拒绝；沿用错误值的声明缺失或类型变化时也拒绝，原快照、修订和变量仍可读 | — | Missing |
+| 保留行具有失败路由及兼容声明时，切换后按持久终态走失败路径，读取切换前已赋值的错误值 | — | Missing |
+| 预览豁免集合分别受提交实际清除行及撤销值的约束，覆盖作用域关闭、局部调试保留前缀和容器重放；其他快照兼容性检查继续生效 | — | Missing |
+
+**决策依据**：[快照切换续跑 D1][snapshot-resume-adr]。
+
+## Snapshot Switch And Resume Commit One Consistent State
+
+**风险**：切换与清除分开提交留下无法按目标快照投影的状态，或过时的预检 payload 覆盖更新后的运行状态。
+
+**前置状态与触发**：完成快照切换预检后续跑，分别让预检依据保持一致、在提交前变化，或在数据库事务内注入修订写入与清除失败。
+
+**必须成立**：同一事务校验预检依据，并提交快照、修订、有效行、变量、作用域、容器账本、分支投影、待重放状态及可调度状态。依据变化时重新规划并验证或拒绝；调度只在提交后启动。事务失败保留原数据库状态；此前已进行的工作区回滚仍遵循 `pre_rollback_checkpoint` 恢复边界。
+
+**禁止结果**：中间快照绑定状态持久可见；过时 payload 覆盖并发修改；事务失败后启动新调度。
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 成功切换时快照、修订、行、变量、作用域、容器账本、选路、待重放和运行状态同事务生效，新调度读取提交后的有效状态 | — | Missing |
+| 预检后改变运行状态或栅栏、源或目标快照和修订或配置基线、变量池 revision 或 payload、有效行与作用域或恢复状态、历史失败行时，过时计划不能提交或启动调度 | — | Missing |
+| 注入清除或修订写入失败，数据库各项状态保持提交前一致，工作区回滚仍可通过既有 checkpoint 恢复 | — | Missing |
+
+**决策依据**：[快照切换续跑 D2][snapshot-resume-adr]。
 
 ## Downgrade Never Reinterprets A Handled Failure
 
@@ -120,7 +157,7 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 启动迁移前的旧二进制，随后在新版重开。另以用户在升级前自行制作的备份和按 D5 清理后的数据库进行回退。
 
 **必须成立**：编辑器保存含 `failBranch` 的图时写 v3，关闭最后一个策略并移除出边后写回原格式。
-发布保留草稿文档，运行保留绑定的快照。旧版在读取工作流及启动清理前被任一在用的 v3 图拦住，
+发布保留草稿文档，运行保留绑定的快照。含任意 `FailedHandled` 行（包括已软删除行）的运行只能切换到实际存储为 v3 的冻结快照。旧版在读取工作流及启动清理前被任一在用的 v3 图拦住，
 闸门记录、草稿和运行状态保留。目标版本兼容时，用户可恢复升级前备份，或清理全部在用 v3 图后回退。
 
 **禁止结果**：旧版用空图覆盖草稿、在回退被拒绝时改写运行、静默忽略失败策略、改写新状态或错误续算。
@@ -137,9 +174,11 @@ Aggregator 只等有效入边，并取声明顺序中首个已赋值候选；失
 | 从仍有激活 v3 发布版本和引用运行的库开始，保存原格式，发布并激活兼容版本，删除引用运行再删除 v3 版本（或若父工作流已软删，删除最后一个引用 v3 快照的归档运行时同事务回收孤儿 v3 快照，见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)）。只剩软删除 v3 行时闸门放行，非法 JSON 也不会使版本检查抛错 | [软删除后回退](https://github.com/ora-space/desktop/blob/f1173daad0b4b5d170f8a0efe5e38443f1fdc9e5/crates/db/src/migration/schema/schema_v0034.rs#L39) | Partial |
 | 放行后 `migrations` 无占位行，执行连接无检查产生的临时表或触发器，关闭后再次启动旧版成功 | [回退无残留并以旧目录重开](https://github.com/ora-space/desktop/blob/f1173daad0b4b5d170f8a0efe5e38443f1fdc9e5/crates/db/src/migration/schema/schema_v0034.rs#L39) | Partial |
 | 脚本配置的检查与 v3 闸门使用独立的持久化迁移，任一步失败都会停止后续回退。已成功回退的较新迁移可在新版打开时重新应用 | — | Missing |
+| 目标冻结快照为非 v3 时，存在本次将清除或此前已软删除的 `FailedHandled` 行的运行，预览与提交均拒绝改绑；无历史失败行的运行仍可按既有兼容门禁切换，在用 v3 快照仍能拦住旧版 | — | Missing |
 | 用户自行制作的升级前备份可由对应旧版恢复，原 v3 数据仍可从保留的新版数据库打开 | — | Missing |
 | 在旧版读者边界测试中，仅读取运行级的摘要仍可返回。遇到 `FailedHandled` 的节点读取和续算失败，reconcile 跳过受影响运行 | — | Missing |
 
-**决策依据**：[节点级失败路由 D5][adr]。
+**决策依据**：[节点级失败路由 D5][adr]及[快照切换续跑 D1][snapshot-resume-adr]。
 
 [adr]: ../../../../decisions/desktop/core/workflow/20261208-node-failure-routing.md
+[snapshot-resume-adr]: ../../../../decisions/desktop/core/workflow/20261217-snapshot-resume-handled-failures.md
