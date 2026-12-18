@@ -1,6 +1,8 @@
 # Desktop 运行内脚本配置编辑与候选图确认
 
-本文件维护[运行内脚本配置编辑按调试候选图确认决策][adr]的核心验证义务。决策已进入 `approved` 状态，实现与直接测试证据由 [ora-space/circus#1855](https://github.com/ora-space/circus/issues/1855) 的产品实现与落地运行承接。表中 `Covered` 表示有直接测试证据，`Partial` 表示已有证据仅覆盖部分义务，`Missing` 表示尚未登记直接证据。
+本文件维护[运行内脚本配置编辑按调试候选图确认决策][adr]的核心验证义务。决策已进入 `implemented` 状态，实现与直接测试证据由 [ora-space/circus#1855](https://github.com/ora-space/circus/issues/1855) 的产品实现与落地运行承接。表中 `Covered` 表示有直接测试证据，`Partial` 表示已有证据仅覆盖部分义务，`Missing` 表示尚未登记直接证据。
+
+剩余直接验证义务由 [ora-space/circus#2111](https://github.com/ora-space/circus/issues/2111) 承接，工作区回滚场景与 #1897 协调。
 
 ## Script Patch Whitelist Normalization And Replay Stay Consistent
 
@@ -14,7 +16,7 @@
 
 ### 必须成立
 
-- 补丁路径始终相对于内层节点 `data`（与 `ora-space/specs#445` 的 v3 外层封装及交换元数据无关），仅允许对规范化后存在的 7 条互不为前缀的白名单路径执行 `replace`。
+- 补丁路径始终相对于内层节点 `data`（与 [节点级统一失败路由](../../../../decisions/desktop/core/workflow/20261208-node-failure-routing.md) 的 v3 外层封装及交换元数据无关），仅允许对规范化后存在的 7 条互不为前缀的白名单路径执行 `replace`。
 - 默认值展开只反映既有脚本解析器语义；缺省与显式提交等价默认值产生相同的有效配置与精确指纹。
 - `/scriptConfig/source` 包含另一种 `kind` 的成员、外部或来源未知工作流提交非空 `env`、输入绑定在适用求值位置不可见或非法、或尝试修改节点身份、端口、连线、`data.failureStrategy`、业务输出声明、`executionProfile` 时，补丁校验拒绝并定位字段路径与原因。
 - `Recorded` 回放的旧路径放宽校验不适用于本决策新增的脚本路径；本地 `env` 编辑在表单提交前提示会随补丁持久化进入调试历史。
@@ -27,11 +29,11 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 7 条白名单路径的整对象替换、缺省展开与清空语义在预览、持锁重放与历史回放中一致，缺省与等价默认值生成相同指纹 | — | Missing |
-| 仅 `/scriptConfig/workingDir` 接受 `null` 且与缺省生成相同指纹；其余白名单路径提交 `null` 均被校验拒绝 | — | Missing |
-| `/scriptConfig/source` 混入另一种 `kind` 成员、外部/来源未知提交非空 `env`、输入绑定越界或非法、修改 `data.failureStrategy`/输出声明/`executionProfile` 等冻结项均被拒绝并定位字段路径 | — | Missing |
-| 同一节点类型白名单路径互不为前缀，容器内不同位置的多条脚本修订按各自生效边界叠加回放，未编辑路径保持原边界，`Recorded` 回放仍按完整规则校验脚本路径 | — | Missing |
-| 本地工作流编辑 `env` 时，表单提交前提示该值会持久化进入调试历史，且补丁历史可回查 | — | Missing |
+| 7 条白名单路径的整对象替换、缺省展开与清空语义在预览、持锁重放与历史回放中一致，缺省与等价默认值生成相同指纹 | [默认值展开][patch-defaults] 验证规范化结果相同；[预览与历史回放][patch-replay] 验证值域复用。 | Partial |
+| 仅 `/scriptConfig/workingDir` 接受 `null` 且与缺省生成相同指纹；其余白名单路径提交 `null` 均被校验拒绝 | [清空语义][patch-null] 验证七条路径的 `null` 边界；[默认值展开][patch-defaults] 验证缺省与显式 `null` 的规范化结果相同。 | Partial |
+| `/scriptConfig/source` 混入另一种 `kind` 成员、外部/来源未知提交非空 `env`、输入绑定越界或非法、修改 `data.failureStrategy`/输出声明/`executionProfile` 等冻结项均被拒绝并定位字段路径 | [来源成员校验][patch-source] 覆盖两种跨类型字段；[预览补丁校验][preview-validation] 覆盖非本地 `env` 与冻结字段。 | Partial |
+| 同一节点类型白名单路径互不为前缀，容器内不同位置的多条脚本修订按各自生效边界叠加回放，未编辑路径保持原边界，`Recorded` 回放仍按完整规则校验脚本路径 | [白名单检查][patch-whitelist] 验证无前缀重叠；[断点枚举][preview-scope] 验证正文与超时跨修订叠加；[历史回放][patch-replay] 验证中间非法值被拒绝；[v3 修订回放][v3-replay] 验证内层脚本有效配置。 | Partial |
+| 本地工作流编辑 `env` 时，表单提交前提示该值会持久化进入调试历史，且补丁历史可回查 | [运行表单测试][env-form] 验证提交前显示 `env` 持久化提示。 | Partial |
 
 ### 决策依据
 
@@ -62,10 +64,10 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 容器内多修订断点叠加（如第 3 项改正文、第 4 项已有超时修订）时，预览与确认枚举全部组合（第 3 项与第 4 项起各自有效配置），并排除保留前缀与独立分支 | — | Missing |
+| 容器内多修订断点叠加（如第 3 项改正文、第 4 项已有超时修订）时，预览与确认枚举全部组合（第 3 项与第 4 项起各自有效配置），并排除保留前缀与独立分支 | [断点枚举][preview-scope] 验证两个有效配置及适用范围，结果排除保留前缀与独立脚本。 | Partial |
 | 启用 `failBranch` 的节点重跑时，正常下游与失败下游中的脚本配置均进入预览、解释器探测与确认范围 | — | Missing |
 | 外部或来源未知工作流按 `(node_id, fingerprint)` 去重展示并持久化 `(workflow_id, node_id, fingerprint)`，展示与指纹共用同一份入口字节，文件或候选变更后要求重新展示 | — | Missing |
-| 预览阶段探测修改后的运行时解释器；表单修改、切换位置或迟到响应不会覆盖当前预览与确认状态 | — | Missing |
+| 预览阶段探测修改后的运行时解释器；表单修改、切换位置或迟到响应不会覆盖当前预览与确认状态 | [运行时变更预览][preview-runtime] 验证探测修改后的解释器。 | Partial |
 
 ### 决策依据
 
@@ -79,12 +81,12 @@
 
 ### 前置状态与触发
 
-对带脚本修订的运行执行持锁提交（含幂等重放、同键换凭据、过期读集、未匹配确认）、停稳生效、调度波派发、自动重试、外部文件受理后变更（变为未确认指纹或切回已确认指纹）、本地脚本执行以及 Desktop 进程重启续办。
+对非本地含脚本节点的运行（包括无脚本调试修订的运行）触发调度波；对带脚本修订的运行执行持锁提交（含幂等重放、同键换凭据、过期读集、未匹配确认）、停稳生效、调度波派发、自动重试、外部文件受理后变更（变为未确认指纹或切回已确认指纹）、本地脚本执行以及 Desktop 进程重启续办。
 
 ### 必须成立
 
 - 同键同凭据重放返回原操作及阶段，同键换凭据返回 `request_conflict`；新请求持运行锁复核取消栅栏、修订、读集及 D2 配置集合与确认，过期或确认不匹配时零新操作、零回执、零新修订、零派发，旧尝试与进程树停稳前新修订不生效。
-- 调度波 run 级门禁在存在脚本修订时检查仍可能派发位置的全部有效修订配置（跳过已结算保留位置），外部文件脚本在 run 级门禁校验来源环境约束，入口字节捕获与精确指纹校验由逐尝试门禁执行。
+- 非本地来源且含脚本节点的 run 每个调度波的 run 级门禁均检查仍可能派发位置的全部有效修订配置（跳过已结算保留位置），外部文件脚本在 run 级门禁校验来源环境约束，入口字节捕获与精确指纹校验由逐尝试门禁执行。
 - 每次派发及自动重试从该尝试绑定修订与实际位置解析一次有效脚本配置，门禁、重试策略与解释器共用该配置；外部或来源未知文件脚本在实际工作区捕获入口字节，门禁与解释器共用同一份副本。
 - 外部或来源未知脚本在受理后变为未经确认的指纹时，逐尝试派发门禁拒绝并按既有失败路径结算，且不激活 `failBranch`；若当前指纹已有有效确认（含切回先前已确认版本 B）则允许派发；本地来源保持免确认、工作区边界校验与工作区原路径执行。
 - Desktop 进程重启后，已生效操作按原范围续办未认领位置，继续适用同一有效修订门禁。
@@ -97,8 +99,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 持锁提交执行幂等回读、异凭据冲突与取消栅栏/修订/读集/确认复核；过期或确认不匹配时零新操作、零修订、零派发，停稳前新修订不生效 | — | Missing |
-| 调度波 run 级门禁（包括调试生效后经 `engine.resume` 恢复调度的那一波）跳过已结算保留位置、按有效修订配置检查剩余可派发位置，且逐尝试门禁、重试策略与解释器读取同一绑定修订配置 | — | Missing |
+| 持锁提交执行幂等回读、异凭据冲突与取消栅栏/修订/读集/确认复核；过期或确认不匹配时零新操作、零修订、零派发，停稳前新修订不生效 | [持锁确认与幂等回读][gated-confirmation] 验证等待运行锁期间脚本变更时拒绝提交且无新增历史，确认再次失效后同键回读仍返回原回执。 | Partial |
+| 非本地含脚本节点的 run 每个调度波的 run 级门禁（包括无脚本调试修订时以及调试生效后经 `engine.resume` 恢复调度的那一波）跳过已结算保留位置、按有效修订配置检查剩余可派发位置，且逐尝试门禁、重试策略与解释器读取同一绑定修订配置 | [候选脚本派发与重试][dispatch-revision] 验证确认后按绑定修订派发，重试继续使用该修订；[调度波范围断言][wave-scope] 验证已结算前缀被排除、剩余脚本进入门禁。 | Partial |
 | 外部或来源未知文件脚本门禁与解释器使用同一份入口字节副本；受理后变为未确认指纹被拒绝且不激活 `failBranch`，切回已确认指纹允许派发；本地来源免确认且原路径执行 | — | Missing |
 | Desktop 进程重启续办已生效调试操作时，尚未认领的位置继续经同一有效修订门禁校验后派发 | — | Missing |
 
@@ -121,7 +123,7 @@
 - 普通失败恢复按恢复计划中仍可能派发的位置取数：继续既有容器时应用对应轮或项的修订，重建容器时使用新容器入口配置，已保留结果不进入确认与解释器探测集合。
 - 整次运行重启按新根下可能派发的全部位置取数：延续顶层修订，新容器使用入口配置，旧容器执行的成员修订留在历史。
 - 恢复时切换发布快照采用新快照及该恢复计划的派发范围，旧补丁留在原修订历史。
-- 含工作区回滚的普通失败恢复在回滚前按既有规则预览与提交复核；在 [ora-space/circus#1897](https://github.com/ora-space/circus/issues/1897) 生效前，若回滚后入口文件变为未经确认的指纹，派发门禁在执行前拒绝，且此时工作区已回滚、该节点与 run 再次失败。
+- 含工作区回滚的普通失败恢复在回滚前按既有规则预览与提交复核；在 [失败续跑外部脚本确认](../../../../decisions/desktop/core/workflow/20261218-failure-resume-script-confirmation.md) 生效前，若回滚后入口文件变为未经确认的指纹，派发门禁在执行前拒绝，且此时工作区已回滚、该节点与 run 再次失败。
 
 ### 禁止结果
 
@@ -131,9 +133,9 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 普通失败恢复（含续跑容器与重建容器）的确认材料、解释器探测与 run 级门禁均按恢复计划的有效修订取数，并跳过已保留结果 | — | Missing |
+| 普通失败恢复（含续跑容器与重建容器）的确认材料、解释器探测与 run 级门禁均按恢复计划的有效修订取数，并跳过已保留结果 | [终态整次重启测试][restart-confirmation] 的失败恢复分支验证确认预览仅列出剩余脚本，跳过成功或经失败分支结算的前缀。 | Partial |
 | 整次运行重启按新根与顶层修订取数，重建容器使用入口配置且不继承旧容器成员修订 | — | Missing |
-| 恢复时切换发布快照按新快照与恢复计划取数，旧脚本补丁留在历史基线 | — | Missing |
+| 恢复时切换发布快照按新快照与恢复计划取数，旧脚本补丁留在历史基线 | [切换快照续跑][snapshot-switch] 验证修改后未经确认的已结算内联前缀不再执行，仅确认剩余脚本并成功续跑。 | Partial |
 | 含工作区回滚的普通失败恢复若回滚后脚本入口变为未确认指纹，派发门禁拒绝执行且已回滚的工作区保持原状、节点与 run 再次失败 | — | Missing |
 
 ### 决策依据
@@ -148,7 +150,7 @@
 
 ### 前置状态与触发
 
-升级到包含本决策独立降级闸门迁移（排在 `ora-space/specs#445` 降级闸门迁移之后）的新版数据库后，分别在以下状态下触发旧版 Desktop 启动降级：
+升级到包含本决策独立降级闸门迁移（排在 [节点级统一失败路由](../../../../decisions/desktop/core/workflow/20261208-node-failure-routing.md) 降级闸门迁移之后）的新版数据库后，分别在以下状态下触发旧版 Desktop 启动降级：
 1. 库中存在未结束 `script` 调试操作（`stopping` 或未释放栅栏的 `stop_failed`）；
 2. 库中存在未删除 run，且在最近一条 `workflow_debug_baselines` 记录（无基线记录则自修订 0 起）之后存在 `applied` 的 `script` 节点调试补丁（覆盖 `Running`、`Failed`、`Cancelled`、`Succeeded`）；
 3. 受影响 run 已删除，或 `script` 补丁仅存在于最近一条 `workflow_debug_baselines` 记录之前的历史基线。
@@ -158,7 +160,7 @@
 - 存在上述任一受影响的可续算 run 时，本决策独立降级闸门迁移的 `down_sql` 通过 `RAISE(ABORT, ...)` 中止降级事务，完整保留原始操作、补丁、栅栏与尝试记录，新版可重新打开原库。
 - 不存在受影响的可续算 run 时，独立降级闸门放行，且 `migrations` 表不残留占位行（如 `('', '', '', 0)`），库中不残留临时触发器。符合其他既有兼容条件且不含归档运行的测试库可在旧版 Desktop 降级并再次启动。含归档运行时参见[旧客户端降级边界](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support)。
 - 若库中保留已切换基线前的含脚本补丁历史尝试，旧版读取该历史尝试配置时回放按 `FieldNotEditable` 报错（仅影响历史读取，不影响执行）。
-- 已发布的迁移 SQL 不得修改；本决策使用排在 `ora-space/specs#445` 之后的独立迁移，不向 `ora-space/specs#445` 的迁移追加条件。
+- 已发布的迁移 SQL 不得修改；本决策使用排在 [节点级统一失败路由](../../../../decisions/desktop/core/workflow/20261208-node-failure-routing.md) 之后的独立迁移，不向 [节点级统一失败路由](../../../../decisions/desktop/core/workflow/20261208-node-failure-routing.md) 的迁移追加条件。
 
 ### 禁止结果
 
@@ -168,12 +170,30 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 存在未结束 `script` 调试操作（`stopping` / 未释放 `stop_failed`）或最近一条 `workflow_debug_baselines` 之后存在 `applied` `script` 补丁的可续算 run（含 `Running`/`Failed`/`Cancelled`/`Succeeded`）时，独立降级闸门 `down_sql` 中止降级事务并保留原始数据，新版可重开 | — | Missing |
-| 删除受影响 run 或在父工作流仍存活时切换新基线，确认已无受影响的可续算 run 后，独立降级闸门放行且不留占位行或临时触发器。符合其他既有兼容条件且不含归档运行的测试库降级后，旧版可再次启动。归档 run 无法切换基线，使用旧版前须按[降级要求](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support)清理全部归档运行或恢复兼容备份 | — | Missing |
-| 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | — | Missing |
+| 存在未结束 `script` 调试操作（`stopping` / 未释放 `stop_failed`）或最近一条 `workflow_debug_baselines` 之后存在 `applied` `script` 补丁的可续算 run（含 `Running`/`Failed`/`Cancelled`/`Succeeded`）时，独立降级闸门 `down_sql` 中止降级事务并保留原始数据，新版可重开 | [未结束操作降级测试][down-pending] 验证中止、保留操作记录与新版重新对齐版本；[可续算状态测试][down-resumable] 验证四种运行状态均被拦截。 | Partial |
+| 删除受影响 run 或在父工作流仍存活时切换新基线，确认已无受影响的可续算 run 后，独立降级闸门放行且不留占位行或临时触发器。符合其他既有兼容条件且不含归档运行的测试库降级后，旧版可再次启动。归档 run 无法切换基线，使用旧版前须按[降级要求](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support)清理全部归档运行或恢复兼容备份 | [无残留降级测试][down-clean] 验证降级后无占位行、无临时数据库对象，旧版迁移执行器可再次对齐版本。 | Partial |
+| 闸门放行时，库中不存在未删除、且当前基线之后有已生效脚本补丁的 run | [可续算状态测试][down-resumable] 覆盖无基线记录时四种运行状态下的拦截。[无残留降级测试][down-clean] 覆盖删除及补丁修订早于或等于基线时的放行。非零基线之后存在补丁时的拦截仍缺直接证据。 | Partial |
 
 ### 决策依据
 
 [运行内脚本配置编辑按调试候选图确认，D5][adr] 及不变量 6。
 
 [adr]: ../../../../decisions/desktop/core/workflow/20261216-debug-script-configuration.md
+[patch-defaults]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/workflow_debug/script_patch.rs#L233
+[patch-null]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/workflow_debug/script_patch.rs#L180
+[patch-source]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/workflow_debug/script_patch.rs#L203
+[patch-whitelist]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/workflow_debug/script_patch.rs#L139
+[patch-replay]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/workflow_debug/configuration.rs#L439
+[env-form]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/packages/app-shell/src/features/workflow-editor/run-node-config-form.test.tsx#L855
+[preview-scope]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/workflow_debug/script_scope.rs#L610
+[preview-validation]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L674
+[preview-runtime]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L731
+[dispatch-revision]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L528
+[restart-confirmation]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/backend/src/workflow/run/script_confirmation_tests.rs#L862
+[down-pending]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/migration/schema/schema_v0035.rs#L277
+[down-resumable]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/migration/schema/schema_v0035.rs#L311
+[down-clean]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/migration/schema/schema_v0035.rs#L333
+[v3-replay]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/db/src/workflow_debug/script_scope.rs#L573
+[gated-confirmation]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L308
+[wave-scope]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1013
+[snapshot-switch]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1098

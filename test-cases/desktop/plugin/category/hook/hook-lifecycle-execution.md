@@ -63,9 +63,11 @@
 
 ### 风险
 
-Hook 的执行面是宿主以当前用户权限运行第三方程序。如果批量流程（pack 安装、pack 卸载、安装回滚）
-会顺带执行成员的 `init`/`deinit`，或者缺少授权声明的请求也会执行，用户就在没有逐个确认的情况下
-授权了多个作者的程序，并且无法把副作用对应回任何一次点击。
+Hook 的执行面是宿主以当前用户权限运行第三方程序。如果未经逐成员披露与授权的批量流程（如 pack 安装、
+安装回滚，或未绑定成员 ID 授权的 pack 卸载）会顺带执行成员的 `init`/`deinit`，或者缺少授权声明的
+请求也会执行，用户就在没有逐个确认的情况下授权了多个作者的程序，并且无法把副作用对应回任何一次点击。
+（pack 卸载对经成员 ID 显式授权的待移除 Hook 成员执行 `deinit` 的修订规则另见
+[20261217-hook-deinit-on-pack-uninstall.md](../../../../../decisions/desktop/plugin/category/hook/20261217-hook-deinit-on-pack-uninstall.md)。）
 
 ### 前置状态
 
@@ -83,12 +85,12 @@ Hook 的执行面是宿主以当前用户权限运行第三方程序。如果批
 - 单插件安装与本地导入在安装成功后执行 `init`；更新每次都执行 `init`。
 - 卸载在插件包目录被移除**之前**执行 `deinit`。
 - 显式初始化只针对单个插件，并同样要求授权。
-- pack 安装只落盘成员包，不执行任何成员的 `init`；pack 卸载与安装回滚不执行 `deinit`。
+- pack 安装只落盘成员包，不执行任何成员的 `init`；安装回滚不执行 `deinit`（pack 卸载对授权待移除 Hook 成员执行 `deinit` 的规则已由 [20261217-hook-deinit-on-pack-uninstall.md](../../../../../decisions/desktop/plugin/category/hook/20261217-hook-deinit-on-pack-uninstall.md) 修订，见 [hook-deinit-on-pack-uninstall.md](hook-deinit-on-pack-uninstall.md)）。
 
 ### 禁止结果
 
 - 未带授权声明的请求执行任何生命周期命令。
-- pack 安装、pack 卸载、回滚或后台流程触发 Hook 执行。
+- pack 安装、安装回滚或后台流程触发 Hook 执行；或 pack 卸载在未获得具体成员 ID 授权的情况下触发 Hook 执行。
 - `init` 失败后自动重试，或在后台定时重试。
 - 在包目录已进入卸载暂存之后才执行 `deinit`，或改为在暂存目录中执行。
 
@@ -100,15 +102,15 @@ Hook 的执行面是宿主以当前用户权限运行第三方程序。如果批
 | 带授权的安装与更新执行 `init` | 安装与本地导入：`an_authorized_install_runs_init_once`；**更新路径无直接证据** | `Partial` |
 | 安装与更新前的确认框披露执行面 | `apps/desktop/web` 前端设置页 `discloses hook execution before installing a marketplace hook`; `discloses hook execution again before updating an installed hook` | `Covered` |
 | pack 安装不执行成员 `init`，成员显示为未初始化 | `ora_backend::plugin::operations::install_tests::a_pack_install_does_not_run_a_hook_member` | `Covered` |
-| pack 卸载与安装回滚不执行 `deinit` | 无直接证据（pack 卸载链路未断言 `deinit` 未被调用） | `Missing` |
+| 安装回滚不执行 `deinit`（pack 卸载授权执行 `deinit` 见 `hook-deinit-on-pack-uninstall.md`） | 无直接证据（安装回滚链路未断言 `deinit` 未被调用） | `Missing` |
 | 卸载在包目录仍在原位时执行 `deinit`，且不因 `deinit` 失败而拒绝卸载 | `uninstall_runs_deinit_before_the_package_is_removed` 覆盖顺序与"可执行文件仍在原位"；**`deinit` 失败仍完成卸载无直接证据** | `Partial` |
 | 显式初始化可重复调用且只作用于目标插件 | `a_failed_init_keeps_the_hook_installed_and_retryable` 覆盖重复调用；"只作用于目标插件"未单独断言 | `Partial` |
 
 ### 决策依据
 
-- Hook 插件根决策 D2：触发点绑定在单个插件的用户操作上，pack 成员由用户单独授权。
+- Hook 插件根决策 D2：触发点绑定在单个插件的用户操作上，pack 安装与安装回滚不执行成员生命周期命令（pack 卸载对授权待移除 Hook 成员执行 `deinit` 的例外已由 [20261217-hook-deinit-on-pack-uninstall.md](../../../../../decisions/desktop/plugin/category/hook/20261217-hook-deinit-on-pack-uninstall.md) D1–D2 修订）。
 - Hook 插件根决策 D4、D5：授权是请求上的显式声明，且与安装前的披露同源。
-- Hook 插件根决策不变量 3、12：缺省拒绝，批量流程不执行。
+- Hook 插件根决策不变量 3、12：缺省拒绝；pack 安装与安装回滚不执行生命周期命令（pack 卸载经 [20261217-hook-deinit-on-pack-uninstall.md](../../../../../decisions/desktop/plugin/category/hook/20261217-hook-deinit-on-pack-uninstall.md) 修订为按 `acknowledged_hook_member_ids` 显式授权执行 `deinit`）。
 
 ## Hook Lifecycle Execution Must Use The Installed Package Executable In The Minimal Environment
 
