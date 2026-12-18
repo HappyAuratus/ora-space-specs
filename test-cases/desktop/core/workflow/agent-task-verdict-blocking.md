@@ -1,6 +1,6 @@
 # 自动 Agent 节点任务未达标时阻塞工作流
 
-本文件是[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)的核心用例。ADR 已批准，桌面端实现尚未合入，当前所有验证义务的证据状态均记为 `Missing`。
+本文件是[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)的核心用例。对应 Desktop 实现见 [#981](https://github.com/ora-space/desktop/pull/981)，代表性自动化证据以已通过 CI 的提交 `b448c50ae` 为准。
 
 ## Failure Block Configuration Schema And Scope Gate
 
@@ -32,9 +32,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| `failureBlock` 字段与 `criteria` 合法性校验（非空、长度上限、关闭移除） | 待实现阶段补齐 | `Missing` |
-| `agentConfig.schemaVersion: 5` 超集兼容与低版本（`< 5`）携带 `failureBlock` 拒绝 | 待实现阶段补齐 | `Missing` |
-| `interactive: true` 与 `foreach`/`while` 容器内配置 `failureBlock` 在前后端被拒绝 | 待实现阶段补齐 | `Missing` |
+| `failureBlock` 字段与 `criteria` 合法性校验（非空、长度上限、关闭移除） | [parses_failure_block_without_downgrading_older_completion_fields](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/application/src/workflow_run/engine/agent_config.rs)；[#2073 原生界面验收](https://github.com/ora-space/circus/issues/2073)（长度与空值；开关移除尚无持久化断言） | `Partial` |
+| `agentConfig.schemaVersion: 5` 超集兼容与低版本（`< 5`）携带 `failureBlock` 拒绝 | [parses_failure_block_without_downgrading_older_completion_fields](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/application/src/workflow_run/engine/agent_config.rs)；[requires v5 and an automatic Agent for a task verdict](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/packages/workflow-mock/tests/agent-completion.test.ts) | `Covered` |
+| `interactive: true` 与 `foreach`/`while` 容器内配置 `failureBlock` 在前后端被拒绝 | [parses_failure_block_without_downgrading_older_completion_fields](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/application/src/workflow_run/engine/agent_config.rs)；[requires v5 and an automatic Agent for a task verdict](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/packages/workflow-mock/tests/agent-completion.test.ts)（覆盖交互；容器未直接验证） | `Partial` |
 
 ### 决策依据
 
@@ -62,7 +62,7 @@
 - `ora_report_task_verdict` 不进入 `SessionMcpSelection::Explicit`，不污染插件 MCP 白名单与用户 `outputContract`；
 - 宿主 MCP 初始化或注入失败按运行期基础设施故障报错走自动重试/失败，绝不伪装为 `missing`；
 - 同一 attempt 内多次合法调用以最后一次为准；非法参数或错误 token 调用返回错误且不覆盖先前已接受的合法判定；
-- attempt 结算、失败、取消或超时时原子封存最终判定并撤销 token，迟到调用一律返回 `stale_attempt` / `not_awaiting`。
+- attempt 结算、失败或超时时原子封存最终判定并撤销 token；取消时随 attempt 清理撤销，迟到调用一律返回 `stale_attempt` / `not_awaiting`。
 
 ### 禁止结果
 
@@ -72,10 +72,10 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 未配置 `failureBlock` 的自动 Agent 节点不注入 `ora_report_task_verdict` 且不签发判定 token | 待实现阶段补齐 | `Missing` |
-| `WorkflowTaskVerdict` 仅运行期生效、独立端点隔离且不持久化进 `sessions.host_capabilities` | 待实现阶段补齐 | `Missing` |
-| 宿主 MCP 初始化/注入失败 fail-fast 走运行期故障而不伪装为 `missing` | 待实现阶段补齐 | `Missing` |
-| per-attempt token 绑定、多次合法覆盖、非法调用隔离与结算原子封存撤销 | 待实现阶段补齐 | `Missing` |
+| 未配置 `failureBlock` 的自动 Agent 节点不注入 `ora_report_task_verdict` 且不签发判定 token | 尚无直接证据 | `Missing` |
+| `WorkflowTaskVerdict` 仅运行期生效、独立端点隔离且不持久化进 `sessions.host_capabilities` | [task_verdict_retries_current_node_and_then_runs_downstream](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)（真实 MCP 回报；能力持久化与隔离未直接断言） | `Partial` |
+| 宿主 MCP 初始化/注入失败 fail-fast 走运行期故障而不伪装为 `missing` | 尚无直接证据 | `Missing` |
+| per-attempt token 绑定、多次合法覆盖、非法调用隔离与结算原子封存撤销 | [seals_only_the_latest_valid_verdict_for_the_current_physical_send](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/backend/src/workflow/run/interactive/task_verdict.rs)（结算封存；取消窗口与超时未覆盖） | `Partial` |
 
 ### 决策依据
 
@@ -112,9 +112,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| `EndTurn`/`MaxTokens`/`MaxTurnRequests` 下 `passed == false` 优先于输出契约失败并进入阻塞态 | 待实现阶段补齐 | `Missing` |
-| 缺判定 Fail-Closed 进入 `missing` 阻塞态、无隐藏补问、无自动重试且不提前写变量池 | 待实现阶段补齐 | `Missing` |
-| `passed == true` 下输出契约通过正常推进、失败走 `StructuredOutput` 技术失败，且阻塞不影响并行分支 | 待实现阶段补齐 | `Missing` |
+| `EndTurn`/`MaxTokens`/`MaxTurnRequests` 下 `passed == false` 优先于输出契约失败并进入阻塞态 | [task_verdict_failed_with_invalid_output_cannot_be_forced](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)（正常回合；MaxTokens/MaxTurnRequests 未覆盖） | `Partial` |
+| 缺判定 Fail-Closed 进入 `missing` 阻塞态、无隐藏补问、无自动重试且不提前写变量池 | [task_verdict_missing_survives_restart_and_requires_explicit_force](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)；[task_verdict_retries_current_node_and_then_runs_downstream](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)（阻塞与未派发下游；隐藏补问、自动重试、变量池未分别断言） | `Partial` |
+| `passed == true` 下输出契约通过正常推进、失败走 `StructuredOutput` 技术失败，且阻塞不影响并行分支 | [task_verdict_retries_current_node_and_then_runs_downstream](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)（通过后派发；通过但结构化错误及独立分支运行缺证据） | `Partial` |
 
 ### 决策依据
 
@@ -151,9 +151,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 活跃调试栅栏与过期 `nodeRunId` 拒绝校验 | 待实现阶段补齐 | `Missing` |
-| 单事务先结 `Failed`（携带 `blockedOutcome.fileChanges` 进回滚链）再软删建新行、重置重试预算并延续 `retry_chain` | 待实现阶段补齐 | `Missing` |
-| `previous_failure` 受 `inject_last_failure` 控制、`additionalPrompt` 独立注入且上游与并行分支隔离 | 待实现阶段补齐 | `Missing` |
+| 活跃调试栅栏与过期 `nodeRunId` 拒绝校验 | [task_verdict_retry_replaces_only_the_blocked_attempt](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/backend/src/workflow/run/operations/blocked_retry.rs)（过期 id；调试栅栏未覆盖） | `Partial` |
+| 单事务先结 `Failed`（携带 `blockedOutcome.fileChanges` 进回滚链）再软删建新行、重置重试预算并延续 `retry_chain` | [task_verdict_retry_replaces_only_the_blocked_attempt](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/backend/src/workflow/run/operations/blocked_retry.rs)（顶层 file_changes、失败历史与 retry_chain；预算重置未直接断言） | `Partial` |
+| `previous_failure` 受 `inject_last_failure` 控制、`additionalPrompt` 独立注入且上游与并行分支隔离 | [task_verdict_retries_current_node_and_then_runs_downstream](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)；[task_verdict_retry_replaces_only_the_blocked_attempt](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/backend/src/workflow/run/operations/blocked_retry.rs)（补充提示词、技术重试延续及上游不重跑；注入开关与独立分支缺证据） | `Partial` |
 
 ### 决策依据
 
@@ -190,9 +190,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| `begin_human_turn` 拒绝非交互阻塞节点的普通人类 prompt | 待实现阶段补齐 | `Missing` |
-| `completeWorkflowNode` 对阻塞自动节点的参数约束（`nodeRunId` 必填、拒 `confirm*`、非 `force` 返回 `WorkflowNodeIncomplete`）与过期 `nodeRunId` 拒绝 | 待实现阶段补齐 | `Missing` |
-| `force` 放行校验 `outputContractSatisfied == true`、原子提交 `blockedOutcome` 与 `completion_forced` 审计 | 待实现阶段补齐 | `Missing` |
+| `begin_human_turn` 拒绝非交互阻塞节点的普通人类 prompt | 尚无直接证据 | `Missing` |
+| `completeWorkflowNode` 对阻塞自动节点的参数约束（`nodeRunId` 必填、拒 `confirm*`、非 `force` 返回 `WorkflowNodeIncomplete`）与过期 `nodeRunId` 拒绝 | [task_verdict_missing_survives_restart_and_requires_explicit_force](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)（非 force；其他参数约束未覆盖） | `Partial` |
+| `force` 放行校验 `outputContractSatisfied == true`、原子提交 `blockedOutcome` 与 `completion_forced` 审计 | [task_verdict_missing_survives_restart_and_requires_explicit_force](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)；[task_verdict_failed_with_invalid_output_cannot_be_forced](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)（放行、审计、拒绝无效产出；候选变量原子提交未直接断言） | `Partial` |
 
 ### 决策依据
 
@@ -216,7 +216,7 @@
 
 - 无其他在途 `Running` 行时，`is_awaiting_input` 识别阻塞自动节点并在重启后保留 `Pending` 阻塞态；
 - 存在并行 `Running` 行重启或并行分支失败触发 `fail_run` 时，阻塞行随整图转为 `Failed`；
-- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled` 且不残留有效判定 token。
+- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled` ；取消清理完成后不残留有效判定 token。
 
 ### 禁止结果
 
@@ -226,9 +226,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 无在途 `Running` 行重启时 `is_awaiting_input` 保留阻塞态 | 待实现阶段补齐 | `Missing` |
-| 并行在途重启与并行失败 `fail_run` 将阻塞行随整图转为 `Failed` | 待实现阶段补齐 | `Missing` |
-| 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 待实现阶段补齐 | `Missing` |
+| 无在途 `Running` 行重启时 `is_awaiting_input` 保留阻塞态 | [task_verdict_missing_survives_restart_and_requires_explicit_force](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs) | `Covered` |
+| 并行在途重启与并行失败 `fail_run` 将阻塞行随整图转为 `Failed` | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/backend/src/workflow/run/transitions.rs)（两种失败顺序；并行在途重启缺证据） | `Partial` |
+| 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 尚无直接证据；取消时 token 清理存在短暂窗口 | `Missing` |
 
 ### 决策依据
 
@@ -261,8 +261,8 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 局部调试 `/agentConfig/failureBlock/criteria` 白名单边界（仅 `replace` 已有路径，不支持开启/删除） | 待实现阶段补齐 | `Missing` |
-| 局部调试重算直接软删阻塞 `Pending` 行，不入历史失败列表也不触发 `previous_failure` 注入 | 待实现阶段补齐 | `Missing` |
+| 局部调试 `/agentConfig/failureBlock/criteria` 白名单边界（仅 `replace` 已有路径，不支持开启/删除） | 尚无直接证据 | `Missing` |
+| 局部调试重算直接软删阻塞 `Pending` 行，不入历史失败列表也不触发 `previous_failure` 注入 | 尚无直接证据 | `Missing` |
 
 ### 决策依据
 
@@ -295,8 +295,8 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| `GetWorkflowRun` 纯 `payload` 投影（run 级 `AwaitingInput` / 节点级 `task_blocked`） | 待实现阶段补齐 | `Missing` |
-| `AttentionKind::NodeTaskBlocked` 经 `park_node_run` 落盘后发布、去重 key `node:{node_run_id}:task_blocked`、受「工作流等待参与」开关控制且无隐私泄露 | 待实现阶段补齐 | `Missing` |
+| `GetWorkflowRun` 纯 `payload` 投影（run 级 `AwaitingInput` / 节点级 `task_blocked`） | [task_verdict_retries_current_node_and_then_runs_downstream](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs)；[#2073 原生界面验收](https://github.com/ora-space/circus/issues/2073)（AwaitingInput 与阻塞展示；纯 payload 无额外 IO 未直接断言） | `Partial` |
+| `AttentionKind::NodeTaskBlocked` 经 `park_node_run` 落盘后发布、去重 key `node:{node_run_id}:task_blocked`、受「工作流等待参与」开关控制且无隐私泄露 | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/b448c50ae68413b1ed2f051aa1ce029deb3bf011/crates/backend/src/workflow/run/transitions.rs)（通知次数与迟到停靠；偏好、隐私与去重未覆盖） | `Partial` |
 
 ### 决策依据
 
