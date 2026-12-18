@@ -4,6 +4,8 @@ status: implemented
 
 # 插件分发：安装期以包内清单校验并保证失败零残留
 
+> 历史决策：D7 的有效同版本短路与 D8 的恢复边界已由[安装恢复、版本级回滚与卸载对账](20261217-install-time-corrupt-package-recovery.md) D1–D2 修改。有效目标被更高坏版本遮蔽时可隔离坏版本并复用；暂时不可读及不受支持的 resolver 保留。
+
 > 历史决策：D2 中由身份决定的 `effect_sources` 行已由[Skill 按存储路径以会话清单交给 Agent](../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md)（`implemented`）随 Effect 退役删除；安装目录、私有数据目录与 `skills` 行的身份一致性规则不变。
 
 安装 marketplace 插件时，宿主不再用 registry 清单校验解包结果，而是解析并校验**包内** `orax.toml`

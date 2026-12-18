@@ -4,6 +4,8 @@ status: implemented
 
 # Pack 卸载所有权：只回收 Pack 创建且未被用户改变的成员
 
+> 历史决策：D1 的 already_missing 及不变量 4 已由[安装恢复、版本级回滚与卸载对账](../registry/20261217-install-time-corrupt-package-recovery.md) D3 修改。只有确证缺失或无效的可回收成员才进入该分支；快照和 Skill 投影收敛后才释放关系，失败保留关系供重试。
+
 [Pack 安装所有权决策](20260916-pack-installation-ownership.md) 与
 [重启对账决策](20260916-pack-restart-reconciliation.md) 提供了卸载所需的全部判定依据：
 日志中的所有权是历史事实，对账分类是当前事实。本决策将两者组合为所有权感知的 pack
