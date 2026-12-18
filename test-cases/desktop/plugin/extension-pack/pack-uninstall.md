@@ -85,7 +85,7 @@
 
 - **风险**：成员卸载中途失败若清空日志，剩余关系的历史事实丢失；若继续处理后续成员，
   失败定位与重试语义都会模糊。目录短暂占用也可能造成不必要的半卸载，旧计划可能误导用户再次确认。
-- **触发**：在 Windows 单插件卸载中持有日志文件句柄，分别覆盖短时释放与持续占用；另安装包含两个可回收成员的集合包，使第二个成员因日志目录持续占用而失败，解除占用后再次卸载。前端覆盖失败后计划正常刷新或因断网暂停的情况。
+- **触发**：在 Windows 单插件卸载中持有日志文件句柄，分别覆盖短时释放与持续占用；另安装包含三个可回收成员的集合包，使卸载顺序中的第二个成员因日志目录持续占用而失败，观察后续成员未被处理，解除占用后再次卸载。前端覆盖失败后在线重取挂起、恢复刷新或因断网暂停的情况，并独立验证无在途卸载时的缓存计划刷新。
 - **必须成立**：
   - Windows 暂存目录重命名遇到短暂占用时有界退避，句柄及时释放即可继续完成卸载；持续占用时有界返回并回滚失败成员已经暂存的目录；
   - 首个成员在失败前已被移除并保持移除，失败成员的包、日志目录、所有权关系及 pack 根记录保留；失败即停止，后续可回收成员保持原状；
@@ -98,11 +98,11 @@
   | --- | --- | --- |
   | Windows 短暂占用自动重试，持续占用有界失败且完整回滚 | [真实 Windows 生命周期测试](https://github.com/ora-space/desktop/blob/06f59023a3e9243c185c6a8b1b76e2d399008d7d/crates/plugin-lifecycle/src/log_directory_tests.rs#L66) `delete_uninstall_fails_and_rolls_back_while_the_log_is_open`、`delete_uninstall_retries_a_transient_log_handle` | Covered |
   | 实际占用返回专用公开错误码，诊断链保留日志路径和底层 OS 错误；普通暂存失败维持原类别 | [错误分类测试](https://github.com/ora-space/desktop/blob/06f59023a3e9243c185c6a8b1b76e2d399008d7d/crates/backend/src/error.rs#L620) `maps_uninstall_staging_contention`、[真实 Windows 集合包测试](https://github.com/ora-space/desktop/blob/06f59023a3e9243c185c6a8b1b76e2d399008d7d/crates/backend/src/plugin/operations/install_tests.rs#L1747) `pack_uninstall_continues_after_directory_contention` | Covered |
-  | 集合包卸载失败的外层诊断包含失败成员 ID | 尚无对外层诊断中成员 ID 的直接断言 | Missing |
+  | 集合包卸载失败的外层诊断包含失败成员 ID | [集合包占用回归](https://github.com/ora-space/desktop/blob/be2b7e47d86c7dbfc936c7cf9b6e781edc143631/crates/backend/src/plugin/operations/install_tests.rs#L1779) `pack_uninstall_continues_after_directory_contention`（仅 Windows，直接断言外层诊断包含实际失败的中间成员 ID） | Covered |
   | 失败保留日志和根记录，首成员保持移除，解除占用后只清理剩余成员与日志 | 同一真实 Windows 集合包测试 `pack_uninstall_continues_after_directory_contention` | Covered |
-  | 成员卸载失败后立即停止，后续可回收成员的包和所有权关系保持原状 | 尚无失败成员之后仍有可回收成员的直接测试 | Missing |
+  | 成员卸载失败后立即停止，后续可回收成员的包和所有权关系保持原状 | [同一三成员占用回归](https://github.com/ora-space/desktop/blob/be2b7e47d86c7dbfc936c7cf9b6e781edc143631/crates/backend/src/plugin/operations/install_tests.rs#L1779) `pack_uninstall_continues_after_directory_contention`（仅 Windows；中间成员失败时整份剩余账本、第三成员包目录和日志内容保持，解除占用后续跑清空） | Covered |
   | 前端展示占用和恢复提示，刷新剩余成员计划；断网阻止确认并提示原因，恢复后可继续卸载 | [前端操作回归](https://github.com/ora-space/desktop/blob/06f59023a3e9243c185c6a8b1b76e2d399008d7d/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L1053) `reports a Pack uninstall failure and refreshes the retry plan (offline: %s)` 的在线与断网输入 | Covered |
-  | 卸载失败后在线刷新期间，即使仍显示旧计划也禁止确认 | 尚无在旧计划仍显示时挂起在线刷新请求并断言确认按钮禁用的直接测试 | Missing |
+  | 卸载失败后在线刷新期间，即使仍显示旧计划也禁止确认 | [独立确认组件回归](https://github.com/ora-space/desktop/blob/be2b7e47d86c7dbfc936c7cf9b6e781edc143631/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L1219) `blocks a cached Pack uninstall plan during online refresh with no active uninstall`（`busy=false` 且无在途 mutation，旧计划请求重取挂起时按钮禁用，刷新后只呈现剩余成员）；另有[半卸载后的在线及断网操作回归](https://github.com/ora-space/desktop/blob/be2b7e47d86c7dbfc936c7cf9b6e781edc143631/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L1084) | Covered |
 - **决策依据**：卸载决策 D2、D3、不变量 5、6；[Pack 前端呈现决策](../../../../decisions/desktop/plugin/extension-pack/20260916-pack-frontend-presentation.md) D3、不变量 4。
 
 ## An already-missing managed member is reconciled before notification
