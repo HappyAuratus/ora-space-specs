@@ -15,7 +15,7 @@ status: approved
 | [脚本运行节点](20261208-script-execution-node.md) D4 | 修改 | 失败续跑确认范围按实际重算范围，文件正文按选定回滚方案取得。启动、整次重启与派发确认仍沿用 D4。 |
 | [脚本配置编辑](20261216-debug-script-configuration.md) | 继承 | 取续跑后有效的脚本配置，保持调试修订与发布快照的配置选择规则。 |
 | [快照切换时保留已处理失败](20261217-snapshot-resume-handled-failures.md) | 继承 | 以调度引擎的续跑范围和保留行判定界定待派发位置。 |
-| [续跑依赖预检范围](https://github.com/ora-space/specs/pull/471) | 继承 | 脚本确认与依赖预检使用同一份恢复计划及可能派发集合，后合并的 ADR 将链接改为正式相对路径并补齐继承关系。 |
+| [续跑依赖预检范围](20261218-resume-dependency-preflight-scope.md) | 继承 | 脚本确认与依赖预检使用同一份恢复计划及可能派发集合。 |
 
 ## D1 续跑确认范围来自调度引擎
 
