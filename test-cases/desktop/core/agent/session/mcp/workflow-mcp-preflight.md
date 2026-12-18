@@ -54,7 +54,7 @@
 ### 必须成立
 
 - 在回滚（checkpoint 恢复）或任何 worktree 改动之前，从目标图的仍可能派发节点解析所需 Skill，检查启用的 MCP。
-- 目标图缺少 MCP 时返回 `workflow_mcp_not_found`，缺少 Skill 时返回对应的 Skill 错误。运行状态、已选快照及 worktree 内容与命令前一致。
+- 目标图中仍可能派发的节点缺少已启用的 MCP 时返回 `workflow_mcp_not_found`，缺少所需 Skill 时返回对应的 Skill 错误。运行状态、已选快照及 worktree 内容与命令前一致。
 - 仅旧快照含有缺失绑定时允许切换到满足依赖的目标快照。
 
 ### 禁止结果
