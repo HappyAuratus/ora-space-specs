@@ -4,6 +4,8 @@ status: implemented
 
 # Workflow 市场导入、依赖报告与卸载保留及来源提示
 
+> 历史决策：D4 中卸载依赖检查排除 Agent 插件的边界已由[统一工作流资产移除影响检查](20261218-asset-removal-impact.md)修改。后续规则覆盖 Agent、MCP、插件和本地 Skill，并提示活跃运行。
+
 > 历史决策：后续[市场工作流冲突恢复决策](20261124-marketplace-workflow-conflict-recovery.md)记录了 D1–D4 中来源重判、重装恢复与报告触发条件的修改，具体适用规则见该文的状态及「继承与修改」。
 >
 > 历史决策：D4 中依赖报告的 Skill 判定、卸载检查里 Skill 的身份边界与警告措辞，以及「本决策未解决的问题」中卸载警告与运行时一致的 Skill 匹配，已由[工作流 Skill 绑定改存 Catalog ID](20261126-workflow-skill-binding-by-catalog-id.md)修改，具体适用规则见该文的状态及「继承与修改」。

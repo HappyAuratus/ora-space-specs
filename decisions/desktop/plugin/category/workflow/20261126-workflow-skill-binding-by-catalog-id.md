@@ -4,6 +4,8 @@ status: implemented
 
 # 工作流 Skill 绑定改存 Catalog ID，依赖报告与卸载检查按运行时解析判定
 
+> 历史决策：D3 中 Agent 插件不检查和本地 Skill 删除沿用现有行为的边界已由[统一工作流资产移除影响检查](20261218-asset-removal-impact.md)修改；Skill 解析身份规则继承。
+
 > 历史决策：D4 第 1 条的裸名称导出，以及 D2 中 `local:` 引用的解析、展示和缺失处理，已由
 > [导出工作流时本地 Skill 写成 `local:<名称>`](20261216-portable-local-skill-reference.md) 修改，以后者为准。
 
