@@ -4,7 +4,7 @@ status: implemented
 
 # 工作流派发前拒绝缺失的已选 MCP
 
-> 后续决策：[工作流续跑按仍可能派发的节点检查依赖](../../../workflow/20261218-resume-dependency-preflight-scope.md)（approved）修改 D1、D3 的续跑范围；启动与重启仍使用本决策的整图门禁。
+> 历史决策：[工作流续跑按仍可能派发的节点检查依赖](../../../workflow/20261218-resume-dependency-preflight-scope.md)（approved）修改 D1、D3 的续跑范围；启动与重启仍使用本决策的整图门禁。
 
 > 历史决策：D3 与“继承与修改”中提到的 Skill 物化规则已由[Skill 按存储路径以会话清单交给 Agent](../skill/0-skill-catalog-from-storage-paths.md)（`implemented`）D8 修改：Skill 依赖检查改为 skill ID 能在 Catalog 中解析、且存储路径下的 `SKILL.md` 存在；D3 链接的 Plugin Skill Source 决策已改为 `superseded`。MCP 预检与检查顺序不变。
 
