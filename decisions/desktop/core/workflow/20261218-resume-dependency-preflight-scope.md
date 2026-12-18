@@ -16,7 +16,7 @@ Desktop 从失败或取消状态续跑时，依据目标冻结图和引擎的恢
 | [Skill 按存储路径以会话清单交给 Agent](../agent/session/skill/0-skill-catalog-from-storage-paths.md) D8 | 修改范围，继承身份规则 | 对仍可能派发节点验证可用性；同快照时已冻结精确 ID 不得回退到同名 Skill；换快照按目标图冻结需要新派发的绑定 |
 | [脚本执行节点](20261208-script-execution-node.md) D6 | 修改范围 | 续跑解释器探测使用相同的派发范围，启动仍扫描整图 |
 | [快照切换续跑时已处理失败的保留边界](20261217-snapshot-resume-handled-failures.md) D1、D2 | 继承 | 预检及实际续跑共用恢复清除规划、读取同一组依据，提交事务拒绝过时计划 |
-| [失败续跑按目标图、重算范围和回滚计划确认外部脚本](20261218-failure-resume-script-confirmation.md) | 继承 | 依赖预检和外部脚本确认共用同一份恢复计划及可能派发集合 |
+| [失败续跑按目标图、重算范围和回滚计划确认外部脚本](20261218-failure-resume-script-confirmation.md) | 独立决策，已批准 | 当前外部脚本确认仍检查目标整图。按该决策落地后，脚本确认与依赖预检共用同一份恢复计划及可能派发集合。 |
 | [运行内局部调试](20261124-debug-from-selected-execution.md) | 继承并补充 | 既有局部调试预检范围和修订边界沿用；本决策引入的尚未冻结 Skill 在相关节点再次派发前由调试确认协调器补齐冻结 |
 | [工作流删除后历史运行只读归档](20261217-workflow-delete-read-only-run-archive.md) | 继承 | 归档运行仍在依赖检查前拒绝续跑 |
 
@@ -32,7 +32,7 @@ Desktop 从失败或取消状态续跑时，依据目标冻结图和引擎的恢
 
 ### D2：维持拒绝时的原状态
 
-检查在 worktree 回滚、快照切换和新派发之前执行。缺失时复用现有错误码和节点身份，原运行状态、快照及 worktree 均保持不变。提交事务核对与快照切换续跑 D2 一致的规划依据，提交时实际可能派发集合与预检集合完全一致。若依据或范围变化，回滚前后均拒绝本次提交并返回 `snapshot_resume_changed`，不得启动调度。既有工作区回滚发生在数据库提交前，事务拒绝时的文件恢复沿用快照切换续跑的 checkpoint 协议。当前拒绝响应不附带 checkpoint。派发时的最终检查覆盖预检后环境变化。外部脚本确认由[脚本确认的恢复规则](20261218-failure-resume-script-confirmation.md)另行约束。
+检查在 worktree 回滚、快照切换和新派发之前执行。缺失时复用现有错误码和节点身份，原运行状态、快照及 worktree 均保持不变。提交事务核对与快照切换续跑 D2 一致的规划依据，提交时实际可能派发集合与预检集合完全一致。若依据或范围变化，回滚前后均拒绝本次提交，不得启动调度。公开错误码为 `workflow_snapshot_incompatible_with_resume`，其 `params.reason` 为 `snapshot_resume_changed`。既有工作区回滚发生在数据库提交前，事务拒绝时的文件恢复沿用快照切换续跑的 checkpoint 协议。当前拒绝响应不附带 checkpoint。派发时的最终检查覆盖预检后环境变化。外部脚本确认由[脚本确认的恢复规则](20261218-failure-resume-script-confirmation.md)另行约束。
 
 ## 不变量
 
