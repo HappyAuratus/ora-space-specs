@@ -12,7 +12,7 @@
 
 ### 必须成立
 
-- 已启用绑定对应的插件缺失、包无效或未提供 MCP 时，调度命令返回 `workflow_mcp_not_found`，可定位节点与 MCP，状态不变。启动与重启检查包括未命中的条件分支和循环体在内的整图；续跑检查按 [恢复范围决策](../../../../../../decisions/desktop/core/workflow/20261218-resume-dependency-preflight-scope.md) 收窄，仍可能派发的节点继续受检查。
+- 启动与重启检查包括未命中的条件分支和循环体在内的整图。续跑按 [恢复范围决策](../../../../../../decisions/desktop/core/workflow/20261218-resume-dependency-preflight-scope.md) 检查仍可能派发的节点。预检范围内的启用绑定对应的插件缺失、包无效或未提供 MCP 时，调度命令返回 `workflow_mcp_not_found`，可定位节点与 MCP，状态不变。
 - 未选择或禁用的绑定允许其插件缺失。运行期间卸载依赖后，重复 start 仍返回当前运行，restart 仍返回 `workflow_run_not_restartable`。
 - 配置不完整或 Agent 能力不足要在节点 session setup 报错；运行开始后卸载、或在预检和派发之间卸载，由后续 session setup 拒绝已选插件缺失。已有 Session 的恢复保持原选择并 fail closed。
 - 错误只含节点 id、节点标题和 MCP id；预检只读。
@@ -27,7 +27,7 @@
 | 决策与验证义务 | 主线直接证据或缺口 | 状态 |
 | --- | --- | --- |
 | D1：卸载已选 MCP 后 start 被拒，状态仍为 `Pending` | [移除后启动](https://github.com/ora-space/desktop/blob/cd1416f52291a5644bae515f6d346e72c0bc8c43/crates/backend/src/workflow/run/operations/precheck_tests.rs#L394)比较完整错误并重新读取 `Pending`；重装后同一运行可以启动 | `Covered` |
-| D1：同一 MCP 缺失阻止 restart 和保留快照 resume，原状态不变 | [取消后移除 MCP](https://github.com/ora-space/desktop/blob/cd1416f52291a5644bae515f6d346e72c0bc8c43/crates/backend/src/workflow/run/operations/precheck_tests.rs#L425)分别调用 restart 和保留快照的 resume，两次拒绝后运行记录完全相同；已成功运行的重启由 [已成功后 restart](https://github.com/ora-space/desktop/blob/cd1416f52291a5644bae515f6d346e72c0bc8c43/e2e/tests/desktop/core/session/tests/workflow_mcp.rs#L552)覆盖：被 `workflow_mcp_not_found` 拒绝，1 秒观察窗口内运行、节点详情、Session 行和新会话记录都与拒绝前相同 | `Covered` |
+| D1：同一可能派发节点的 MCP 缺失阻止 restart 和保留快照 resume，原状态不变 | [取消后移除 MCP](https://github.com/ora-space/desktop/blob/5302f3e530d60e7a7d8ee7bf9050a15bc7945380/crates/backend/src/workflow/run/operations/precheck_tests.rs#L454)分别调用 restart 和保留快照的 resume，两次拒绝后运行记录完全相同；已成功运行的重启由 [已成功后 restart](https://github.com/ora-space/desktop/blob/cd1416f52291a5644bae515f6d346e72c0bc8c43/e2e/tests/desktop/core/session/tests/workflow_mcp.rs#L552)覆盖：被 `workflow_mcp_not_found` 拒绝，1 秒观察窗口内运行、节点详情、Session 行和新会话记录都与拒绝前相同 | `Covered` |
 | D1：不可恢复的运行先按恢复资格拒绝，不先报依赖错误 | [恢复资格优先](https://github.com/ora-space/desktop/blob/cd1416f52291a5644bae515f6d346e72c0bc8c43/crates/backend/src/workflow/run/operations/precheck_tests.rs#L722)：`Pending` 运行同时缺 MCP 时，resume 返回 `workflow_run_not_resumable` 而非依赖错误，状态仍为 `Pending` | `Covered` |
 | D1：卸载后重复 start 和对 Running 的 restart 仍给出原结果 | [移除后重复命令](https://github.com/ora-space/desktop/blob/cd1416f52291a5644bae515f6d346e72c0bc8c43/crates/backend/src/workflow/run/operations/precheck_tests.rs#L620)断言再次 start 返回 `Running`，对该运行 restart 仍返回 `workflow_run_not_restartable` | `Covered` |
 | D1：启动检查整张图，忽略禁用绑定 | [禁用绑定时启动](https://github.com/ora-space/desktop/blob/cd1416f52291a5644bae515f6d346e72c0bc8c43/crates/backend/src/workflow/run/operations/precheck_tests.rs#L455)验证禁用绑定被跳过；[未命中的条件分支与不会进入的循环体](https://github.com/ora-space/desktop/blob/cd1416f52291a5644bae515f6d346e72c0bc8c43/e2e/tests/desktop/core/session/tests/workflow_mcp.rs#L461)里 `reviewer` 的启用 MCP 仍阻止 start，而依赖齐全时同一张图运行成功、`gate` 走 `else`，没有 `reviewer` 和 `loop` 的节点记录。分支与循环体的遍历只有 e2e 覆盖：`ora-backend` 的 precheck 用例在只查顶层节点时仍通过 | `Covered` |
@@ -59,7 +59,7 @@
 
 ### 禁止结果
 
-只查旧图、忽略新图中的启用绑定、先执行回滚再报依赖错误，或让被拒绝的运行进入 `Running`。
+只查旧图、忽略新图中仍可能派发节点的启用绑定、先执行回滚再报依赖错误，或让被拒绝的运行进入 `Running`。
 
 ### 验证义务与证据
 
