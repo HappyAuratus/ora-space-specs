@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 授权结果页：不要求网页会话，只读显示名，「打开 Ora」只唤起窗口
@@ -11,7 +11,7 @@ desktop 登录时，回环地址在换令牌落定后把浏览器 `302` 到 Clou
 [desktop Cloud 连接第一版](../../desktop/cloud-connection/20261121-first-version-loopback-login-and-host-held-token.md) 的规定，恢复暂停的 deep link 要在
 `cloud/login` 与 `desktop/cloud-connection` 两侧各写后续 ADR，本文是 `cloud/login` 这一侧。
 
-本 ADR 为 `approved`：owner 2026-12-10 在 ora-space/circus#1868 与 desktop 后续 ADR 一起批准，对应事项是 ora-space/circus#1867；owner 同意注册
+本 ADR 为 `implemented`（见“实现”）。批准记录：owner 2026-12-10 在 ora-space/circus#1868 与 desktop 后续 ADR 一起批准为 `approved`，对应事项是 ora-space/circus#1867；owner 同意注册
 `ora://open`，范围只限唤起主窗口。核心用例见 [登录与会话](../../../test-cases/cloud/login/login-and-sessions.md) 的 “The Desktop Sign-In Result Page Needs No Session And Changes Nothing”。它是 [登录与会话根决策](0-idaas-or-email-login-with-shared-web-and-desktop-sessions.md)（下称“A6”）
 D6 的后续，只新增一个网页路由，不改 A6 D6 的确认页、一次性授权码、换令牌和令牌规则。读取的版本为 cloud `09a0bdf6`。
 
@@ -55,6 +55,6 @@ D6 的后续，只新增一个网页路由，不改 A6 D6 的确认页、一次�
 3. 结果页和 `ora://open` 链接里都没有授权码、令牌或账号信息。
 4. A6 D6 的确认页、授权码与令牌规则不变。
 
-## 落地顺序
+## 实现
 
-与 desktop 后续 ADR 一起：已批准为 `approved` 并补了核心用例；frontend-v2 实现后，由落地运行改为 `implemented` 并登记证据。
+ora-space/cloud#463 实现，证据见核心用例。

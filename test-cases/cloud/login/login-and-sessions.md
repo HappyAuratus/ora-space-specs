@@ -174,6 +174,10 @@ desktop 令牌的三个用例（ora-space/circus#1084）读取的是合并后的
   显示名，`401` 或失败时只显示结果与本站主机名；`cancelled`、`failed` 不发请求；缺省或其他值按 `failed` 显示；只在 `signed-in`
   时显示指向固定地址 `ora://open` 的链接，不自动跳转；协议没注册时页面不报错，“回到 Ora 即可”照样显示。
 - 禁止结果：结果页发出写请求或签发任何东西；无会话时跳登录页；`ora://` 链接带参数；`cancelled` 或 `failed` 时出现「打开 Ora」。
-- 验证义务与证据：**Missing** — 待 frontend-v2 实现（ora-space/circus#1867）：结果页的路由与三种结果的渲染、有无会话两种情况、
-  `ora://open` 链接只在 `signed-in` 出现。
+- 验证义务与证据：**Covered** — frontend-v2 `src/features/desktop-authorize/done-page.test.tsx`：“names the account when the browser
+  still has its session”（`signed-in` 只读一次 `/me`，链接指向 `ora://open`）；“shows the sign-in without a name on 401 and never asks
+  to sign in”（无会话不跳登录页）；“shows the sign-in without a name when the server cannot be reached”；“falls back to the nameless
+  sentence when the display name is empty”；“shows result=%j without a request or an 打开 Ora link”（`cancelled`、`failed`、缺省、
+  其他值都不发请求、没有「打开 Ora」）。真实栈（2026-12-10，Linux，v2-server 托管 cloud `6d15980e` 构建的前端）：无会话直接打开
+  `?result=failed` 与 `?result=signed-in` 都没有跳登录页（ora-space/circus#1879）。
 - 决策依据：[desktop 授权结果页](../../../decisions/cloud/login/20261210-desktop-authorize-result-page.md) D1、D2，不变量 1–3；D6。

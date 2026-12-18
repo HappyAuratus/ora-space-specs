@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 登录体验：回调后送回 Cloud 结果页、回到前台与 `ora://open`、构建时默认 Cloud 地址、侧栏显示 Ora 账号
@@ -18,7 +18,7 @@ status: approved
 - 内网发行版装好后，Cloud 地址已经填好，用户只需点「登录」；
 - 登录后，侧栏左下角显示 Ora 显示名和所连的 Cloud。
 
-本 ADR 为 `approved`：owner 2026-12-10 在 ora-space/circus#1868 批准，对应事项是 ora-space/circus#1867；评审中 owner 同意注册 `ora://open`，范围只限唤起主窗口（D6），头像先用首字母（见“头像”）。核心用例见 [宿主连接、回调与本地独立](../../../test-cases/desktop/cloud-connection/host-connection-and-session.md)。Cloud 一侧的结果页与 `ora://open` 按钮另写在 [cloud/login 的后续 ADR](../../cloud/login/20261210-desktop-authorize-result-page.md)。它是第一版 ADR 的后续 ADR；第一版 ADR 是 [宿主连接根决策](0-host-owned-cloud-connection-and-session.md) 的后续，协议权威仍是 [A6](../../cloud/login/0-idaas-or-email-login-with-shared-web-and-desktop-sessions.md) D6。读取的版本为 desktop `5fe5f83e`、cloud `09a0bdf6`。
+本 ADR 为 `implemented`（见“实现”）。批准记录：owner 2026-12-10 在 ora-space/circus#1868 批准为 `approved`，对应事项是 ora-space/circus#1867；评审中 owner 同意注册 `ora://open`，范围只限唤起主窗口（D6），头像先用首字母（见“头像”）。核心用例见 [宿主连接、回调与本地独立](../../../test-cases/desktop/cloud-connection/host-connection-and-session.md)。Cloud 一侧的结果页与 `ora://open` 按钮另写在 [cloud/login 的后续 ADR](../../cloud/login/20261210-desktop-authorize-result-page.md)。它是第一版 ADR 的后续 ADR；第一版 ADR 是 [宿主连接根决策](0-host-owned-cloud-connection-and-session.md) 的后续，协议权威仍是 [A6](../../cloud/login/0-idaas-or-email-login-with-shared-web-and-desktop-sessions.md) D6。读取的版本为 desktop `5fe5f83e`、cloud `09a0bdf6`。
 
 ## 继承与修改
 
@@ -77,6 +77,7 @@ status: approved
 - 构建时可以提供一个默认 Cloud 地址（构建变量），按 D1 规范化；无效时忽略并记日志。
 - 默认地址只在本地配置里**从没有过** Cloud 地址时生效。生效的那一刻，宿主把它写进本地配置；从此它就是用户的设置，与用户自己填的没有区别，之后启动不再读构建变量。所以：
   - 用户改过或清空过地址，默认地址不再生效（宿主区分“从没设置”与“清空了”）；
+  - 例外：在本 ADR 之前的版本里清空地址删的是这一项，升级后读作“从没设置”，会采用一次默认地址。清空时令牌已经吊销，不会被丢下，且只有内网构建带默认地址，所以接受。
   - 升级到默认地址不同的版本，已生效的地址不变，旧地址的令牌也不会被悄悄丢在安全存储里；要换到新地址，用户在设置里改，走第一版 D1 的改地址流程（先取消、再删除并尽力吊销旧令牌）。
 - 默认地址只省去填写这一步，不会自动登录：令牌仍然要用户在浏览器里授权。
 - 源码里不写任何部署的地址。desktop 仓库是公开的，公开 CI（`desktop-build.yml`）的 artifact 和 Release 都能被任何人下载，地址能从二进制里读出来，所以：带默认地址的安装包只由内网发行流程构建和分发；公开的 artifact 和 Release 一律不带默认地址，公开 CI 也不配置这个变量。
@@ -141,11 +142,6 @@ owner 2026-12-10 定：先用首字母（名字的第一个字，例如“张”
 - **用 `ora://` 回传授权码（deep link 回调）**：要处理任意网页和本机程序都能触发的输入，第一版放弃它的理由仍然成立；唤起窗口不需要它。
 - **侧栏直接显示 IDaaS 头像**：前端去拉内网图片，要么绕开宿主持令牌的规则，要么要处理跨域和鉴权，所以等 #1292 后单独决定。
 
-## 落地顺序
+## 实现
 
-1. 本 ADR 经 owner 批准为 `approved`，核心用例已补（证据为 Missing，由实现运行登记）。
-2. 实现运行：
-   - cloud：frontend-v2 加结果页；
-   - desktop：D1–D6；
-   - 发行流程：内网发行构建提供默认地址的构建变量，公开 CI 不配置。
-3. 实现合并、验证后，由落地运行把本文改为 `implemented`，并登记证据。
+ora-space/desktop#923（D1–D6）与 ora-space/cloud#463（结果页）实现，证据见核心用例。D5 按“实现期间修改”一节落地。内网发行构建设置 `ORA_DEFAULT_CLOUD_SERVER` 由内部发行流程负责，不在公开仓库。
