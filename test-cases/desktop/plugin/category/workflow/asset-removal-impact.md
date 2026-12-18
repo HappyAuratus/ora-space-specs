@@ -1,7 +1,6 @@
 # 工作流资产移除影响检查
 
-决策依据：[统一工作流资产移除影响检查](../../../../../decisions/desktop/plugin/category/workflow/20261218-asset-removal-impact.md)（`approved`）。
-验证义务在代码合并及证据登记前均保持 `Missing`。
+决策依据：[统一工作流资产移除影响检查](../../../../../decisions/desktop/plugin/category/workflow/20261218-asset-removal-impact.md)（`implemented`）。
 
 ## Asset Removal Must Identify Workflows By Actual Removal Targets
 
@@ -37,10 +36,10 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| Agent 插件 ID 匹配、草稿与发布快照合并去重 | 待落地 | `Missing` |
-| 本地与插件 Skill 按 Catalog ID 及现有解析规则识别影响 | 待落地 | `Missing` |
-| Pack 实际移除成员与保留副本的边界 | 待落地 | `Missing` |
-| 所有确认入口显示正确的依赖警告及失败时机 | 待落地 | `Missing` |
+| Agent 插件 ID 匹配、草稿与发布快照合并去重 | [已发布快照的 Agent ID](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/workflow-dependency-impact.test.ts#L126)、[草稿与快照节点合并去重](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/workflow-dependency-impact.test.ts#L239) | `Covered` |
+| 本地与插件 Skill 按 Catalog ID 及现有解析规则识别影响 | [精确 ID、裸名称与插件引用](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/workflow-dependency-impact.test.ts#L560)、[禁用绑定排除](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/workflow-dependency-impact.test.ts#L605)、[仍有歧义的绑定](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/workflow-dependency-impact.test.ts#L677)、[本地 Skill 删除静态警告](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/atoms-settings.test.tsx#L159) | `Covered` |
+| Pack 实际移除成员与保留副本的边界 | [仅显示实际移除成员的依赖与保留副本](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L3298)；已缺失及可选移除成员边界缺少直接断言 | `Partial` |
+| 所有确认入口显示正确的依赖警告及失败时机 | [管理页卸载](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L2486)、[详情页卸载](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L2561)、[Pack 卸载](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L3034)、[技能页插件卸载](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/atoms-settings.test.tsx#L386)、[本地 Skill 删除](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/atoms-settings.test.tsx#L159)；所有入口各资产失败时机无完整直接断言 | `Partial` |
 
 ### 决策依据
 
@@ -78,11 +77,11 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 后端按自身快照、冻结 Skill ID、插件 ID 匹配，覆盖本地 Skill/MCP/Agent | 待落地 | `Missing` |
-| Pending、Running、AwaitingInput、终态和软删除范围 | 待落地 | `Missing` |
-| 未知影响保留已确认警告，旧回执兼容，不回落已冻结 ID | 待落地 | `Missing` |
-| 单插件、Pack、删除本地 Skill 确认显示活跃运行，检查完成后保留继续入口 | 待落地 | `Missing` |
-| 运行状态或实际移除目标发生变化时刷新检查 | 待落地 | `Missing` |
+| 后端按自身快照、冻结 Skill ID、插件 ID 匹配，覆盖本地 Skill/MCP/Agent | [冻结快照及 Skill 身份](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/crates/backend/src/workflow/run/operations/precheck_tests.rs#L47)、[规范 Agent ID](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/crates/backend/src/workflow/run/operations/precheck_tests.rs#L109)、[MCP 与本地 Skill](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/crates/backend/src/workflow/run/operations/precheck_tests.rs#L154) | `Covered` |
+| Pending、Running、AwaitingInput、终态和软删除范围 | [Pending 与 Cancelled](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/crates/backend/src/workflow/run/operations/precheck_tests.rs#L47)、[Running](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/crates/backend/src/workflow/run/operations/precheck_tests.rs#L154)；AwaitingInput、其他终态和软删除缺少直接测试 | `Partial` |
+| 未知影响保留已确认警告，旧回执兼容，不回落已冻结 ID | [损坏 payload 与已确认影响](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/crates/backend/src/workflow/run/operations/precheck_tests.rs#L109)、[同名替代来源不回落](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/crates/backend/src/workflow/run/operations/precheck_tests.rs#L47)；无旧回执兼容路径的直接断言 | `Partial` |
+| 单插件、Pack、删除本地 Skill 确认显示活跃运行，检查完成后保留继续入口 | [Pack 活跃运行提示](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L3298)、[本地 Skill 活跃提示及确认入口](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/atoms-settings.test.tsx#L159)、[目录失败仍可明确确认](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/plugins-settings.test.tsx#L2806)；单插件活跃运行缺少直接界面测试 | `Partial` |
+| 运行状态或实际移除目标发生变化时刷新检查 | [运行查询失效后刷新并保留已确认警告](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/use-workflow-uninstall-impact.test.ts#L65)、[精确删除目标](https://github.com/ora-space/desktop/blob/13116e0ac6a2dda9a7291d2dbf45f062e4228d2f/packages/app-shell/src/features/settings/use-workflow-uninstall-impact.test.ts#L41)；目标切换与实际运行事件缺少直接测试 | `Partial` |
 
 ### 决策依据
 
