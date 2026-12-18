@@ -101,7 +101,7 @@
 | --- | --- | --- |
 | 软删工作流同事务软删草稿与未引用快照，同时保持被未删除运行引用的快照为 `is_deleted = 0`（对详情与 v3 降级闸门仍可见） | `workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted`（同事务草稿与共享快照直接证据；未引用的其他发布版本及 v3 闸门专项待补） | Partial |
 | 多条运行共享同一快照时，删除前序运行保持快照 `is_deleted = 0`，单删最后一条引用运行同事务软删父工作流已删的孤儿快照 | `workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted` | Covered |
-| 级联删除运行（含父工作流已软删场景）同事务回收不再被引用的孤儿快照；父工作流未删时不误删快照 | —（级联删除孤儿快照的归档专项仍待直接证据） | Missing |
+| 级联删除运行（含父工作流已软删场景）同事务回收不再被引用的孤儿快照；父工作流未删时不误删快照 | `project_cascade_reclaims_last_archived_frozen_snapshot`（真实项目级联删除最后一条归档引用并软删快照；父工作流仍存活时的级联保留、工作区/任务级联等专项待补） | Partial |
 
 ### 决策依据
 
