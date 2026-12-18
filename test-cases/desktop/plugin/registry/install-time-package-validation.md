@@ -269,9 +269,9 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 下载校验后、提交前仅隔离确定无效的目标/高版本并成功提交；有效版本与非版本文件不受影响 | 待实现补充 | `Missing` |
-| `UnsupportedResolver` 与非 `NotFound` I/O 不可读返回独立公开错误码、拒绝移走且不可读解除后可重试 | 待实现补充 | `Missing` |
-| 三个安装入口与集合包前端失败反馈均透出具体本地化原因 | 待实现补充 | `Missing` |
+| 下载校验后、提交前仅隔离确定无效的目标/高版本并成功提交；有效版本与非版本文件不受影响 | `crates/plugin-manager/src/install.rs` `reinstall_replaces_only_proven_corrupt_blocking_versions`、`reinstall_reuses_a_valid_target_hidden_by_a_corrupt_release` | `Covered` |
+| `UnsupportedResolver` 与非 `NotFound` I/O 不可读返回独立公开错误码、拒绝移走且不可读解除后可重试 | `crates/plugin-manager/src/install.rs` `reinstall_does_not_move_a_higher_unsupported_version`、`reinstall_preserves_temporarily_unreadable_packages`（后者 Windows）；`crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_retries_after_a_member_manifest_becomes_readable`（Windows）；市场安装公开错误映射缺直接证据 | `Partial` |
+| 三个安装入口与集合包前端失败反馈均透出具体本地化原因 | `packages/app-shell/src/i18n/contract-error.test.ts` `covers every generated public code in Chinese and English with valid interpolation`；`packages/app-shell/src/features/settings/plugins-settings.test.tsx` `reports a Pack member failure with an error toast`；三个入口错误映射与具体原因的完整组合待验证 | `Partial` |
 
 ### 决策依据
 
@@ -307,8 +307,8 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 移动失败保原状、隔离后提交失败不搬回坏包且重试成功、提交后清扫失败不改结果 | 待实现补充 | `Missing` |
-| 宿主经 `PluginApi::open` 启动时仅清扫 `.corrupt-staging/` 历史隔离项，失败记告警不越界 | 待实现补充 | `Missing` |
+| 移动失败保原状、隔离后提交失败不搬回坏包且重试成功、提交后清扫失败不改结果 | `crates/plugin-manager/src/install.rs` `failed_recovery_keeps_quarantine_until_sweep_and_allows_retry`；移动失败及清扫失败的注入尚缺 | `Partial` |
+| 宿主经 `PluginApi::open` 启动时仅清扫 `.corrupt-staging/` 历史隔离项，失败记告警不越界 | `crates/plugin-manager/src/install.rs` `failed_recovery_keeps_quarantine_until_sweep_and_allows_retry`；存储层清扫有证据，真实宿主启动及失败告警待验证 | `Partial` |
 
 ### 决策依据
 
@@ -342,8 +342,8 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 旧版本清理失败记告警且更新仍完成收尾与 Hook `init` | 待实现补充 | `Missing` |
-| Skill 投影同步失败后仍刷新快照再报告投影失败 | 待实现补充 | `Missing` |
+| 旧版本清理失败记告警且更新仍完成收尾与 Hook `init` | `crates/backend/src/plugin/operations/install_tests.rs` `update_converges_after_old_version_cleanup_failure`（Windows，Skill 更新已验证；告警和 Hook init 尚缺直接证据） | `Partial` |
+| Skill 投影同步失败后仍刷新快照再报告投影失败 | `crates/backend/src/plugin/operations/install_tests.rs` `update_converges_after_projection_failure` | `Covered` |
 
 ### 决策依据
 
@@ -379,8 +379,8 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 真实 `DenoPluginRuntime` / `PluginProcessHost` 下扫描不阻塞快照写入，待停止句柄按次真实重试且与同 ID 新实例独立 | 待实现补充 | `Missing` |
-| 卸载或回滚同 ID 插件前先处理待停止句柄，仍未退出时中止删除目录与日志 | 待实现补充 | `Missing` |
+| 真实 `DenoPluginRuntime` / `PluginProcessHost` 下扫描不阻塞快照写入，待停止句柄按次真实重试且与同 ID 新实例独立 | `crates/plugin-lifecycle/src/childprocess_tests.rs` `deno_runtime_stop_retries_host_child_cleanup`、`kill_all_retries_an_unconfirmed_child`；`crates/plugin-lifecycle/src/tests.rs` `scan_retries_unconfirmed_shutdown_without_stopping_a_reinstalled_generation`；真实 Deno 与独立重装扫描分别验证 | `Partial` |
+| 卸载或回滚同 ID 插件前先处理待停止句柄，仍未退出时中止删除目录与日志 | `crates/plugin-lifecycle/src/tests.rs` `repeated_uninstall_refuses_to_remove_a_runtime_with_live_host_children`；回滚入口与日志删除仍缺直接证据 | `Partial` |
 
 ### 决策依据
 
@@ -414,8 +414,8 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 7 个公开变更入口（含 `initialize_hook` 期间）并发竞争立即返回 `plugin_operation_busy` 且零副作用，释放后可重试 | 待实现补充 | `Missing` |
-| 前端对 `plugin_operation_busy` 展示明确本地化忙碌提示 | 待实现补充 | `Missing` |
+| 7 个公开变更入口（含 `initialize_hook` 期间）并发竞争立即返回 `plugin_operation_busy` 且零副作用，释放后可重试 | `crates/backend/src/plugin/operations/install_tests.rs` `plugin_mutations_reject_contention_before_planning`；持锁入口竞争已验证，真实 Hook 运行中竞争待验证 | `Partial` |
+| 前端对 `plugin_operation_busy` 展示明确本地化忙碌提示 | `packages/app-shell/src/i18n/contract-error.test.ts` `explains a competing plugin mutation in %s`（中英文翻译，真实 toast 展示待验证） | `Partial` |
 
 ### 决策依据
 

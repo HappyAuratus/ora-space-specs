@@ -119,9 +119,9 @@
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
-  | 缺失、空目录与确定无效成员进入 `already_missing` 并零文件操作 | 待实现补充 | Missing |
-  | 投影失败保留关系并停止，快照变化时仍发通知，重试成功清理投影并释放关系 | 待实现补充 | Missing |
-  | 释放关系前刷新快照并清理 Skill 投影，完成后发布 `plugin_status_changed` 且公开查询读到新状态 | 待实现补充 | Missing |
+  | 缺失、空目录与确定无效成员进入 `already_missing` 并零文件操作 | `crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_completes_when_a_managed_member_is_already_missing`、`pack_uninstall_distinguishes_unsupported_from_confirmed_invalid`；空目录缺少直接测试 | Partial |
+  | 投影失败保留关系并停止，快照变化时仍发通知，重试成功清理投影并释放关系 | `crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_completes_when_a_managed_member_is_already_missing`；失败通知顺序尚缺直接证据 | Partial |
+  | 释放关系前刷新快照并清理 Skill 投影，完成后发布 `plugin_status_changed` 且公开查询读到新状态 | `crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_completes_when_a_managed_member_is_already_missing`；公开查询收敛已验证，跨窗口通知顺序待验证 | Partial |
 - **决策依据**：[插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D1、D3、不变量 3；卸载决策不变量 4。
 
 ## An unreadable or unsupported-resolver managed member blocks uninstall planning without cleanup
@@ -136,9 +136,9 @@
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
-  | 持有回收资格的成员不可读时返回带成员 ID 的可重试错误且无副作用，解除后可重试 | 待实现补充 | Missing |
-  | 持有回收资格的成员命中 `UnsupportedResolver` 时返回带成员 ID 的版本不支持错误（不提示重试）且无副作用 | 待实现补充 | Missing |
-  | `pre_existing` 成员不可读或 `UnsupportedResolver` 不阻断集合包卸载 | 待实现补充 | Missing |
+  | 持有回收资格的成员不可读时返回带成员 ID 的可重试错误且无副作用，解除后可重试 | `crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_retries_after_a_member_manifest_becomes_readable`（Windows，清单共享冲突；其他贡献读取边界待验证） | Partial |
+  | 持有回收资格的成员命中 `UnsupportedResolver` 时返回带成员 ID 的版本不支持错误（不提示重试）且无副作用 | `crates/backend/src/plugin/operations/install_tests.rs` `pack_uninstall_distinguishes_unsupported_from_confirmed_invalid`；`packages/app-shell/src/i18n/contract-error.test.ts` `covers every generated public code in Chinese and English with valid interpolation`；未直接断言错误参数及不提示重试 | Partial |
+  | `pre_existing` 成员不可读或 `UnsupportedResolver` 不阻断集合包卸载 | 尚无直接证据 | Missing |
 - **决策依据**：[插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D1、D3、不变量 1。
 
 ## Explicit uninstall clears orphaned skills before notification
@@ -153,7 +153,7 @@
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
-  | 快照未命中与快照命中但目录已缺失/空目录时显式卸载均能按 `data_disposition` 完成清理并刷新快照 | 待实现补充 | Missing |
-  | 显式单插件卸载不受不可读与 `UnsupportedResolver` 阻断 | 待实现补充 | Missing |
-  | `plugin_status_changed` 在 `remove_plugin_skills` 尝试后发布，清理失败时仍发布且不自锁 | 待实现补充 | Missing |
+  | 快照未命中与快照命中但目录已缺失/空目录时显式卸载均能按 `data_disposition` 完成清理并刷新快照 | `crates/plugin-lifecycle/src/log_directory_tests.rs` `uninstall_reconciles_an_externally_removed_package`；空目录和 Backend 孤儿投影入口仍待验证 | Partial |
+  | 显式单插件卸载不受不可读与 `UnsupportedResolver` 阻断 | 尚无直接证据 | Missing |
+  | `plugin_status_changed` 在 `remove_plugin_skills` 尝试后发布，清理失败时仍发布且不自锁 | `crates/plugin-lifecycle/src/tests.rs` `uninstalls_running_plugin_after_stopping_it`；失败时通知尚缺直接证据 | Partial |
 - **决策依据**：[插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D3、不变量 5。
