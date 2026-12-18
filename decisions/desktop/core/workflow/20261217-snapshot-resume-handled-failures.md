@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 切换发布快照时按续跑后保留的已处理失败校验
