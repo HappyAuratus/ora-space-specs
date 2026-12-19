@@ -26,8 +26,8 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 保留成功上游的缺失入口不阻断续跑；仍可能派发的缺失入口拒绝 | — | Missing |
-| 复合区域、待重放 foreach、未派发分支使用统一范围，换快照采用新修订基线 | — | Missing |
+| 保留成功上游的缺失入口不阻断续跑；仍可能派发的缺失入口拒绝 | [keep_resume_ignores_missing_retained_upstream_entry](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L201) | Covered |
+| 复合区域、待重放 foreach、未派发分支使用统一范围，换快照采用新修订基线 | [snapshot_switch_resume_preserves_unconfirmed_changed_inline_prefix](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1145)（快照切换保留前缀）；[续跑依赖预检范围核心用例](resume-dependency-preflight-scope.md) 的恢复计划投影；尚缺回滚确认与待重放 foreach、未派发分支的组合直接证据 | Partial |
 
 ### 决策依据
 
@@ -55,9 +55,9 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 三种模式预览的文件正文来自实际预期恢复结果，且预览无工作区副作用 | — | Missing |
-| 重叠路径恢复顺序正确；不存在、未跟踪及被忽略入口符合恢复语义 | — | Missing |
-| 正文及指纹取同一份字节，异常编码或过大文件拒绝 | — | Missing |
+| 三种模式预览的文件正文来自实际预期恢复结果，且预览无工作区副作用 | [keep_resume_ignores_missing_retained_upstream_entry](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L201)、[rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L18)（Checkpoint 和 NodeFiles）；Git 索引中的属性可能改变实际恢复字节，回滚中间符号链接也存在未覆盖路径。实际派发仍校验真实字节；这两种情况下，准入前识别并拒绝尚待补齐；子目录工作区、断链目标恢复、预检期间新文件清单变化、过滤器超时/诊断输出上限仍有边界待直接验证 | Partial |
+| 重叠路径恢复顺序正确；不存在、未跟踪及被忽略入口符合恢复语义 | [rollback_script_sources_follow_restore_order_and_unchanged_paths](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/rollback_content_tests.rs#L43) | Covered |
+| 正文及指纹取同一份字节，异常编码或过大文件拒绝 | [rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L18)；既有脚本确认编码/大小证据见 [script-node.md](script-node.md)，尚缺恢复内容异常编码及超限的直接组合测试 | Partial |
 
 ### 决策依据
 
@@ -75,7 +75,7 @@
 
 ### 必须成立
 
-准入拒绝旧确认时不写预回滚引用、不改工作区、不切换快照或调度。事务核对实际派发集合不得扩大到未经确认的范围，过时时数据库保持提交前状态并按预回滚检查点规则恢复工作区。派发继续校验实际入口字节，并使用同次读取的私有副本执行。
+准入拒绝旧确认时不写预回滚引用、不改工作区、不切换快照或调度。事务核对实际派发集合不得扩大到未经确认的范围，过时时数据库保持提交前状态，已有预回滚检查点保留，工作区可能已回滚。错误响应及用户显式恢复由独立检查点恢复能力承接。派发继续校验实际入口字节，并使用同次读取的私有副本执行。
 
 ### 禁止结果
 
@@ -85,9 +85,9 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 目标快照、回滚选择、脚本内容或配置变化使旧确认失效，副作用前拒绝 | — | Missing |
-| 提交时恢复依据过时则拒绝未经确认的派发，数据库和预回滚引用符合事务边界 | — | Missing |
-| 确认一致则按所选方案恢复，实际派发验证并执行同次读取的入口字节 | — | Missing |
+| 目标快照、回滚选择、脚本内容或配置变化使旧确认失效，副作用前拒绝 | [rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L18)、[resume_from_failure_blocks_unconfirmed_script_and_succeeds_after_confirmation](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1269) | Covered |
+| 提交时恢复依据过时则拒绝未经确认的派发，数据库和预回滚引用符合事务边界 | [snapshot_resume_rejects_changed_run_snapshot_revision_and_payload](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L430)（原子提交过时拒绝）；[实际回滚后并发归档提交拒绝](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L760) 验证归档专用错误携带 checkpoint；其他错误附检查点及用户通用显式恢复能力待落地 | Partial |
+| 确认一致则按所选方案恢复，实际派发验证并执行同次读取的入口字节 | [rollback_resume_previews_restored_entry_and_rejects_stale_plan_before_writing](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L18)，实际派发私有字节快照的直接测试见 [script-node.md](script-node.md) | Covered |
 
 ### 决策依据
 
