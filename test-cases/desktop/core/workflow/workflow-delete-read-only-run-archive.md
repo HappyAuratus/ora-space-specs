@@ -35,7 +35,7 @@
 | 存在未软删的 `Pending`/`Running` 节点行、或未软删且经 `workflow_node_runs.session_id` 绑定的 `Running` 会话时阻止工作流删除 | `workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted` | Covered |
 | 存在未停稳调试操作（`stopping`，或 `stop_failed` 且 `released = 0`）时阻止工作流删除；栅栏已释放且无其他活跃条件时不阻止 | `workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted` | Covered |
 | 普通取消提交 `Cancelled` 与发布栅栏之间没有可删除窗口。纯脚本进程仍在等待退出或停止失败时，返回 `WorkflowActiveRuns` 且不修改工作流及关联记录。确认退出、释放栅栏且无其他拦截项后，重试删除成功 | `real_executor_cancel_fence_blocks_restart_resume_and_debug_during_stopping_and_stop_failed` | Covered |
-| 仅存在已停稳的 `Succeeded`/`Failed`/`Cancelled` 运行时允许软删工作流，且删除判定按 `wr.workflow_id = ?1` 生效 | `workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted`（已停稳成功运行直接验证；Failed/Cancelled 允许删除及多个工作流的归属隔离待补） | Partial |
+| 仅存在已停稳的 `Succeeded`/`Failed`/`Cancelled` 运行时允许软删工作流，且删除判定按 `wr.workflow_id = ?1` 生效 | `workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted`（已停稳成功运行直接验证；`archived_failed_run_refuses_both_rollback_modes_without_worktree_changes` 证明 Failed 可删除；Cancelled 及多个工作流归属隔离待补） | Partial |
 
 ### 决策依据
 
@@ -136,10 +136,10 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 删除先提交时，`create_run` 事务内 `WHERE EXISTS` 复查返回 `workflow_not_found`，其余执行/调试/确认入口事务内复查返回 `workflow_run_workflow_deleted` 且零状态推进 | `deleting_workflow_removes_script_confirmations`、`workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted`（归档后真实入口及创建/重启/确认仓储拒绝；全部事务竞态直接证据待补） | Partial |
-| 执行先进入活跃或未停稳状态时，并发工作流删除被 D1 门禁拦截并返回 `WorkflowActiveRuns` | `real_executor_cancel_fence_blocks_restart_resume_and_debug_during_stopping_and_stop_failed`（取消停稳窗口） | Partial |
+| 删除先提交时，`create_run` 事务内 `WHERE EXISTS` 复查返回 `workflow_not_found`，其余执行/调试/确认入口事务内复查返回 `workflow_run_workflow_deleted` 且零状态推进 | `deleting_workflow_removes_script_confirmations`、`workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted`（归档后真实入口、创建/重启/确认及 start/resume/debug preview/claim 仓储直接拒绝；`archive_after_rollback_reports_checkpoint_and_rejects_snapshot_commit` 验证实际快照提交事务拒绝；其余事务竞态直接证据待补） | Partial |
+| 执行先进入活跃或未停稳状态时，并发工作流删除被 D1 门禁拦截并返回 `WorkflowActiveRuns` | `real_executor_cancel_fence_blocks_restart_resume_and_debug_during_stopping_and_stop_failed`（取消停稳窗口）；`multiple_inflight_diagnoses_hold_workflow_deletion_gate_until_last_finishes`（诊断并发注册及释放） | Partial |
 | 已停稳终态运行的脚本确认先提交且无其他拦截条件时，工作流删除成功并在同一事务清理确认，归档运行和冻结快照保持可读 | `deleting_workflow_removes_script_confirmations` | Covered |
-| 带 worktree 回滚的恢复在父工作流已删时于回滚前拒绝且零 worktree 副作用；预检后并发删除导致事务内拒绝时，返回 `workflow_run_workflow_deleted` 并告知已生成的回滚检查点 | `deleting_workflow_removes_script_confirmations`（回滚前拒绝）；回滚后并发删除触发错误 checkpoint 的直接证据待补 | Partial |
+| 带 worktree 回滚的恢复在父工作流已删时于回滚前拒绝且零 worktree 副作用；预检后并发删除导致事务内拒绝时，返回 `workflow_run_workflow_deleted` 并告知已生成的回滚检查点 | `archived_failed_run_refuses_both_rollback_modes_without_worktree_changes`（真实 Failed，NodeFiles 与 Checkpoint 零副作用）、`archive_after_rollback_reports_checkpoint_and_rejects_snapshot_commit`（实际回滚后删除再提交，保留 checkpoint 及原运行/节点状态，含切换与保持快照） | Covered |
 
 ### 决策依据
 
