@@ -63,3 +63,4 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 不登记核心用例：它们尚未构成系统承诺，待各自后续 ADR 批准后随其义务登记。节点级错误策略的
 复合区域作用域最小切片（`FailurePropagation`）已随迭代节点决策落地，其用例在
 `iteration-node.md`；节点级失败路由的验证义务见上表，代表性实现证据按各项义务登记。
+| [debug-dispatch-scope.md](debug-dispatch-scope.md) | 局部调试共用可能派发范围、旧分支改道、复合重放、精确 Skill 原子冻结、旧预览兼容 |
