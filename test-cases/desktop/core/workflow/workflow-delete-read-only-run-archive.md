@@ -31,11 +31,11 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| `Pending`（含未启动）或 `Running` 运行阻止工作流删除并返回 `WorkflowActiveRuns` | — | Missing |
-| 存在未软删的 `Pending`/`Running` 节点行、或未软删且经 `workflow_node_runs.session_id` 绑定的 `Running` 会话时阻止工作流删除 | — | Missing |
-| 存在未停稳调试操作（`stopping`，或 `stop_failed` 且 `released = 0`）时阻止工作流删除；栅栏已释放且无其他活跃条件时不阻止 | — | Missing |
-| 普通取消提交 `Cancelled` 与发布栅栏之间没有可删除窗口。纯脚本进程仍在等待退出或停止失败时，返回 `WorkflowActiveRuns` 且不修改工作流及关联记录。确认退出、释放栅栏且无其他拦截项后，重试删除成功 | — | Missing |
-| 仅存在已停稳的 `Succeeded`/`Failed`/`Cancelled` 运行时允许软删工作流，且删除判定按 `wr.workflow_id = ?1` 生效 | — | Missing |
+| `Pending`（含未启动）或 `Running` 运行阻止工作流删除并返回 `WorkflowActiveRuns` | [workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L706) | Covered |
+| 存在未软删的 `Pending`/`Running` 节点行、或未软删且经 `workflow_node_runs.session_id` 绑定的 `Running` 会话时阻止工作流删除 | [workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L706) | Covered |
+| 存在未停稳调试操作（`stopping`，或 `stop_failed` 且 `released = 0`）时阻止工作流删除；栅栏已释放且无其他活跃条件时不阻止 | [workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L706) | Covered |
+| 普通取消提交 `Cancelled` 与发布栅栏之间没有可删除窗口。纯脚本进程仍在等待退出或停止失败时，返回 `WorkflowActiveRuns` 且不修改工作流及关联记录。确认退出、释放栅栏且无其他拦截项后，重试删除成功 | [real_executor_cancel_fence_blocks_restart_resume_and_debug_during_stopping_and_stop_failed](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_engine_tests.rs#L1904) | Covered |
+| 仅存在已停稳的 `Succeeded`/`Failed`/`Cancelled` 运行时允许软删工作流，且删除判定按 `wr.workflow_id = ?1` 生效 | [workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L706)（已停稳成功运行直接验证；[archived_failed_run_refuses_both_rollback_modes_without_worktree_changes](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1561) 证明 Failed 可删除；Cancelled 及多个工作流归属隔离待补） | Partial |
 
 ### 决策依据
 
@@ -66,10 +66,12 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 归档运行仍可读取摘要、详情和冻结快照图，摘要与详情均返回 `workflowDeleted = true`，并允许删除 | — | Missing |
-| 新建运行返回 `workflow_not_found`；start、restart、resume（含恢复预览）、调试预览/提交与脚本确认写入均返回 `workflow_run_workflow_deleted`，优先于 MCP/Skill 预检且零状态变更 | — | Missing |
-| 项目运行侧栏继续展示归档运行并标注「工作流已删除」，删除工作流成功后失效运行相关查询 | — | Missing |
-| 运行详情页对 `workflowDeleted = true` 隐藏恢复、再次运行和调试入口，并对 `Failed`/`Cancelled` 跳过自动恢复预览；`WorkflowActiveRuns` 与删除确认中英文文案准确 | — | Missing |
+| 归档运行仍可读取摘要、详情和冻结快照图，摘要与详情均返回 `workflowDeleted = true`，并允许删除 | [workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L706)、[deleting_workflow_removes_script_confirmations](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1654) | Covered |
+| 新建运行返回 `workflow_not_found`；start、restart、resume（含恢复预览）、调试预览/提交与脚本确认写入均返回 `workflow_run_workflow_deleted`，优先于 MCP/Skill 预检且零状态变更 | [deleting_workflow_removes_script_confirmations](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1654) | Covered |
+| 归档运行允许改名，仅修改显示名称 | 改名专项直接证据待补 | Missing |
+| 归档运行的启动输入修改、AI 失败诊断与阻塞 Agent 重试均返回 `workflow_run_workflow_deleted`，保持历史不变 | [deleting_workflow_removes_script_confirmations](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1654) | Covered |
+| 项目运行侧栏继续展示归档运行并标注「工作流已删除」，删除工作流成功后失效运行相关查询 | [labels a stopped historical run whose workflow has been deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/packages/app-shell/src/features/workspace/workspace-sidebar.test.tsx#L1093)（直接侧栏证据）；删除工作流成功后的所有缓存失效路径待独立证明 | Partial |
+| 运行详情页对 `workflowDeleted = true` 隐藏恢复、再次运行和调试入口，并对 `Failed`/`Cancelled` 跳过自动恢复预览；`WorkflowActiveRuns` 与删除确认中英文文案准确 | [keeps archived failed runs readable without previewing recovery or offering execution](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2354)、[describes delete as a permanent workflow deletion](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L3861)（Failed 和中文文案直接验证；Cancelled 及双语独立验证待补） | Partial |
 
 ### 决策依据
 
@@ -99,9 +101,9 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 软删工作流同事务软删草稿与未引用快照，同时保持被未删除运行引用的快照为 `is_deleted = 0`（对详情与 v3 降级闸门仍可见） | — | Missing |
-| 多条运行共享同一快照时，删除前序运行保持快照 `is_deleted = 0`，单删最后一条引用运行同事务软删父工作流已删的孤儿快照 | — | Missing |
-| 级联删除运行（含父工作流已软删场景）同事务回收不再被引用的孤儿快照；父工作流未删时不误删快照 | — | Missing |
+| 软删工作流同事务软删草稿与未引用快照，同时保持被未删除运行引用的快照为 `is_deleted = 0`（对详情与 v3 降级闸门仍可见） | [workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L706)（同事务草稿与共享快照直接证据；未引用的其他发布版本及 v3 闸门专项待补） | Partial |
+| 多条运行共享同一快照时，删除前序运行保持快照 `is_deleted = 0`，单删最后一条引用运行同事务软删父工作流已删的孤儿快照 | [workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L706) | Covered |
+| 级联删除运行（含父工作流已软删场景）同事务回收不再被引用的孤儿快照；父工作流未删时不误删快照 | [project_cascade_reclaims_last_archived_frozen_snapshot](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L712)（真实项目级联删除最后一条归档引用并软删快照；父工作流仍存活时的级联保留、工作区/任务级联等专项待补） | Partial |
 
 ### 决策依据
 
@@ -136,10 +138,10 @@
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 删除先提交时，`create_run` 事务内 `WHERE EXISTS` 复查返回 `workflow_not_found`，其余执行/调试/确认入口事务内复查返回 `workflow_run_workflow_deleted` 且零状态推进 | — | Missing |
-| 执行先进入活跃或未停稳状态时，并发工作流删除被 D1 门禁拦截并返回 `WorkflowActiveRuns` | — | Missing |
-| 已停稳终态运行的脚本确认先提交且无其他拦截条件时，工作流删除成功并在同一事务清理确认，归档运行和冻结快照保持可读 | — | Missing |
-| 带 worktree 回滚的恢复在父工作流已删时于回滚前拒绝且零 worktree 副作用；预检后并发删除导致事务内拒绝时，返回 `workflow_run_workflow_deleted` 并告知已生成的回滚检查点 | — | Missing |
+| 删除先提交时，`create_run` 事务内 `WHERE EXISTS` 复查返回 `workflow_not_found`，其余执行/调试/确认入口事务内复查返回 `workflow_run_workflow_deleted` 且零状态推进 | [deleting_workflow_removes_script_confirmations](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1654)、[workflow_archive_preserves_shared_frozen_snapshot_until_last_run_is_deleted](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/db/src/repository_tests.rs#L706)（归档后真实入口、创建/重启/确认及 start/resume/debug preview/claim 仓储直接拒绝；[archive_after_rollback_reports_checkpoint_and_rejects_snapshot_commit](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L760) 验证实际快照提交事务拒绝；其余事务竞态直接证据待补） | Partial |
+| 执行先进入活跃或未停稳状态时，并发工作流删除被 D1 门禁拦截并返回 `WorkflowActiveRuns` | [real_executor_cancel_fence_blocks_restart_resume_and_debug_during_stopping_and_stop_failed](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_engine_tests.rs#L1904)（取消停稳窗口）；[multiple_inflight_diagnoses_hold_workflow_deletion_gate_until_last_finishes](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/operations/cancel_fences.rs#L162)（诊断并发注册及释放） | Partial |
+| 已停稳终态运行的脚本确认先提交且无其他拦截条件时，工作流删除成功并在同一事务清理确认，归档运行和冻结快照保持可读 | [deleting_workflow_removes_script_confirmations](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1654) | Covered |
+| 带 worktree 回滚的恢复在父工作流已删时于回滚前拒绝且零 worktree 副作用；预检后并发删除导致事务内拒绝时，返回 `workflow_run_workflow_deleted` 并告知已生成的回滚检查点 | [archived_failed_run_refuses_both_rollback_modes_without_worktree_changes](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1561)（真实 Failed，NodeFiles 与 Checkpoint 零副作用；Cancelled 待补直接证据）、[archive_after_rollback_reports_checkpoint_and_rejects_snapshot_commit](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L760)（实际回滚后删除再提交，保留 checkpoint 及原运行/节点状态，含切换与保持快照） | Partial |
 
 ### 决策依据
 
@@ -169,9 +171,9 @@ v3 与脚本修订闸门可能放行仅含旧格式快照的归档运行。缺�
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 用含旧格式归档运行的数据库副本复核新版拒绝重启、旧版可通过现有闸门且缺少归档重启保护，降级文档明确支持边界 | — | Missing |
-| 在新版清理全部归档运行并回收孤儿快照后，满足既有兼容条件的库可由旧版打开 | — | Missing |
-| 恢复适用于目标旧版且不含归档运行的备份后，旧版可正常打开该备份 | — | Missing |
+| 用含旧格式归档运行的数据库副本复核新版拒绝重启、旧版可通过现有闸门且缺少归档重启保护，降级文档明确支持边界 | [旧版 10b57de6 与新版 144b67484 SQLite 数据库副本实测](https://github.com/ora-space/circus/issues/2074#issuecomment-7833560575)（SQLite 启动与仓储层，旧版复刻重启反例）；[降级文档（中文）](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/docs/core/persistence.zh.md#L65)、[降级文档（英文）](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/docs/core/persistence.md#L77) | Covered |
+| 在新版清理全部归档运行并回收孤儿快照后，满足既有兼容条件的库可由旧版打开 | [旧版 10b57de6 与新版 144b67484 SQLite 数据库副本实测](https://github.com/ora-space/circus/issues/2074#issuecomment-7833560575)（清理副本可打开，已删运行不存在） | Covered |
+| 恢复适用于目标旧版且不含归档运行的备份后，旧版可正常打开该备份 | [旧版 10b57de6 与新版 144b67484 SQLite 数据库副本实测](https://github.com/ora-space/circus/issues/2074#issuecomment-7833560575)（归档前兼容备份可打开、运行仍 Succeeded） | Covered |
 
 ### 决策依据
 
