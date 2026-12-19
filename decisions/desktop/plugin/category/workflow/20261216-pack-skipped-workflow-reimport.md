@@ -13,7 +13,7 @@ Desktop 从市场安装 Pack 且没有失败回滚（`failed.is_none()`）时，
 warning Toast；只产生 `SkippedProcessed` 时保持静默；没有任何新导入且只剩 `SkippedDeletedCopy` 时在成功
 提示中明确说明恢复方法。影响面限于 Desktop 市场 Pack 安装的 Workflow 文档导入与设置界面呈现。
 
-本决策为 `implemented`。D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档同步补写了 Pack 跳过成员重判的说明（非 UTF-8 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正，见 D1）；核心用例见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md)。
+本决策为 `implemented`。D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档同步补写了 Pack 跳过成员重判的说明，其非 UTF-8 `failed` 措辞与本地 `.orax` 导入在非 `InvalidData` 读取错误下整次失败的回归用例已由 [desktop#1008](https://github.com/ora-space/desktop/pull/1008)（合并提交 [`12ce01a6`](https://github.com/ora-space/desktop/commit/12ce01a67419c650cfb77615f5c14b4f5d178934)）补齐（见 D1）；核心用例见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md)。
 范围包括 Desktop 后端的 Pack 安装与市场工作流导入，以及设置界面的 Pack 安装结果呈现；不改写 Pack 的成员
 安装、跳过与回滚语义，也不改变单插件安装、升级、卡片重试、卸载和本地 `.orax` 导入的行为。Cloud 沿用自己的
 [资产导入规则](../../../../cloud/plugin-marketplace/20261016-workflow-plugin-assets.md)。
@@ -129,10 +129,12 @@ D2 的文件名排序规则）。处理顺序与结果顺序一致：先处理 `
   安装提交与文档读取的先后顺序，也不回滚已安装成员与所有权登记。
 
 该边界的回归用例（`pack_reinstall_propagates_a_real_io_error_from_a_skipped_member_document`）与双语文档中的
-对应说明已随本次实现落地；但 `f64477bf` 的双语文档仍把非 UTF-8 文档写成在所有导入入口都报 `failed`
-（`docs/plugins/workflow-packages.zh.md` 第 58 行、英文版第 80–81 行），与 D1「副本存活或已删除时不返回
-`Failed`」矛盾，这处措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正（尚未关闭）。若将来决定把真正的 IO 读取错误降级为逐文档结果，须
-另开决策并同时覆盖新装成员与被跳过成员。
+对应说明已随本次实现落地。双语文档另由 [desktop#1008](https://github.com/ora-space/desktop/pull/1008) 把非
+UTF-8 文档的 `failed` 措辞限定为实际尝试导入该文档的路径，与 D1「副本存活或已删除时不返回 `Failed`」一致；
+同次改动新增回归用例 `workflow_document_directory_read_error_fails_the_whole_install`，验证本地 `.orax` 导入遇到
+非 `InvalidData` 的文档读取错误时，整次导入返回内部错误，并撤回本次提交的插件版本。Pack 安装遇到同类错误时，
+`install_plugin` 返回 `Err`，已提交的 Pack、成员与所有权登记保留。若将来决定把真正的 IO 读取错误降级为逐文档
+结果，须另开决策并同时覆盖新装成员与被跳过成员。
 
 为什么这样选：把「Pack 安装周期」与「同周期内未交付文档的补齐」解耦。`members` 是新安装，仍按
 `Install` 开启新周期；`skipped` 成员仍是原来那个已安装周期，只是借用户再次安装 Pack 的动作，对该周期内
@@ -227,12 +229,12 @@ Pack 安装入口使用同一份响应与同一套规则，不各写一套判定
   仍被本决策与 `20261109` / `20261124` 排除，若将来需要须另开决策。
 - 真正的 IO 读取错误沿用现有内部错误边界：已安装的 Pack 与所有权登记保留，但本次安装响应报错；本决策
   不为补导路径单独降级为逐文档结果。该边界对新装与被跳过成员统一，回归用例与双语文档中的 IO 错误说明已随本
-  决策实现落地；非 UTF-8 文档 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正（见 D1）。若将来改为逐文档降级，须另开决策并
+  决策实现落地，双语文档的非 UTF-8 `failed` 措辞与本地 `.orax` 导入整次失败的回归用例由 [desktop#1008](https://github.com/ora-space/desktop/pull/1008) 补齐（见 D1）。若将来改为逐文档降级，须另开决策并
   同时覆盖新装成员与被跳过成员。
 
 ## 落地与验收
 
-D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档 `docs/plugins/workflow-packages.md` / `.zh.md` 已同步补写 Pack 跳过成员重判的说明（非 UTF-8 `failed` 措辞仍待 [circus#1813](https://github.com/ora-space/circus/issues/1813) 修正）；核心用例与证据见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md) 的 [`Reinstalling A Pack Reimports Skipped Marketplace Members Within Their Cycle`](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md#reinstalling-a-pack-reimports-skipped-marketplace-members-within-their-cycle)。
+D1、D2 与不变量 1–9 已随 [desktop#968](https://github.com/ora-space/desktop/pull/968)（合并提交 [`f64477bf`](https://github.com/ora-space/desktop/commit/f64477bf8d3d79f38c5d0cfa94cda99d945cafb5)）在 Desktop 落地，双语的 workflow 插件包文档 `docs/plugins/workflow-packages.md` / `.zh.md` 已同步补写 Pack 跳过成员重判的说明；非 UTF-8 `failed` 措辞与本地 `.orax` 导入在非 `InvalidData` 读取错误下整次失败的回归用例由 [desktop#1008](https://github.com/ora-space/desktop/pull/1008)（合并提交 [`12ce01a6`](https://github.com/ora-space/desktop/commit/12ce01a67419c650cfb77615f5c14b4f5d178934)）补齐。核心用例与证据见[Workflow 插件包与文档导入](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md) 的 [`Reinstalling A Pack Reimports Skipped Marketplace Members Within Their Cycle`](../../../../../test-cases/desktop/plugin/category/workflow/workflow-package-and-import.md#reinstalling-a-pack-reimports-skipped-marketplace-members-within-their-cycle)。
 
 验收条件（与决策结论一致）：
 

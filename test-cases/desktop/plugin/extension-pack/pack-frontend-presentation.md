@@ -62,11 +62,12 @@
   用户确认一个未发生的操作。
 - **触发**：对已记录 pack 发起卸载，打开确认对话框。
 - **必须成立**：
-  - 确认框按后端计划逐桶呈现 `remove` / `preserve`（附结构化原因）/ `already_missing`；
-  - 确认后执行 `uninstallPlugin(pack_id)`，计划与执行来自同一次后端计算。
-- **禁止结果**：前端自行增删任何桶；确认框呈现的计划与执行不一致。
+  - 确认框按后端计划逐桶呈现 `remove` / `preserve`（附结构化原因）/ `already_missing`；当存在可勾选一并移除的 `preserve(VersionChanged)` 成员且用户勾选后，按当前勾选结果将该成员呈现为待移除并更新保留提示、工作流影响与 Hook 披露，不自行改动后端计算的原始归桶资格；
+  - 确认后通过独立 Pack 卸载契约提交用户确认的计划快照（含待移除集合、可选移除集合与授权 Hook 集合），由后端持锁重算校验一致后执行（不再调用单插件 `uninstallPlugin(pack_id)`）。
+- **禁止结果**：前端自行增删后端计算的原始归桶或开放无资格成员的可选移除；确认框呈现的最终移除/保留集合与实际执行不一致。
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
+  | 勾选可选移除成员后同步更新移除/保留、工作流影响与 Hook 披露，提交独立 Pack 卸载请求的确认快照 | 尚无直接证据 | Missing |
   | 确认框逐桶呈现后端计划 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` `renders the backend plan buckets in the uninstall confirmation` | Covered |
-- **决策依据**：呈现决策 D3、不变量 4。
+- **决策依据**：呈现决策 D3、不变量 4，及 [Pack 卸载共享成员引用保护、`adopted` 移交、已升级成员可选移除与独立卸载契约](../../../../decisions/desktop/plugin/extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md) D4–D6。
