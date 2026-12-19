@@ -110,7 +110,7 @@ Hook 的执行面是宿主以当前用户权限运行第三方程序。如果未
 
 - Hook 插件根决策 D2：触发点绑定在单个插件的用户操作上，pack 安装与安装回滚不执行成员生命周期命令（pack 卸载对授权待移除 Hook 成员执行 `deinit` 的例外已由 [20261217-hook-deinit-on-pack-uninstall.md](../../../../../decisions/desktop/plugin/category/hook/20261217-hook-deinit-on-pack-uninstall.md) D1–D2 修订）。
 - Hook 插件根决策 D4、D5：授权是请求上的显式声明，且与安装前的披露同源。
-- Hook 插件根决策不变量 3、12：缺省拒绝；pack 安装与安装回滚不执行生命周期命令（pack 卸载经 [20261217-hook-deinit-on-pack-uninstall.md](../../../../../decisions/desktop/plugin/category/hook/20261217-hook-deinit-on-pack-uninstall.md) 修订为按 `acknowledged_hook_member_ids` 显式授权执行 `deinit`）。
+- Hook 插件根决策不变量 3、12：缺省拒绝；pack 安装与安装回滚不执行生命周期命令（pack 卸载经 [20261217-hook-deinit-on-pack-uninstall.md](../../../../../decisions/desktop/plugin/category/hook/20261217-hook-deinit-on-pack-uninstall.md) 修订为按 `acknowledged_hooks` 显式授权执行 `deinit`）。
 
 ## Hook Lifecycle Execution Must Use The Installed Package Executable In The Minimal Environment
 
