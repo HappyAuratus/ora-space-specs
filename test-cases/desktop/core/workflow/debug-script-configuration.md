@@ -67,7 +67,7 @@
 | 容器内多修订断点叠加（如第 3 项改正文、第 4 项已有超时修订）时，预览与确认枚举全部组合（第 3 项与第 4 项起各自有效配置），并排除保留前缀与独立分支 | [断点枚举][preview-scope]验证两个配置、适用区间及范围排除；[v3 容器候选测试][container-confirmation]验证两种断点配置均须提交确认、等价指纹合并。 | Covered |
 | 启用 `failBranch` 的节点重跑时，正常下游与失败下游中的脚本配置均进入预览、解释器探测与确认范围 | [失败分支候选回归][fail-branch-preview]验证两个下游均出现于候选确认、失败下游运行时探测及遗漏任一确认时拒绝。 | Covered |
 | 外部或来源未知工作流按 `(node_id, fingerprint)` 去重展示并持久化 `(workflow_id, node_id, fingerprint)`，展示与指纹共用同一份入口字节，文件或候选变更后要求重新展示 | [v3 容器候选测试][container-confirmation]验证真实断点去重、持久键、实际入口内容及材料变化后拒绝旧指纹；[文件字节确认][workspace-bytes]验证展示内容和字节指纹；[确认材料刷新][refresh-confirmation]验证前端重新展示。 | Covered |
-| 预览阶段探测修改后的运行时解释器；表单修改、切换位置或迟到响应不会覆盖当前预览与确认状态 | [运行时变更预览][preview-runtime]验证编辑后探测；[选择变化][selection-changed]及[迟到响应][late-confirmation]验证丢弃已离开位置及迟到候选的预览与确认。 | Covered |
+| 预览阶段探测修改后的运行时解释器；表单修改、切换位置或迟到响应不会覆盖当前预览与确认状态 | [运行时变更预览][preview-runtime]验证编辑后探测；[候选运行时确认复查][commit-runtime]验证认领前候选解释器缺失的专用错误、无新增历史；[选择变化][selection-changed]及[迟到响应][late-confirmation]验证丢弃已离开位置及迟到候选的预览与确认，包括回滚模式变化。 | Covered |
 
 ### 决策依据
 
@@ -100,7 +100,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 持锁提交执行幂等回读、异凭据冲突与取消栅栏/修订/读集/确认复核；过期或确认不匹配时零新操作、零修订、零派发，停稳前新修订不生效 | [持锁确认与幂等回读][gated-confirmation]验证文件失效、零新增历史及幂等回执；[取消栅栏][cancel-gate]和[脚本停稳][stop-fence]验证取消与停稳阶段；[过期读集][stale-read-set]、[无副作用拒绝][stale-no-effect]、[幂等与异凭据][request-conflict]和[竞争操作][claim-race]验证拒绝、重放及持锁期间状态。 | Covered |
-| 非本地含脚本节点的 run 每个调度波的 run 级门禁（包括无脚本调试修订时以及调试生效后经 `engine.resume` 恢复调度的那一波）跳过已结算保留位置、按有效修订配置检查剩余可派发位置，且逐尝试门禁、重试策略与解释器读取同一绑定修订配置 | [候选脚本派发与重试][dispatch-revision]验证绑定修订派发与重试；[容器重启与剩余范围][restart-container]验证保留前缀被排除；[失败分支候选回归][fail-branch-preview]验证调试后实际门禁；[调度波范围断言][wave-scope]验证已结算前缀被排除、剩余脚本进入门禁；`run_wave_rejects_unconfirmed_inline_script_before_any_sibling_dispatch` 验证内联脚本运行级拒绝后同一波已确认兄弟亦未派发（待产品合并固定链接）；文件脚本字节变更仅由逐尝试门禁拒绝，不要求同波其他节点停止派发。 | Covered |
+| 非本地含脚本节点的 run 每个调度波的 run 级门禁（包括无脚本调试修订时以及调试生效后经 `engine.resume` 恢复调度的那一波）跳过已结算保留位置、按有效修订配置检查剩余可派发位置，且逐尝试门禁、重试策略与解释器读取同一绑定修订配置 | [候选脚本派发与重试][dispatch-revision]验证绑定修订派发与重试；[容器重启与剩余范围][restart-container]验证保留前缀被排除；[失败分支候选回归][fail-branch-preview]验证调试后实际门禁；[调度波范围断言][wave-scope]验证已结算前缀被排除、剩余脚本进入门禁；[内联脚本运行级拒绝同波兄弟][wave-sibling]验证内联脚本运行级拒绝后同一波已确认兄弟亦未派发；文件脚本字节变更仅由逐尝试门禁拒绝，不要求同波其他节点停止派发。 | Covered |
 | 外部或来源未知文件脚本门禁与解释器使用同一份入口字节副本；受理后变为未确认指纹被拒绝且不激活 `failBranch`，切回已确认指纹允许派发；本地来源免确认且原路径执行 | [文件字节确认][workspace-bytes]在执行器启动时修改原文件并验证副本仍为已确认字节；[后期变更派发门禁][late-file]验证未确认变更拒绝且不走失败分支、已确认的后期版本允许派发；[本地原路径执行][local-file]验证免确认和原路径。 | Covered |
 | Desktop 进程重启续办已生效调试操作时，尚未认领的位置继续经同一有效修订门禁校验后派发 | [真实进程重启][boot-script]验证仅凭持久化数据库启动时，已生效未认领位置按有效修订派发，移除该指纹确认则拒绝。 | Covered |
 
@@ -179,45 +179,47 @@
 [运行内脚本配置编辑按调试候选图确认，D5][adr] 及不变量 6。
 
 [adr]: ../../../../decisions/desktop/core/workflow/20261216-debug-script-configuration.md
-[patch-defaults]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/script_patch.rs#L233
-[patch-null]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/script_patch.rs#L180
-[patch-source]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/script_patch.rs#L203
-[patch-whitelist]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/script_patch.rs#L139
-[patch-replay]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/configuration.rs#L449
-[env-form]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/packages/app-shell/src/features/workflow-editor/run-node-config-form.test.tsx#L855
-[preview-scope]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/script_scope.rs#L662
-[preview-validation]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L676
-[preview-runtime]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L733
-[dispatch-revision]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L530
-[restart-confirmation]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/script_confirmation_tests.rs#L862
-[down-pending]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/migration/schema/schema_v0035.rs#L277
-[down-resumable]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/migration/schema/schema_v0035.rs#L311
-[down-clean]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/migration/schema/schema_v0035.rs#L363
-[v3-replay]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/script_scope.rs#L625
-[gated-confirmation]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L308
-[equivalent-defaults]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L448
-[input-validation]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L630
-[container-confirmation]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L8
-[env-history]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L219
-[fail-branch-preview]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L7
-[workspace-bytes]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/script_confirmation_tests.rs#L650
-[refresh-confirmation]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/packages/app-shell/src/features/workflow-run/script-confirmation-dialog.test.tsx#L304
-[selection-changed]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/packages/app-shell/src/features/workflow-run/run-debug-edit.test.tsx#L508
-[late-confirmation]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/packages/app-shell/src/features/workflow-run/script-confirmation-dialog.test.tsx#L211
-[cancel-gate]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L393
-[stop-fence]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/script_engine_tests.rs#L959
-[stale-read-set]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/tests.rs#L17
-[claim-race]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/tests.rs#L690
-[restart-container]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/workflow_debug/tests.rs#L1473
-[late-file]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L485
-[local-file]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L562
-[boot-script]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L608
-[snapshot-switch]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L295
-[down-after-baseline]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/migration/schema/schema_v0035.rs#L331
-[down-file-reopen]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/db/src/migration/schema/schema_v0035.rs#L464
-[stale-no-effect]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/debug_tests.rs#L1066
-[request-conflict]: https://github.com/HappyAuratus/desktop/blob/a52866c9039fbc5f9be9a82bb384d2235bd66b82/crates/backend/src/workflow/run/debug_tests.rs#L1024
+[patch-defaults]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/script_patch.rs#L233
+[patch-null]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/script_patch.rs#L180
+[patch-source]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/script_patch.rs#L203
+[patch-whitelist]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/script_patch.rs#L139
+[patch-replay]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/configuration.rs#L453
+[env-form]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/packages/app-shell/src/features/workflow-editor/run-node-config-form.test.tsx#L855
+[preview-scope]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/script_scope.rs#L639
+[preview-validation]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L763
+[preview-runtime]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L820
+[dispatch-revision]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L610
+[restart-confirmation]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/script_confirmation_tests.rs#L902
+[down-pending]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/migration/schema/schema_v0035.rs#L277
+[down-resumable]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/migration/schema/schema_v0035.rs#L311
+[down-clean]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/migration/schema/schema_v0035.rs#L363
+[v3-replay]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/script_scope.rs#L602
+[gated-confirmation]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L320
+[equivalent-defaults]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L460
+[input-validation]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L644
+[container-confirmation]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L8
+[env-history]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L222
+[fail-branch-preview]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L7
+[workspace-bytes]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/script_confirmation_tests.rs#L673
+[refresh-confirmation]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/packages/app-shell/src/features/workflow-run/script-confirmation-dialog.test.tsx#L324
+[selection-changed]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/packages/app-shell/src/features/workflow-run/run-debug-edit.test.tsx#L541
+[late-confirmation]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/packages/app-shell/src/features/workflow-run/script-confirmation-dialog.test.tsx#L222
+[cancel-gate]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L473
+[stop-fence]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/script_engine_tests.rs#L960
+[stale-read-set]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/tests.rs#L17
+[claim-race]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/tests.rs#L690
+[restart-container]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/workflow_debug/tests.rs#L1473
+[late-file]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L495
+[local-file]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L575
+[boot-script]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L724
+[snapshot-switch]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L298
+[down-after-baseline]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/migration/schema/schema_v0035.rs#L331
+[down-file-reopen]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/db/src/migration/schema/schema_v0035.rs#L464
+[stale-no-effect]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/debug_tests.rs#L1066
+[request-conflict]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/debug_tests.rs#L1024
 [legacy-boot]: https://github.com/ora-space/circus/issues/2131#issuecomment-7832710512
 [legacy-rollback]: https://github.com/ora-space/circus/issues/2131#issuecomment-7832806056
 [rollback-successor]: failure-resume-script-confirmation.md
 [wave-scope]: https://github.com/ora-space/desktop/blob/6e04dea53dbc026b488aa6b3f2cd4b95cea2f241/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1013
+[wave-sibling]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L632
+[commit-runtime]: https://github.com/ora-space/desktop/blob/64ea3078f190a26a5ee19e6abafe1cab3bc4dbae/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L869
