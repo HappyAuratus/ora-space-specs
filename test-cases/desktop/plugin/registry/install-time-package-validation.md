@@ -121,7 +121,7 @@ marketplace 安装。
 
 ### 必须成立
 
-- 安装开始先清扫缓存中的 `*.orax`，包括旧布局写在缓存根下的历史残留。
+- 清扫缓存中的历史残留 `*.orax`，包括旧布局写在缓存根下的文件，并保护其他在途安装正在使用的归档。
 - 成功与失败都删除本次下载的 `.orax`。
 - 失败时 best-effort 删除空的 `<namespace>/<name>/` 父目录；非空目录保持不动。
 - 清理只匹配 `*.orax`：`registry_index.json` 与下载中的 `.tmp` 文件不受影响。
@@ -130,7 +130,7 @@ marketplace 安装。
 ### 禁止结果
 
 - 失败后残留本次下载的 `.orax`。
-- 删除 `registry_index.json` 或正在写入的临时文件。
+- 删除 `registry_index.json`、正在写入的临时文件或其他在途安装正在使用的归档。
 - 为清理而删除其他插件、其他版本或其他 workspace 的文件。
 - 清理失败使一次已经成功的安装被报告为失败。
 
@@ -140,6 +140,7 @@ marketplace 安装。
 |---|---|---|
 | 清扫删除历史残留（含旧扁平布局）并移除空 namespace 目录 | `ora_plugin_manager::install::tests::sweeps_leftover_archives_without_touching_the_registry_index` | `Covered` |
 | 清扫不触碰派生索引与下载中的临时文件 | `ora_plugin_manager::install::tests::sweeps_leftover_archives_without_touching_the_registry_index` | `Covered` |
+| 清扫不会删除其他在途安装已下载且仍在使用的归档 | 待落地运行核对代表性证据 | `Missing` |
 | 失败路径删除缓存文件并移除空父目录 | `ora_plugin_manager::install::tests::{rejects_a_release_without_an_in_package_manifest,rejects_packages_that_contradict_the_listing_identity}` | `Covered` |
 | 成功后缓存只剩派生索引 | `ora_plugin_manager::install::tests::installs_local_release_end_to_end` | `Covered` |
 | 失败不影响已安装版本与其他成员 | `ora_backend::plugin::operations::install_tests::missing_artifact_aborts_install_without_creating_directory` | `Covered` |
@@ -147,6 +148,7 @@ marketplace 安装。
 ### 决策依据
 
 - 安装期包内清单校验决策 D4、D7 与不变量 2、3。
+- [细粒度变更准入 ADR](../../../../decisions/desktop/plugin/registry/20261218-plugin-mutation-admission.md) D2、不变量 6。
 
 ## Same Name and Version From Different Sources Must Not Share a Cache Path
 
@@ -182,7 +184,7 @@ namespace 与插件名又都允许连字符，两个来源可能落到同一路�
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
 | 连字符歧义下的两个来源得到不同缓存路径 | `ora_plugin_manager::install::tests::keeps_same_name_and_version_releases_from_different_namespaces_apart` | `Covered` |
-| 并发安装互不覆盖字节 | 尚无真实并发安装用例（当前仅证明路径唯一）。每次安装开始的全量清扫可能删除并发安装的在途归档，真实并发用例的结果因此不确定，需先有可控的调度注入点 | `Partial` |
+| 并发安装互不覆盖字节 | 已有路径唯一性证据；真实并发安装证据见下方共享资源用例，待落地核对 | `Partial` |
 
 ### 决策依据
 
@@ -392,7 +394,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 ### 风险
 
-若插件与集合包变更（含最长 120 秒的 `initialize_hook`）之间缺乏统一串行边界，并发请求会在写入日志、移动目录或恢复资源途中交错执行，导致磁盘与账本损坏或 Windows 目录占用失败。
+若涉及重叠标识的插件与集合包变更（含 `initialize_hook`）缺乏互斥，并发请求会在写入日志、移动目录或恢复资源途中交错，导致磁盘与账本损坏或 Windows 目录占用失败。若无关标识也互斥，慢速操作会阻塞无关变更。
 
 ### 前置状态
 
@@ -400,11 +402,12 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 ### 触发
 
-在持锁期间并发发起其余公开变更入口请求；随后待前序操作释放锁后重试。
+在持锁期间并发发起涉及相同完整插件 ID、相同集合包或共享成员的公开变更入口请求，并同时发起无交集请求；随后待前序操作释放锁后重试。
 
 ### 必须成立
 
 - 竞争请求在产生任何磁盘、日志或运行时副作用之前立即返回 `plugin_operation_busy`（不排队、不自重入死锁）。
+- 完整去重标识集合一次性准入，不保留部分集合；无交集操作可同时持有各自的 key。失败、取消和清理收尾后均释放本次持有的 key。
 - 前端对 `plugin_operation_busy` 展示明确的本地化忙碌提示；锁释放后重试可正常执行。
 
 ### 禁止结果
@@ -416,9 +419,124 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 7 个公开变更入口（含 `initialize_hook` 期间）并发竞争立即返回 `plugin_operation_busy` 且零副作用，释放后可重试 | `crates/backend/src/plugin/operations/install_tests.rs` `plugin_mutations_reject_contention_before_planning`；持锁入口竞争已验证，真实 Hook 运行中竞争待验证 | `Partial` |
+| 7 个公开变更入口及启停（含 `initialize_hook` 期间）对重叠标识竞争立即返回 `plugin_operation_busy` 且零持久化或运行时副作用，释放后可重试 | 既有 `plugin_mutations_reject_contention_before_planning` 验证旧边界的拒绝路径；新标识集合及真实 Hook 路径待落地核对 | `Partial` |
+| 集合原子准入、无部分占有、无交集并行及成功、失败、取消后的释放与重试 | 待落地核对 | `Missing` |
+| 导入准入使用已验证暂存包实际身份且提交同一包；Pack 安装使用本次清单全部声明成员且不随市场索引变化 | 待落地核对 | `Missing` |
 | 前端对 `plugin_operation_busy` 展示明确本地化忙碌提示 | `packages/app-shell/src/i18n/contract-error.test.ts` `explains a competing plugin mutation in %s`（中英文翻译，真实 toast 展示待验证） | `Partial` |
 
 ### 决策依据
 
-- [插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D6、不变量 6。
+- [插件安装恢复 ADR](../../../../decisions/desktop/plugin/registry/20261217-install-time-corrupt-package-recovery.md) D6、不变量 6，互斥范围由[细粒度变更准入 ADR](../../../../decisions/desktop/plugin/registry/20261218-plugin-mutation-admission.md) D1、不变量 1–4、7 修改。
+
+## Disjoint Plugin Mutations Must Isolate Shared Resources
+
+### 风险
+
+不同标识的变更仍可能共用下载缓存、命名空间父目录和全量安装快照，导致在途产物被删除、创建失败或已撤回的版本重新可见。
+
+### 前置状态
+
+- 两个同命名空间且 ID 无交集的真实插件，另有两个无交集的本地包。
+- 可控制下载归档清理、父目录创建与清理、快照扫描与发布、版本撤回之间的交错。
+
+### 触发
+
+分别交错执行远程安装与远程安装、本地导入与本地导入、安装与卸载，以及一个安装回滚与另一变更的快照刷新。
+
+### 必须成立
+
+- 成功的无交集远程安装与本地导入分别保留各自产物，最终快照同时可见。
+- 安装与卸载交错均成功，最终快照保留新安装项且不重新出现已撤回项。
+- 安装失败撤回后，其他操作不能发布含已撤回版本的旧快照；仅无法安全独立处理的共享段使用短全局临界区。
+
+### 禁止结果
+
+- 清扫删除其他操作正在使用的归档，父目录竞争导致无关提交失败，或旧快照重新发布已撤回状态。
+- 慢速下载、解包或 Hook 阻塞无交集标识的准入。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 同命名空间两个真实远程安装交错缓存清理和父目录创建，均成功且最终快照包含两者 | 待落地核对 | `Missing` |
+| 两个无交集真实本地导入并行成功且最终快照包含两者 | 待落地核对 | `Missing` |
+| 同命名空间安装与卸载交错父目录创建/清理及快照发布，均成功且快照反映安装与撤回 | 待落地核对 | `Missing` |
+| 安装回滚与另一操作旧扫描发布交错，已撤回版本不会重新出现 | 待实现并核对 | `Missing` |
+
+### 决策依据
+
+- [细粒度变更准入 ADR](../../../../decisions/desktop/plugin/registry/20261218-plugin-mutation-admission.md) D1、D2、不变量 2、6。
+
+## Pack Mutation Admission Must Cover Every Member Until Cleanup
+
+### 风险
+
+仅锁集合包自身、仅锁待删除成员或过早释放锁会让其他集合包在日志提交、共享检查、Agent 恢复或 Hook 收尾期间改变成员状态，造成共享成员误删或账本不一致。
+
+### 前置状态
+
+- Pack A、B 共享成员 S，另包含已装复用、缺失、保留、不适用及经用户确认可选移除的成员。
+- 卸载首次读取日志与取得准入之间可以发生成员集合变化。
+
+### 触发
+
+交错执行 Pack B 安装与 Pack A 卸载、两个 Pack 卸载、单插件变更与 Pack 变更；另注入日志重读变化及前序成员回收失败。
+
+### 必须成立
+
+- 安装持有实际清单声明的全部成员及 Pack ID，覆盖跳过成员的日志提交；卸载持有最新日志记录的全部成员及 Pack ID，覆盖计划重算、共享检查、移交和日志释放。
+- 日志重读出现新成员时释放全体后重新准入一次，任一 busy 或再次出现未取得的成员立即返回 busy。
+- 回收前挂起通过确认校验的实际待移除 Agent（含可选移除成员）；部分完成或失败时，尚保留的 Agent 在释放准入前恢复本次挂起。
+
+### 禁止结果
+
+- 共享检查与其他 Pack 的日志提交或移交交错；竞争请求部分占有 key、修改账本或无限重试。
+- 未挂起实际待移除 Agent 即回收，或失败后遗留本次挂起状态。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| Pack 安装持有全部声明成员，跨跳过成员的日志提交、Hook 及收尾；共享成员竞争立即拒绝 | 待落地核对 | `Missing` |
+| Pack 卸载锁覆盖最新日志全部成员，跨共享检查、回收资格移交、日志释放，重叠的单插件及 Pack 变更被拒绝 | 待落地核对 | `Missing` |
+| 日志集合变化时只重新准入一次，重新准入竞争或继续变化均返回 busy 且零执行副作用 | 待落地核对 | `Missing` |
+| 回收前挂起实际待移除成员（含用户确认的可选移除 Agent），成功及部分完成失败后恢复本次挂起 | 待落地核对 | `Missing` |
+
+### 决策依据
+
+- [细粒度变更准入 ADR](../../../../decisions/desktop/plugin/registry/20261218-plugin-mutation-admission.md) D1、D2、不变量 1、3、4、7；[共享成员卸载 ADR](../../../../decisions/desktop/plugin/extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md) D4、D5。
+
+## Plugin Action Entry Points Must Follow The Complete Conflict Set
+
+### 风险
+
+不同页面各自判断忙碌，或将市场成员裸标识和已装成员 ID 混用，会使共享成员按钮错误地开放，或阻塞不相交的操作。
+
+### 前置状态
+
+- 市场卡片、详情、已安装集合包与成员入口共用操作状态；市场清单与已装日志投影可包含不同成员。
+
+### 触发
+
+发起 Pack 安装或卸载，分别从各页面尝试相同 Pack、共享成员、无交集成员的操作；在提交竞争、成功、失败和查询刷新期间观察状态。
+
+### 必须成立
+
+- 安装使用市场清单全部声明成员的完整 ID，卸载使用所有权日志投影全部已登记的完整 ID。
+- 相关入口按集合交集禁用，提交时再次检查；无交集入口可用，运行进度持续展示，完成查询刷新或失败后释放本次操作全部标识。
+- 前端数据过期或其他窗口竞争时以服务端 busy 为准，并展示本地化提示。
+
+### 禁止结果
+
+- 共享成员仍能提交冲突操作，同名不同 namespace 的成员被误禁，或请求结束之后按钮仍被本次操作阻塞。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+| --- | --- | --- |
+| 安装、卸载分别使用市场和日志投影完整 ID，卡片、详情、已装集合包及成员按钮一致禁用且无交集入口可用 | 待落地核对 | `Missing` |
+| 请求提交时再次准入；进度、查询刷新、成功及失败后释放、本地化 busy 反馈 | 待落地核对；既有 busy 文案证据见前述用例 | `Partial` |
+
+### 决策依据
+
+- [细粒度变更准入 ADR](../../../../decisions/desktop/plugin/registry/20261218-plugin-mutation-admission.md) D3、不变量 5。

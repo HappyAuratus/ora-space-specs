@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: approved
 ---
 
 # 插件与集合包变更按完整标识集合互斥
 
 Desktop 将安装恢复决策中的全局变更锁细化为 `Plugins` 层的标识集合互斥。仅涉及相同插件、相同集合包或共享成员的竞争请求返回 `plugin_operation_busy`，无交集的变更可以并行。集合包操作持有全部相关标识直至所有权日志提交、运行时资源恢复及响应收尾。前端使用相同的冲突范围限制用户操作。
 
-当前状态为 proposed，评审确定后同步核心用例。本提案覆盖 Desktop 插件安装、更新、导入、卸载、启停、Hook 初始化及集合包安装和卸载。现有磁盘布局、日志数据与公开错误码无需迁移。集合包共享成员引用保护和 `adopted` 移交的业务规则由[集合包共享成员卸载决策](../extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md)定义，本决策提供其并发隔离边界。
+本提案覆盖 Desktop 插件安装、更新、导入、卸载、启停、Hook 初始化及集合包安装和卸载。现有磁盘布局、日志数据与公开错误码无需迁移。集合包共享成员引用保护和 `adopted` 移交的业务规则由[集合包共享成员卸载决策](../extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md)定义，本决策提供其并发隔离边界。
 
 ## 继承与修改
 
@@ -61,5 +61,12 @@ Desktop 将安装恢复决策中的全局变更锁细化为 `Plugins` 层的标�
 - 复用既有安装恢复核心用例的 busy 反馈义务，将原全局竞争场景收窄为标识集合重叠；新增无交集并行、完整集合取得和释放的直接证据。
 - 让两个标识无交集且同命名空间的真实远程安装交错执行，覆盖一方清理下载缓存时另一方仍在使用归档，以及双方并发创建父目录的情形。验证两者均成功，最终快照包含两者。另验证两个无交集的本地导入并行成功。
 - 让同命名空间、标识无交集的真实安装与卸载交错执行，覆盖卸载清理空父目录与安装创建或提交的竞争，以及两者的快照发布竞争。验证双方均成功，最终快照包含新安装项，已撤回项不会重新出现。
-- 使用包含已装复用成员、缺失成员、保留成员、跨 Pack 共享成员的场景覆盖实际持锁范围和所有权账本；与共享卸载契约的实现协同验证移交的串行性，并验证经确认的可选移除 Agent 在实际回收前挂起，收尾时恢复本次挂起的 Agent。
+- 使用包含已装复用成员、缺失成员、保留成员、跨 Pack 共享成员的场景覆盖实际持锁范围和所有权账本；与共享卸载契约的实现协同验证移交的串行性，并验证经确认的可选移除 Agent 在实际回收前挂起，收尾时恢复本次挂起的 Agent。另验证可选移除 Agent 已挂起、前序成员回收失败时，卸载返回部分完成结果，仍保留的 Agent 在释放准入前解除本次挂起。
 - 从市场卡片、详情、已装集合包及其成员操作验证禁用、提交竞争、完成及错误后恢复。
+
+核心用例见：
+
+- [Plugin mutations reject concurrent entry before side effects](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#plugin-mutations-reject-concurrent-entry-before-side-effects)
+- [Disjoint Plugin Mutations Must Isolate Shared Resources](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#disjoint-plugin-mutations-must-isolate-shared-resources)
+- [Pack Mutation Admission Must Cover Every Member Until Cleanup](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#pack-mutation-admission-must-cover-every-member-until-cleanup)
+- [Plugin Action Entry Points Must Follow The Complete Conflict Set](../../../../test-cases/desktop/plugin/registry/install-time-package-validation.md#plugin-action-entry-points-must-follow-the-complete-conflict-set)
