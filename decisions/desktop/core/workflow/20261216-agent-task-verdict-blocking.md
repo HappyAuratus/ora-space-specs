@@ -180,7 +180,7 @@ ora_report_task_verdict({
 - **D1 / 不变量 1**：将自动 Agent 节点因任务判定未通过或缺失而进入 `Pending` 阻塞态纳入 `AttentionRequired` 事实范围。
 - **D2（事件、枚举与去重 key）**：
   - 新增 `AttentionKind::NodeTaskBlocked`（与交互式 `NodeAwaitingInput` / `NodeParkedAbnormally` 清晰区分）。
-  - 统一经 `WorkflowRunTransitions::park_node_run` 提交 `Running -> Pending` 返回 `Advanced` 后落盘发布，保持 `park_node_run` 作为节点进入 `Pending` 并发布停靠通知的唯一入口。
+  - 统一经 `WorkflowRunTransitions::park_node_run` 提交停靠结果。提交后仅当返回 `Advanced` 且节点仍为 `Pending` 时发布阻塞通知。
   - `target` 复用 `AttentionTarget::WorkflowNode { run_id, node_id }`；**修改通知根决策 D2 去重 key 规则**：由于自动阻塞节点无多轮回合结束序号且每次重试均生成新 `node_run_id`，本类事实的去重 `key` 取 `node:{node_run_id}:task_blocked`（不沿用「`node_run_id` + 回合结束序号」格式）。
 - **D5（Windows toast 文案与隐私红线）**：
   - 标题为工作流运行名称（不可用时使用默认标题）；正文使用固定阻塞文案，当前不含节点标题；`Tag` / `Group` 沿用节点目标稳定摘要与事实类别。

@@ -227,7 +227,8 @@
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
 | 无在途 `Running` 行重启时 `is_awaiting_input` 保留阻塞态 | [task_verdict_missing_survives_restart_and_requires_explicit_force](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L104) | `Covered` |
-| 并行在途重启与根作用域并行失败 将阻塞行随整图转为 `Failed` | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/crates/backend/src/workflow/run/transitions.rs#L625)（两种失败顺序；并行在途重启缺证据） | `Partial` |
+| 存在并行 `Running` 行时重启，阻塞行随整图转为 `Failed` | 尚无直接证据 | `Missing` |
+| 根作用域并行分支失败导致整图失败时，两种结算顺序下自动节点均随整图转为 `Failed`，候选文件变更写入 `payload.file_changes`，且失败后到达的判定不发阻塞通知 | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/crates/backend/src/workflow/run/transitions.rs#L625) | `Covered` |
 | 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 尚无直接证据 | `Missing` |
 | 正在执行的 attempt 被取消后及时撤销 token | 已知实现存在取消清理窗口，尚无直接证据 | `Missing` |
 | 取消后回滚应包含阻塞尝试的候选文件变更 | 已知实现缺口，取消结算未将 `blockedOutcome.fileChanges` 写入回滚链 | `Missing` |
