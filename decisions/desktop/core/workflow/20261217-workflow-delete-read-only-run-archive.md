@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # Desktop 工作流删除与历史运行解耦：拦截活跃执行、归档终态运行并按引用回收快照
