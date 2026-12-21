@@ -1,17 +1,17 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 交互式 Agent 节点任务未达标时阻塞工作流：复用任务判定工具、完成门禁 blocker 与会话内续修
 
 交互式（HITL）Agent 节点在 `completionSignal: agent` 的有效完成信号绑定本轮之后，只要本轮没有其它 blocker，用户确认或自动接受即可推进下游；开启 `failureBlock` 后，Agent 必须在同一 attempt 内对照自然语言成功标准提交任务判定，判定失败、缺失，或判定通过后产出物被改动而判定过期时，本轮新增完成门禁 blocker（`task_verdict_failed` / `task_verdict_missing` / `task_verdict_expired`），节点停在 `Pending` 等待参与，不自动完成、不派发下游。用户可以在同一会话里补充提示继续下一轮（新 attempt、新 token、重新判定），或用显式 `force` 二次确认放行并留下审计。
 
-本决策**只覆盖外层平图的交互式 Agent 节点**，并要求同时显式配置 `completionSignal: agent`；`foreach` / `while` 容器内、`end_turn` 遗留节点、自动（非交互式）Agent 节点与 Cloud 执行端不在本决策范围内，自动节点已由[自动 Agent 节点任务未达标时阻塞工作流](20261216-agent-task-verdict-blocking.md)（`implemented`，下称 自动节点 ADR）覆盖。本 ADR 状态为 `approved`，记录评审收敛后的最终方案；核心测试用例见[交互式 Agent 节点任务未达标核心用例](../../../../test-cases/desktop/core/workflow/interactive-agent-task-verdict-blocking.md)，尚未实现的行为如实标 `Missing`，桌面实现与落地运行按验收义务回填证据并推进状态。
+本决策**只覆盖外层平图的交互式 Agent 节点**，并要求同时显式配置 `completionSignal: agent`；`foreach` / `while` 容器内、`end_turn` 遗留节点、自动（非交互式）Agent 节点与 Cloud 执行端不在本决策范围内，自动节点已由[自动 Agent 节点任务未达标时阻塞工作流](20261216-agent-task-verdict-blocking.md)（`implemented`，下称 自动节点 ADR）覆盖。本 ADR 记录当前 Desktop 的系统承诺；核心验证义务及代表性证据见[交互式 Agent 节点任务未达标核心用例](../../../../test-cases/desktop/core/workflow/interactive-agent-task-verdict-blocking.md)。
 
 - **涉及**：`ora-application` 图模型与校验（`failureBlock` 放开交互式节点、版本 7）；`ora-domain` `SessionHostCapabilities` 可组合集合新增成员 `workflow_task_verdict` 与数据库迁移；`ora-backend` 交互式回合的判定工具注入、park 封存与产出物绑定、完成门禁与过期复核、自动接受拦截、停靠分类、通知、局部调试；`ora-contracts` blocker 与错误投影；`packages/workflow-mock` / `workflow-runtime` / `app-shell` 编辑器与运行页；双语文档。
 - **兼容边界**：
   - **版本门禁**：`agentConfig.schemaVersion: 7`，v7 为 v6 的超集；携带 `failureBlock` 的交互式节点要求 `schemaVersion >= 7`（自动节点 `failureBlock` 仍要求 `>= 5`）；旧版 Desktop 不支持 7 以上版本，按既有版本门禁显式拒绝（fail-closed），不静默剥离 `failureBlock`。
-  - **版本次序**：`agentConfig.schemaVersion: 6` 已由[节点间交接说明](20261221-node-context-handoff.md)（下称 交接说明 ADR）的 `handoff` 占用。v7 必须在 v6 的产品实现合并到 Desktop main 之后才落地；本决策的桌面实现 PR 不得先于 v6 合并。若落地时已有其它决策占用了更高版本，本决策取落地时的下一个可用版本号顺延，并同步修订本 ADR 的版本号与版本门槛。v6 产品落地前本决策只能停留在用例与实现准备阶段，不对外宣称 v7 已可运行。
+  - **版本次序**：交接说明 `handoff` 使用版本 6，交互式任务判定使用版本 7。Desktop 先合入 v6，再合入 v7，保持新版本是前一版本的超集。
   - **持久化能力**：宿主能力是交接说明 ADR D2.4 定义的可组合集合，本决策加入成员 `workflow_task_verdict`；新迁移扩展 `sessions.host_capabilities` 的 `CHECK` 约束接受三个成员的全部子集，降级迁移把任何含 `workflow_task_verdict` 的组合一律映射为 `'none'`（旧二进制不注入任何宿主工具、节点不可普通完成，fail-closed）。
   - 不迁移历史运行记录，不追溯改变升级前已冻结的图或已停靠节点。
 
@@ -23,7 +23,7 @@ status: approved
 | --- | --- | --- |
 | 自动节点 ADR D1：`interactive: true` 与 `failureBlock` 同时出现被图校验拒绝；交互式自然语言验收留给后续交互式决策 | 修改 | 放开 `interactive: true` + `failureBlock`，但要求该交互式节点显式写 `completionSignal: "agent"` 且 `agentConfig.schemaVersion >= 7`；自动节点 `failureBlock` 的 v5 门槛与既有形状不变 |
 | 自动节点 ADR D1 / D2：携带 `failureBlock` 的自动节点使用仅运行期生效的 `SessionHostCapabilities::WorkflowTaskVerdict`（DB 记 `'none'`） | 继承并扩展 | 自动节点保持运行期生效不变，DB 仍记 `'none'`；本决策在交接说明 ADR D2.4 的可组合能力集合中新增成员 `workflow_task_verdict`（自动节点的运行期判定能力即该成员）；交互式节点跨重启会经 `session/load` 懒恢复，需持久化含该成员与 `workflow_completion` 的组合能力（见 D2） |
-| 交接说明 ADR D1 / D2：`handoff` 占用 `agentConfig.schemaVersion: 6`，v6 为前一版本超集；`SessionHostCapabilities` 为可组合集合，成员为 `workflow_completion`、`workflow_handoff`，规范编码固定顺序、无空格、逗号分隔、空集 `'none'` | 继承并扩展 | 集合新增成员 `workflow_task_verdict`，固定顺序为 `workflow_completion`、`workflow_handoff`、`workflow_task_verdict`；数据库 `CHECK` 接受三个成员的全部子集。v7 是 v6 的超集，v4/v5/v6 字段在 v7 下继续按原语义合法；v7 必须在 v6 产品落地之后使用，顺序变化时按落地时下一个可用版本号顺延并同步本 ADR |
+| 交接说明 ADR D1 / D2：`handoff` 占用 `agentConfig.schemaVersion: 6`，v6 为前一版本超集；`SessionHostCapabilities` 为可组合集合，成员为 `workflow_completion`、`workflow_handoff`，规范编码固定顺序、无空格、逗号分隔、空集 `'none'` | 继承并扩展 | 集合新增成员 `workflow_task_verdict`，固定顺序为 `workflow_completion`、`workflow_handoff`、`workflow_task_verdict`；数据库 `CHECK` 接受三个成员的全部子集。v7 是 v6 的超集，v4/v5/v6 字段在 v7 下继续按原语义合法；v7 在 v6 产品落地之后使用 |
 | 交接说明 ADR D2.4 降级规则：含 `workflow_completion` 的组合归一为 `'workflow_completion'`，其余新组合归一为 `'none'` | **修改** | 含 `workflow_task_verdict` 的组合一律降级为 `'none'`（即使同时含 `workflow_completion` 或 `workflow_handoff`）；不含该成员时沿用交接说明 ADR 的降级映射。理由：旧二进制不认识判定工具，保留 `workflow_completion` 会让受判定保护的节点失去判定端点却仍可被普通确认放行（fail-open）；统一降为 `'none'` 使旧二进制无宿主工具、不可完成（fail-closed），版本门禁拒绝 v7 图作为第一道防线 |
 | 完成信号 ADR D1：宿主完成工具仅对 interactive agent-policy 节点注入，per-attempt token 绑定到发起 attempt | 扩展 | 配置了 `failureBlock` 的交互式 agent-policy 节点同时获得独立宿主判定端点 `/mcp/verdict/{server_token}` 与 `ora_report_task_verdict`；开启 `handoff` 时同一会话还获得 `/mcp/handoff/{server_token}`。各工具在同一 attempt 内各自签发 per-attempt token，随宿主块同时下发，互不进入插件 MCP 白名单 |
 | 完成契约 ADR D1 / D5、完成信号 ADR D3：`completionSignal: agent` 的完成门禁依次校验状态、turn key、digest、blockers；有有效信号未确认时仅 `agent_confirmation_pending` | 修改 | 配置了 `failureBlock` 的节点在本轮存在有效完成信号时，完成门禁追加判定 blocker：判定失败 `task_verdict_failed`、缺失 `task_verdict_missing`；判定通过后完成时复核产出物绑定，不一致或不可复核为 `task_verdict_expired`；有判定 blocker 时普通完成与 `confirmAgentCompletion` 一律返回 `WorkflowNodeIncomplete`，只有 `force` 可覆盖并写审计 |
@@ -40,25 +40,14 @@ status: approved
 
 ### D1：配置形状、严格适用范围与 `schemaVersion: 7`
 
-交互式 Agent 节点复用自动节点已有的 `failureBlock` 配置形状（有则开启、无则关闭，只存自然语言判定标准），不新增字段：
-
-```json
-{
-  "interactive": true,
-  "completionSignal": "agent",
-  "schemaVersion": 7,
-  "failureBlock": {
-    "criteria": "所有单元测试必须全部通过，且输出包含变更文件清单与风险说明"
-  }
-}
-```
+交互式 Agent 节点复用自动节点已有的 `failureBlock` 配置形状（有则开启、无则关闭，只存自然语言判定标准），不新增字段。
 
 - **适用范围**：仅外层平图的交互式（`interactive: true`）Agent 节点。图校验除保留既有校验（`failureBlock` 缺省或 `null` 为关闭；`criteria` 去首尾空白后 1–4000 字符；`foreach`/`while` 容器内拒绝）外，新增：
   - 携带非空 `failureBlock` 的交互式节点**必须显式写 `completionSignal: "agent"`**；缺省或 `end_turn` 一律拒绝。`end_turn` 没有显式完成意图，每次以 `EndTurn` 结束的回合（包括 Agent 向用户提问的回合）都会触发判定，迫使模型对普通问答自评，噪声与误阻塞都不可接受；判定只在存在有效完成信号时消费，因此首期排除 `end_turn`。
   - 携带非空 `failureBlock` 的交互式节点要求 `agentConfig.schemaVersion >= 7`；自动节点仍要求 `>= 5`。
   - 未配置 `failureBlock` 的交互式节点行为、字段和版本门槛保持不变。
 - **版本规则**：`agentConfig.schemaVersion` 单调递增，v7 是 v6 的超集；v4/v5/v6 字段在 v7 下继续合法，编辑器按节点所需最高版本取值（`handoff: true` 取 6，交互式 `failureBlock` 取 7），移除字段后按既有规则回落。
-- **版本次序**：v7 必须在交接说明 `handoff`（v6）的产品实现合并到 Desktop main 之后才落地；v6 落地前本决策的实现不能合并。若落地时已有其它决策占用了高于 6 的版本，本决策取落地时的下一个可用版本号，并同步修订本 ADR 的版本号、门槛与核心用例。这样保持「新版本是前一版本超集」与后续决策（含记录查询）按「高于 6」取号的约定。
+- **版本次序**：交接说明 v6 先合入 Desktop，交互式任务判定随后使用版本 7；后续扩展按单调递增的版本规则取号。
 - **编辑器**：交互式 Agent 节点 Inspector 复用自动节点同一套「任务未达标时阻塞工作流」开关与「成功判定标准」输入框；开启时交互节点写 `completionSignal: "agent"` 并取版本 7。**在 `end_turn` 节点上打开开关会把完成策略改为 `agent`，编辑器必须明确提示用户这一变化**（完成需由 Agent 调用完成工具并经人工确认；不能静默切换）。关闭开关只移除 `failureBlock`，**保留 `completionSignal: "agent"` 不自动改回 `end_turn`**。`foreach` / `while` 容器内仍灰显禁用。
 - **选择理由**：字段形状与自动节点一致，用户心智、卡片文案、mock/codec 校验共用一套；用版本门槛而不是静默兼容，避免旧版 Desktop 反序列化时丢弃 `failureBlock` 后把未判定回合直接放行。
 
@@ -77,7 +66,7 @@ status: approved
 - **契约**：`ora_report_task_verdict` 的请求与响应沿用自动节点 ADR 形状：`attemptToken` 必填、`passed` 必填布尔、`reason` 必填非空（1–2000 字符）、`unmetCriteria` 可选字符串数组（至多 20 条、每条至多 500 字符）；同一 attempt 内多次合法调用以最后一次被接受的为准，非法参数或错误 token 的调用返回错误且不覆盖此前已接受的合法判定。
 - **封存与撤销**：park 时在锁内原子封存本 attempt 的最终判定及产出物绑定（D3）并撤销该 attempt 的全部宿主 token；attempt 失败、超时、取消、节点离开 `Pending`/`Running`、运行取消或 Session 停止后，迟到调用一律返回 `stale_attempt` / `not_awaiting`。整图取消与判定回报、attempt 注册由同一判定存储锁串行化，取消提交成功后撤销相关 token，事务失败则保留；响应读取失败仍进入既有撤销与清理流程。
 - **基础设施故障**：宿主 MCP 初始化或注入失败按运行期技术故障处理（沿用交互式异常停靠或会话失败路径），绝不伪装为判定 `missing`。
-- **不支持 HTTP MCP 的 Agent**：不做事前能力探测，也不因 `http_mcp_supported == false` 改变注入决策。这类 Agent 同样调不到完成工具、没有有效完成信号，按完成信号 ADR D3 / D7 停在 `agent_signal_pending`（首轮叠加 `turn_unconfirmed`），不进入判定分支，不产生 `task_verdict_missing`。`task_verdict_missing` 只表示「提交了有效完成信号，但没有合法判定」。用户可继续对话或按既有首轮/非首轮规则 `force` 放行。
+- **不支持 HTTP MCP 的 Agent**：完成与判定工具不因 `http_mcp_supported == false` 改变注入决策；交接工具仍遵循交接说明 ADR 的 HTTP MCP 能力过滤规则。这类 Agent 同样调不到完成工具、没有有效完成信号，按完成信号 ADR D3 / D7 停在 `agent_signal_pending`（首轮叠加 `turn_unconfirmed`），不进入判定分支，不产生 `task_verdict_missing`。`task_verdict_missing` 只表示「提交了有效完成信号，但没有合法判定」。用户可继续对话或按既有首轮/非首轮规则 `force` 放行。
 
 ### D3：完成意图触发判定、绑定产出物与过期规则
 
@@ -97,7 +86,7 @@ status: approved
   1. `turnKey`：必须等于结算 turn 的 `{ userSeq, endedSeq }`；
   2. `outputDigest`：结算回合最终助手文本的 SHA-256，与快照 `outputDigest` 同一事实；`taskVerdict.outputDigest` 与快照不一致视为判定过期，快照与重算文本不一致仍按既有 `WorkflowNodeOutputChanged` 拒绝；
   3. `declaredFiles`：对冻结图 `completion.files` 每条声明，在本轮结算封存时对工作区做一次完整观察后记录：匹配的规范相对路径集合、每个路径的存在性与内容摘要，并区分「可靠不存在」与「观测失败」；未声明 `completion.files` 时该部分为空。
-  完成时（`prepare`）复用声明文件扫描的同一 owner、与既有 `declared_file_blockers` 共用同一次完整观察重新采集并逐项复核：路径集合、存在性、内容摘要任一不一致，或任一侧观察不完整/不可用（例如读取失败、快照超预算导致证据缺口），即判定过期——不得用两侧都不完整或两个空集合证明一致。过期只对 `passed` 判定产生新的 live blocker `task_verdict_expired`：它不写入快照（`taskVerdict.status` 保留 park 时的事实 `passed`），普通完成、`confirmAgentCompletion` 与 `confirmInitialTurn` 均不能放行，用户可继续当前步骤让新回合重新判定，或用 `force` 放行。`failed` / `missing` 判定自身的 blocker 已阻断完成，不另加过期 blocker。未在 `completion.files` 声明的文件不纳入绑定、不检测（见风险一节）。
+  完成时（`prepare`）复用声明文件扫描的同一 owner、与既有 `declared_file_blockers` 共用同一次完整观察重新采集并逐项复核：路径集合、存在性、内容摘要任一不一致，或任一侧观察不完整/不可用（例如读取失败或路径不可规范化。内联文本预算耗尽时仍可保存内容摘要，只要完整摘要可复核便不因超预算过期），即判定过期——不得用两侧都不完整或两个空集合证明一致。过期只对 `passed` 判定产生新的 live blocker `task_verdict_expired`：它不写入快照（`taskVerdict.status` 保留 park 时的事实 `passed`），普通完成、`confirmAgentCompletion` 与 `confirmInitialTurn` 均不能放行，用户可继续当前步骤让新回合重新判定，或用 `force` 放行。`failed` / `missing` 判定自身的 blocker 已阻断完成，不另加过期 blocker。未在 `completion.files` 声明的文件不纳入绑定、不检测（见风险一节）。
 - **新回合覆盖旧判定**：新回合开始时上一轮快照与绑定被新 park 快照覆盖，旧判定与新绑定不能复用；同一节点 `Pending -> Running -> Pending` 多次停靠，每次判定与绑定只属于本轮。
 - **快照持久化**：`taskVerdict` 写入交互式节点的完成快照（`payload.completion.taskVerdict`），`GetWorkflowRun` 只读持久化 payload 投影，不读会话历史、不做模型调用、不扫描工作区；过期复核只发生在完成入口。
 - **重试即新回合**：交互式节点不新增独立的重试端点，也不软删节点行；用户在会话中「继续当前步骤」并附补充提示，下一回合重新签发 token、重新判定并重新封存绑定。判定失败或过期后，首轮已确认或已通过的既有 blocker 规则保持不变，只有判定 blocker 由本轮判定与绑定重算。
@@ -106,10 +95,10 @@ status: approved
 
 - **新增 blocker 种类**：`CompletionBlockerKind` 与 `WorkflowNodeCompletionBlockerKind` 复用自动节点 ADR 已引入的 `task_verdict_failed` / `task_verdict_missing`（同一对外名称与错误投影），并新增 `task_verdict_expired`。
 - **普通完成与确认**：`prepare_completion` 按快照重新校验 turn key、digest、blockers，并复核判定绑定。有判定 blocker（停靠时的失败/缺失，或复核出的过期）时普通完成返回 `WorkflowNodeIncomplete` 并列出完整 blockers；`confirmAgentCompletion` 只能解除 `agent_confirmation_pending`，不能解除判定 blocker；`confirmInitialTurn` 只能解除 `turn_unconfirmed`，同样不能解除判定 blocker。
-- **`force` 放行**：显式 `force: true` 可覆盖判定 blocker（失败、缺失、过期）以及同轮的其它可覆盖 blocker，按既有语义写 `payload.completion_forced`（`by: "human"`、实际覆盖的完整有效 blocker 集合、`stop_cause` 等）：有有效信号时保留 `agentSignal`、`confirmation: null`，`requester` 仍由服务端按可信绑定派生为 `"agent"`；无信号时为 `"human"`。`force` 沿用交互式现有输出契约语义，不要求输出契约合法，前端也不因输出契约不满足而禁用「仍然完成」。二次确认对话框沿用既有交互。
-- **首轮有信号且判定未达标时的放行**：首轮有有效完成信号、判定失败/缺失/过期时，快照同时有 `turn_unconfirmed` 与判定 blocker。此时允许同一完成请求同时带 `confirmInitialTurn: true` 与 `force: true`：`confirmInitialTurn` 解除 `turn_unconfirmed`，`force` 覆盖其余 blocker（含 `agent_confirmation_pending` 与判定 blocker）；完成后 `requester: "agent"`，保留 `agentSignal`，`confirmation: null`，`completion_forced` 记录实际覆盖的完整有效 blocker 集合（不含被确认解除的 `turn_unconfirmed`）与 `stop_cause`。该组合只在确有 `turn_unconfirmed`、存在有效信号且至少有一个剩余 blocker（其中包含判定类 blocker）时成立，否则返回 `invalid_request`；首轮有信号但判定通过且未过期时仍只能走确认类字段，不能用 `force` 代替确认。首轮无信号时的 `confirmInitialTurn` + `force` 既有规则不变（无完成信号，不会产生判定 blocker）。实现上，claim 阶段的 `validate_first_turn_force_confirmation` 对配置了 `failureBlock`、存在 `turn_unconfirmed` 且有有效信号的首轮请求放行到 `prepare`，因为过期只能在 `prepare` 复核得出；最终是否存在判定 blocker 由 `prepare` 的有效 blocker 集合决定。
+- **`force` 放行**：显式 `force: true` 可覆盖判定 blocker（失败、缺失、过期）以及同轮的其它可覆盖 blocker，按既有语义写 `payload.completion_forced`（`by: "human"`、实际覆盖的完整有效 blocker 集合、`stop_cause` 等）：有有效信号时保留 `agentSignal`、`confirmation: null`，`requester` 仍由服务端按可信绑定派生为 `"agent"`；无信号时为 `"human"`。`force` 沿用交互式现有输出契约语义，不要求输出契约合法，前端也不因输出契约不满足而禁用「仍然完成」。二次确认对话框按判定失败、缺失、过期分别说明原因与强制放行留痕。
+- **首轮有信号且判定未达标时的放行**：首轮有有效完成信号时，如果存在 `turn_unconfirmed`，且完成校验后的有效 blocker 包含 `task_verdict_failed`、`task_verdict_missing` 或 `task_verdict_expired`，同一完成请求可以同时带 `confirmInitialTurn: true` 与 `force: true`。`confirmInitialTurn` 解除 `turn_unconfirmed`，`force` 覆盖其余有效 blocker，包括判定 blocker 及仍存在的 `agent_confirmation_pending`。完成后 `requester: "agent"`，保留 `agentSignal`，`confirmation: null`，`completion_forced` 记录实际覆盖的完整有效 blocker 集合（不含被确认解除的 `turn_unconfirmed`）与 `stop_cause`。过期 blocker 仅由完成时的产出物复核产生，停靠快照仍保留 `passed`。有信号的组合请求若缺少 `turn_unconfirmed` 或有效判定 blocker，返回 `invalid_request`。首轮无信号时的 `confirmInitialTurn` + `force` 沿用既有规则。
 - **自动接受拦截**：`autoAcceptAgentCompletion: true` 时，自动接受仍在本轮 park 后走同一门禁；门禁因判定 blocker（含过期复核）拒绝则保持 `Pending`、不重试、不写 `completion_forced`，park 的 deferred attention 在确认节点仍等待后按 D5 发布。
-- **卡片动作**：存在判定 blocker 时（停靠快照 `task_verdict_failed` / `task_verdict_missing`，或完成请求被拒返回 `task_verdict_expired`），主操作为「继续当前步骤」（可附补充提示），次操作为「仍然完成（force，二次确认）」；「确认并完成」在判定 blocker 存在时不展示为可用动作。判定通过、绑定一致且待确认时仍按完成信号 ADR D5 展示「确认并完成」；首轮确认与信号确认同时发送的既有行为不变。
+- **卡片动作**：存在判定 blocker 时（停靠快照 `task_verdict_failed` / `task_verdict_missing`，或完成请求被拒返回 `task_verdict_expired`），主操作为「继续当前步骤」（可附补充提示），次操作为「仍然完成（force，二次确认）」；「确认并完成」在判定 blocker 存在时不展示为可用动作。卡片同时列出并存的精确 blocker；结构化输出不合格时，卡片和放行确认均提示原始产出会保留、缺少结构化输出可能使下游引用失败。判定通过、绑定一致且待确认时仍按完成信号 ADR D5 展示「确认并完成」；首轮确认与信号确认同时发送的既有行为不变。
 
 ### D5：停靠类别、通知优先级、投影与兼容边界
 
@@ -123,7 +112,7 @@ status: approved
 ## 不变量
 
 1. 未配置 `failureBlock` 的交互式节点行为与升级前完全一致：不注入判定端点、不签发判定 token、不改变 `schemaVersion`、既有 blocker 与停靠类别不变。
-2. 携带 `failureBlock` 的交互式节点必须显式 `completionSignal: agent` 且 `agentConfig.schemaVersion >= 7`；`end_turn` 或缺失信号、容器内、`schemaVersion < 7`、空或超长 `criteria` 均在图校验阶段拒绝；`schemaVersion: 7` 下 v4/v5/v6 字段保持原语义；关闭开关只移除 `failureBlock` 并保留 `completionSignal: agent`；v7 只在 v6 产品实现合并到 Desktop main 之后用于落地，顺序变化时按落地时下一个可用版本号顺延并同步 ADR。
+2. 携带 `failureBlock` 的交互式节点必须显式 `completionSignal: agent` 且 `agentConfig.schemaVersion >= 7`；`end_turn` 或缺失信号、容器内、`schemaVersion < 7`、空或超长 `criteria` 均在图校验阶段拒绝；`schemaVersion: 7` 下 v4/v5/v6 字段保持原语义；关闭开关只移除 `failureBlock` 并保留 `completionSignal: agent`；v7 为 v6 的超集。
 3. `SessionHostCapabilities` 是可组合集合，成员为 `workflow_completion`、`workflow_handoff`、`workflow_task_verdict`；合法持久化取值是三个成员的全部子集（固定顺序、无空格、逗号分隔、空集 `'none'`）；交互式开启 `failureBlock` 的会话持久化 `workflow_completion,workflow_task_verdict` 或 `workflow_completion,workflow_handoff,workflow_task_verdict` 并同时注入完成、判定（及交接）端点；三端点各自只暴露本成员工具；工具不进入 `SessionMcpSelection::Explicit`、插件 MCP 白名单或用户 `outputContract`；自动节点的 `workflow_task_verdict` 与 `workflow_handoff` 仍不持久化（DB `'none'`）。
 4. 判定 token 绑定单个物理发送的 `(nodeRunId, attemptId)` 与本次发送，与完成、交接 token 独立且互不通用；同一 attempt 多次合法调用以最后一次为准，非法调用不覆盖；park 时原子封存并撤销全部 token；迟到、旧 attempt、已取消或离开 `Pending`/`Running` 的调用一律拒绝；宿主 MCP 故障按运行期故障处理，不伪装为缺失。
 5. 判定只在有效完成信号绑定到本轮且回合以 `EndTurn` 正常结束时被消费：`passed: false` → `task_verdict_failed`，缺失 → `task_verdict_missing`；无完成信号回合（含只提交 `passed: false`）与异常停靠（含 `MaxTokens` / `MaxTurnRequests` 截断）不追加判定 blocker、不发任务阻塞通知，且无信号时的判定原因被丢弃不持久化；判定通过不绕过产出物、输出契约与文件校验。
@@ -154,27 +143,13 @@ status: approved
 - **同会话自评的局限**：Agent 在完成任务后自行对照标准判定，可能偏宽松；独立上下文 Verifier 留作后续。缓解与自动节点 ADR 一致：要求结构化 `reason` 与 `unmetCriteria`，通过判定也在 Inspector 保留可读摘要供人工复核。
 - **不支持 HTTP MCP 的 Agent**：会持续停在 `agent_signal_pending`（首轮叠加 `turn_unconfirmed`），不会进入判定分支，也不产生 `task_verdict_missing`；`task_verdict_missing` 只表示提交了有效完成信号但漏交或交不出合法判定。用户可继续对话或按既有首轮/非首轮规则 `force` 放行；编辑器与文档提示依赖工具调用能力。
 - **未声明文件不检测（写入风险）**：判定绑定只覆盖结算回合的助手输出摘要与 `completion.files` 声明的文件；未声明的文件在判定通过后被改动不会使判定过期，旧的通过判定仍可能放行这些改动。编辑器与文档提示用户把需要验收的交付文件写进 `completion.files`。
-- **声明文件观察的可靠性**：封存与复核必须基于同一次完整观察，区分可靠缺失与观测失败；任一观测不可用或不完整都按过期 fail-closed，不能用两个空集合证明一致。复核与既有 `declared_file_blockers` 共用同一次声明文件观察，避免两套结论分叉。
+- **声明文件观察的可靠性**：封存与复核必须基于同一次完整观察，区分可靠缺失与观测失败；任一观测不可用或不完整都按过期 fail-closed，不能用两个空集合证明一致。复核与既有 `declared_file_blockers` 共用同一次声明文件观察，避免两套结论分叉。已知限制：工作区发现不可表示为 UTF-8 的文件名时，声明文件的观察可被判为不完整，即使该文件未必匹配声明。此时判定持续过期，需要修复文件名或显式强制放行，避免将不完整观察误当一致。
 - **过期只在完成入口复核**：投影只读持久 payload、不扫描工作区，所以节点页在完成请求返回前仍展示「判定已通过」摘要；过期原因通过 `WorkflowNodeIncomplete` 的 `task_verdict_expired` blocker 返回并展示，与既有文件 blocker 的读取边界一致。前端不得在输出契约不满足时禁用 `force`。
 - **新增 blocker 对既有条件的前置影响**：判定 blocker 出现时「确认并完成」按钮不可用；条件 allowlist 与卡片状态必须同步校验，避免旧前端尝试确认后收到 `WorkflowNodeIncomplete`。旧客户端因版本门禁不运行 v7 图，不会遇到新 blocker kind；wire 枚举仍按增量更新并保证未知 kind 视为阻塞。
-- **版本次序依赖**：v7 必须在交接说明 v6 的产品实现合并到 Desktop main 之后落地；若 v6 延期或落地前已有更高版本被占用，按落地时下一个可用版本号顺延并同步本 ADR。v6 未落地前桌面实现可以并行准备，但不得合并。
 - **局部调试替换 `criteria` 后重算**：按局部调试既有语义软删当前停靠行重算，新回合使用新标准重新判定并重新绑定产出物；被替换的旧回合不结算为失败、不进入判定历史，与自动节点一致。
 - **重启恢复**：宿主 token 均在内存，重启后失效；已停靠的判定、绑定与失败/缺失状态保留在快照里可投影，继续对话的新回合重新签发并判定。
 - **待定项**：独立 judge 模型与费用边界、`foreach`/`while` 容器内交互式节点的判定与阻塞、`end_turn` 完成策略的判定语义、Cloud 执行端对等，均留待后续 ADR。
 
-验收（核心用例已登记，证据按实现情况标注；实现与落地运行按下列义务回填）：
+## 验收
 
-- 未配置 `failureBlock` 的交互节点行为与版本号不变；`interactive + failureBlock` 仅在 `completionSignal: "agent"` 且 `schemaVersion >= 7` 时通过校验，`end_turn`、容器、低版本、空或超长 `criteria` 被拒绝；编辑器在 `end_turn` 节点打开开关时提示策略改为 `agent`、关闭只移除 `failureBlock` 并保留 `agent`；导入/交换校验与 v7 回落一致；v7 在 v6 产品落地之后才落地，顺序变化按下一个可用版本号顺延并同步 ADR。
-- 可组合能力集合：三成员全部子集的规范编码与 `CHECK` 约束；交互式组合 `workflow_completion,workflow_task_verdict` 与 `workflow_completion,workflow_handoff,workflow_task_verdict` 持久化并重启恢复；自动节点仍不持久化；三端点各自只列自身工具且互不通用 token；降级迁移把含 `workflow_task_verdict` 的组合归一为 `'none'`，其余沿用交接说明映射。
-- 判定三态：`EndTurn` + 有效信号下通过 → 确认/自动接受后正常完成且展示判定摘要；失败 → `task_verdict_failed`、缺失 → `task_verdict_missing`，普通完成/确认/自动接受均被拒且下游不执行；无完成信号（含只报 `passed: false`）按普通等待、不阻塞不通知且判定原因丢弃；`MaxTokens` / `MaxTurnRequests` 截断按 `turn_truncated` 异常停靠、不消费判定。
-- 无效、迟到、旧 attempt 的判定调用不覆盖已接受判定；取消与封存后 token 失效；宿主 MCP 注入失败按运行期故障处理；不支持 HTTP MCP 的 Agent 停在 `agent_signal_pending`，不出现 `task_verdict_missing`。
-- 判定绑定 `turnKey`、`outputDigest` 与声明文件完整观察：判定通过后改动声明文件内容、增删声明匹配路径、或任一侧观察不可用/不完整时，完成复核返回 `task_verdict_expired` 并拒绝普通确认；复核一致时正常放行；未声明文件改动不影响判定；继续对话补充提示后新回合重新判定，旧绑定不复用；重启后快照与绑定保留、token 失效。
-- `force` 放行写完整 `completion_forced` 审计并派发下游：有信号时保留 `agentSignal`、`confirmation: null`、`requester: agent`；`force` 可覆盖 `structured_invalid` 并保留 raw output、不写 `structured_output`；首轮有信号且判定未达标时 `confirmInitialTurn` + `force` 放行并写审计，首轮有信号但判定通过未过期时该组合返回 `invalid_request`。
-- 停靠类别：只含参与类与判定类 blocker 时 `awaiting_user`，并存 `structured_invalid` 等精确 blocker 时 `abnormal`；通知以判定为准发 `NodeTaskBlocked`，类别、去重 key（含回合序号）与隐私红线符合；`task_blocked` 投影、卡片动作与双语过期文案；旧客户端、Cloud 与降级迁移 fail-closed。
-
-## 落地顺序
-
-1. **ADR 批准与用例登记**：本 ADR 转为 `approved` 并在 `test-cases/desktop/core/workflow/` 登记核心测试用例；尚未实现的行为证据状态如实标 `Missing`。
-2. **前置：交接说明 v6 落地**：交接说明 ADR 的桌面产品实现（`handoff`，v6）先合并到 Desktop main，v7 的超集基线与「新版本按序取号」前提成立。
-3. **Desktop 实现**：在 `ora-space/desktop` 实现 D1–D5：交互式 `failureBlock` 校验与版本 7、编辑器开关提示与版本回落；可组合宿主能力集合成员、迁移与降级映射、三端点与独立 per-attempt token；判定消费与阻塞状态机（含截断差异、无信号丢弃原因）；产出物绑定封存与完成复核（`task_verdict_expired`）；`force` 语义与首轮 `confirmInitialTurn` + `force`；自动接受拦截；`parkKind` 与判定优先通知；投影与双语说明；补直接测试，产品 PR 描述写明本 ADR 状态。保持行为：未开启节点的工具、schemaVersion、完成门禁与停靠类别不变；开始改变的行为：开启节点的判定阻塞、过期复核、强制放行审计与通知。
-4. **Specs 落地**：实现合并后将本 ADR 按最终实现同步正文与状态 `implemented`，回填核心用例证据与实现偏差记录。
+核心验证义务和代表性证据按[交互式任务判定核心用例](../../../../test-cases/desktop/core/workflow/interactive-agent-task-verdict-blocking.md)维护。
