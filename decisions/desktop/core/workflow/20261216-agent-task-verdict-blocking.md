@@ -173,6 +173,7 @@ ora_report_task_verdict({
 | `workflow_run_engine/cancel.rs`（`cancel_run`）：取消运行时批量取消 `status IN (0, 1)` 行 | **扩展此行为**：阻塞态下取消整次运行时，`cancel_run` 在同一事务将阻塞中的自动节点 `Pending` 行置为 `Cancelled`，并将候选文件变更写入 `payload.file_changes`，保留 checkpoint 与候选快照（取消提交与该运行 token 撤销串行化，见 D2）。共享工作区差异无法可靠划分文件归属时，回滚规划拒绝按节点回滚；其他运行的历史执行重叠（包括软删除记录）也禁止整体检查点回滚。 |
 | `workflow/run/rollback.rs`（`plan_rollback`）：阻塞行候选变更来自共享工作区快照 | 当前参与回滚的 `Failed` 或 `Cancelled` 自动 Agent 行携带未达标或缺失判定时，若恢复单元外的兄弟节点于检查点之后执行，或同一 workspace 其他运行的历史执行与之重叠（包括软删除的运行），预览与实际执行均禁止按节点回滚和整体检查点回滚。非控制兄弟节点在检查点同一毫秒完成，亦视为有归属歧义，避免时间分辨率不足引发错误恢复。 |
 | `workflow/run/rollback/ordering.rs`：恢复单元内多个候选可能包含相同文件，节点开始时间或行 ID 不保证异步检查点捕获先后 | 任一参与回滚的当前 `Failed` 或 `Cancelled` 自动 Agent 行携带未达标或缺失判定时，预览与执行共用的规划检查所有回滚候选之间的路径重叠。规范化后同路径的任意一对候选，若检查点标识不同，且任一方的当前行结束时间均无法证明严格早于另一方的基线开始时间，则拒绝按节点回滚并保留工作区及运行记录。重试链以首个尝试的开始时间和 checkpoint 为基线。不同路径不受此门禁。 |
+| `workflow/run/rollback/ordering.rs`：整体检查点回滚恢复整个工作区，候选文件路径是否重叠不能用于证明检查点顺序 | 对参与恢复的普通或阻塞 `Failed` / `Cancelled` 节点，checkpoint 提交标识相同，或两个 Git tree 可读取且相同，即视为与所选快照等价。对于其余已开始或持有 checkpoint 的候选，等价候选中最早的已知结束时间必须严格早于该候选的开始时间。重试链使用首尝试的开始时间、checkpoint 和结束时间。复合恢复单元有已记录的容器 checkpoint 时使用容器基线，否则使用节点基线。已开始但没有 checkpoint 的候选同样需要时序证明。从未开始且无 checkpoint 的行无需证明。Git tree 读取失败时，仍可使用相同提交标识或严格时序证明。预览和实际续跑均使用该门禁，无法证明安全顺序时以 `ambiguous_checkpoint_order` 禁用整体模式，保留工作区和运行记录，旧确认凭据不能绕过重新规划。 |
 | `packages/workflow-runtime/src/run-projection.ts`（`projectNodeStatus`）：无条件把 `pending` 映射为 `awaiting_input` | run 级仍显示为等待处理（`AwaitingInput`）；节点级当 `status === "pending"` 且存在未通过/缺失 `taskVerdict`（非交互节点）时，投影为独立展示态 `task_blocked`；交互节点保持 `awaiting_input` |
 | **旧版本二进制降级** | 旧版 Desktop 不认识 `agentConfig.schemaVersion: 5`：无其他在途 `Running` 行时，旧版启动清理跳过该 run，run 停留在 `Running`、阻塞行停留在 `Pending`；只要同一 run 里还有其他 `Running` 行，旧版启动清理在解析不了冻结图时即按 `FailRun` 让整个 run 失败（`workflow/run/recovery.rs`），两种情况下都绝不会静默放行 |
 
@@ -205,7 +206,7 @@ ora_report_task_verdict({
 4. 判定回报严格绑定单次物理发送签发的 `(nodeRunId, attemptId)` token；跨节点、旧 attempt、已封存或撤销的 attempt 调用一律拒绝；非法调用不覆盖此前已接受的合法判定；结算时原子封存最终判定并撤销 token。整图取消提交后立即撤销固定节点集合的 token，事务失败保留 token；响应读取失败不影响撤销和清理，已取消节点不得延迟注册。
 5. 开启 `failureBlock` 的自动 Agent 节点不做隐藏补问或隐藏自动重试；正常回合（`EndTurn` / `MaxTokens` / `MaxTurnRequests`）收到 `passed == false` 优先于 `outputContract` 失败处理并进入阻塞态，缺判定按 Fail-Closed 进入 `missing` 阻塞态，均持久化 `payload.blockedOutcome` 且不提前写入变量池。
 6. 无论正常推进还是人工 `force` 放行，流入下游前均须满足 `outputContract`；自动节点阻塞态时 `begin_human_turn` 一律拒绝普通人类聊天 prompt，`prepare_completion` 要求 `nodeRunId` 必填、拒绝 `confirmInitialTurn` / `confirmAgentCompletion`（返回 `InvalidRequest`），非 `force` 一律返回 `WorkflowNodeIncomplete`。
-7. 自动 Agent 节点进入阻塞态时不阻塞无依赖的并行分支，不触发 `finish_run`；当同 run 无其他在途 `Running` 行时，重启后保留阻塞态；当启动清理判定整图 `InterruptedByRestart` 时，受影响的阻塞行转为 `Failed` 并保留候选文件变更及 checkpoint，重复启动清理不重复结算。根作用域并行分支失败导致整图失败时，`scoped_node::fail` 同事务调用 `settle_blocked_agents` 结算已阻塞行，晚到的判定由 `park_node_run` 直接结算为 `Failed` 且不发布阻塞通知；阻塞态下取消整次运行时，阻塞行随整图置为 `Cancelled` 并保留候选文件变更及 checkpoint。当前 `Failed` 或 `Cancelled` 的阻塞行回滚预览与执行共用归属安全门禁，避免撤销同检查点时间或之后执行的成功非控制并行分支或同工作区其他运行（含已软删除运行）的文件。
+7. 自动 Agent 节点进入阻塞态时不阻塞无依赖的并行分支，不触发 `finish_run`；当同 run 无其他在途 `Running` 行时，重启后保留阻塞态；当启动清理判定整图 `InterruptedByRestart` 时，受影响的阻塞行转为 `Failed` 并保留候选文件变更及 checkpoint，重复启动清理不重复结算。根作用域并行分支失败导致整图失败时，`scoped_node::fail` 同事务调用 `settle_blocked_agents` 结算已阻塞行，晚到的判定由 `park_node_run` 直接结算为 `Failed` 且不发布阻塞通知；阻塞态下取消整次运行时，阻塞行随整图置为 `Cancelled` 并保留候选文件变更及 checkpoint。当前 `Failed` 或 `Cancelled` 的阻塞行回滚预览与执行共用归属安全门禁，避免撤销同检查点时间或之后执行的成功非控制并行分支或同工作区其他运行（含已软删除运行）的文件。整体检查点回滚对普通和阻塞失败或取消的恢复候选共用最早快照门禁，无法证明安全顺序时拒绝修改文件与恢复状态，旧确认不可绕过。
 8. `retryBlockedWorkflowNode` 与 `completeWorkflowNode(force)` 均严格校验 `nodeRunId` 与活跃调试栅栏；重试在单事务内先将旧阻塞行以 `TaskVerdictFailed` / `TaskVerdictMissing` 结算为 `Failed`（携带 `blockedOutcome.fileChanges` 写入 `payload.file_changes` 以保回滚链完整）再软删建新行（重置自动重试预算、延续 `retry_chain` 基线、复用受 `inject_last_failure` 控制的 `previous_failure` 注入并独立注入 `additionalPrompt`），绝不重跑上游已完成节点或撤回上游变量；`force` 放行按正常完成语义提交 `blockedOutcome` 并写 `completion_forced` 审计。
 9. `GetWorkflowRun` 读取投影仅解析持久化 `payload`，不读会话历史、不做模型调用、不做 workspace 扫描。
 10. `AttentionKind::NodeTaskBlocked` 仅在 `park_node_run` 落盘提交后发出，去重 key 为 `node:{node_run_id}:task_blocked`，受「工作流等待参与」开关控制，且绝不携带 `reason`、`unmetCriteria` 或模型输出文本。
@@ -248,7 +249,7 @@ ora_report_task_verdict({
 - 判定存储目前使用所有运行共用的同步锁；取消事务及注册时的 SQLite 状态检查等待可能短暂延迟其他运行的判定回报或同一宿主 MCP 接收循环上的请求。后续可评估按运行隔离锁粒度和 I/O 等待。
 - 当前回滚归属门禁识别参与回滚的当前阻塞行。人工重试后旧阻塞尝试的候选差异进入 `retry_chain`、新尝试以普通失败结算时，旧候选归属尚未单独检查，留待共享工作区归属的通用方案处理。
 - 不同 Git checkpoint 提交标识可能对应相同 tree 内容；当前重叠候选排序门禁仅比较已记录的 checkpoint 标识，不读取 Git tree 比较内容，无法证明先后时可能保守拒绝按节点回滚。
-- 多个参与回滚的节点检查点无法证明先后时，排序门禁仅禁用按节点回滚；整体检查点回滚仍按基线开始时间取第一个检查点，开始时间相同时可能选中较晚的检查点并恢复出中间文件版本，需进一步限制。
+- 整体检查点回滚已按相同 checkpoint 标识、相同 Git tree 或严格时间证据判断安全的最早快照，无法证明时拒绝。缺少检查点的已开始候选目前也包含不会写工作区的 `Start` / `Condition` / `Output` 控制节点；它们与 Agent 并行失败时可能造成整体模式的保守拒绝。
 - 缺失判定快照省略 verdictId，读取方按无判定标识处理。
 
 核心用例逐项记录直接证据与尚未验证的边界。
