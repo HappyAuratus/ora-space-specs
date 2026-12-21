@@ -2,7 +2,7 @@
 
 本文件是[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)的核心用例。代表性自动化证据以各次 Desktop main 的合并提交与测试定义行号为固定源码依据。
 
-剩余严格直接验证义务由 [circus#2217](https://github.com/ora-space/circus/issues/2217) 承接；每项 `Partial` 的具体未验证边界保留在下表。取消后回滚由 [circus#2190](https://github.com/ora-space/circus/issues/2190) 独立同步证据，重启结算时的回滚缺口由 [circus#2205](https://github.com/ora-space/circus/issues/2205) 承接。
+剩余严格直接验证义务由 [circus#2217](https://github.com/ora-space/circus/issues/2217) 承接；每项 `Partial` 的具体未验证边界保留在下表。重启结算时的回滚缺口及 `Failed` 阻塞行的共享文件归属门禁由 [circus#2205](https://github.com/ora-space/circus/issues/2205) 承接。
 
 ## Failure Block Configuration Schema And Scope Gate
 
@@ -218,7 +218,8 @@
 
 - 无其他在途 `Running` 行时，`is_awaiting_input` 识别阻塞自动节点并在重启后保留 `Pending` 阻塞态；
 - 存在并行 `Running` 行重启或根作用域并行分支失败导致整图失败 时，阻塞行随整图转为 `Failed`；
-- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled`；整图取消提交时撤销固定节点集合的 token，事务失败保留 token，响应读取失败仍执行清理，已取消节点不可迟到注册或回报。
+- 阻塞态下取消整次运行时，`cancel_run` 同事务将阻塞中的自动节点 `Pending` 行置为 `Cancelled` 并保留 `blockedOutcome.fileChanges` 到 `payload.file_changes`；整图取消提交时撤销固定节点集合的 token，事务失败保留 token，响应读取失败仍执行清理，已取消节点不可迟到注册或回报。
+- 取消后的回滚规划在共享工作区存在检查点之后执行的兄弟节点或其他运行时，拒绝危险的按节点回滚和整工作区检查点回滚；软删除其他运行的记录也不能绕过门禁。
 
 ### 禁止结果
 
@@ -232,10 +233,11 @@
 | 存在并行 `Running` 行时重启，阻塞行随整图转为 `Failed` | [task_verdict_parked_with_interrupted_parallel_node_fails_on_boot](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/recovery.rs#L333)（真实 SQLite boot sweep，两行与整图收敛、重复 sweep 幂等） | `Covered` |
 | 并行在途重启失败后，阻塞尝试的候选文件变更进入节点文件回滚链 | 当前实现缺口已实际复现，普通 `InterruptedByRestart` 结算保留 `blockedOutcome.fileChanges`，但顶层 `payload.file_changes` 缺失；由 [circus#2205](https://github.com/ora-space/circus/issues/2205) 承接 | `Missing` |
 | 根作用域并行分支失败导致整图失败时，两种结算顺序下自动节点均随整图转为 `Failed`，候选文件变更写入 `payload.file_changes`，且失败后到达的判定不发阻塞通知 | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/transitions.rs#L700) | `Covered` |
-| 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 尚无直接证据 | `Missing` |
+| 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | [cancelling_blocked_agent_preserves_candidate_files_for_rollback](https://github.com/ora-space/desktop/blob/fee0c783e5f0caff302870b1070b3f8e0ab75583/crates/backend/src/workflow/run/retry_rollback_tests.rs#L474)、[cancelling_multiple_blocked_agents_preserves_each_attempt](https://github.com/ora-space/desktop/blob/fee0c783e5f0caff302870b1070b3f8e0ab75583/crates/backend/src/workflow/run/retry_rollback_tests.rs#L537)（包括重复取消及多个阻塞行） | `Covered` |
 | 正在执行的 attempt 被取消后及时撤销 token | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)、[cancellation_retires_only_the_pinned_node_and_blocks_late_registration](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L247)（事务失败保留 token、提交后响应读取失败仍撤销、延迟物理发送无法产生有效 token、延迟注册和迟到回报被拒绝、其他节点 token 仍有效） | `Covered` |
 | 取消提交后即使响应读取失败，仍执行会话及脚本清理并结算清理栅栏 | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)（直接断言清理栅栏恢复开放；实际会话和脚本进程树停止未直接覆盖） | `Partial` |
-| 取消后回滚应包含阻塞尝试的候选文件变更 | 已知实现缺口，取消结算未将 `blockedOutcome.fileChanges` 写入回滚链 | `Missing` |
+| 取消后回滚应包含阻塞尝试的候选文件变更 | [cancelling_blocked_agent_preserves_candidate_files_for_rollback](https://github.com/ora-space/desktop/blob/fee0c783e5f0caff302870b1070b3f8e0ab75583/crates/backend/src/workflow/run/retry_rollback_tests.rs#L474)、[cancelling_multiple_blocked_agents_preserves_each_attempt](https://github.com/ora-space/desktop/blob/fee0c783e5f0caff302870b1070b3f8e0ab75583/crates/backend/src/workflow/run/retry_rollback_tests.rs#L537)（真实工作区新增、修改、删除文件的按节点恢复与多阻塞行文件记录） | `Covered` |
+| 取消后存在共享文件归属歧义时，不得回滚成功兄弟节点或其他运行的文件（含其他运行软删除之后） | [cancelled_blocked_agent_cannot_roll_back_successful_sibling_files](https://github.com/ora-space/desktop/blob/fee0c783e5f0caff302870b1070b3f8e0ab75583/crates/backend/src/workflow/run/retry_rollback_tests.rs#L575)、[cancelled_blocked_agent_cannot_roll_back_another_run_in_shared_workspace](https://github.com/ora-space/desktop/blob/fee0c783e5f0caff302870b1070b3f8e0ab75583/crates/backend/src/workflow/run/retry_rollback_tests.rs#L632)、[禁用回滚选项 UI](https://github.com/ora-space/desktop/blob/fee0c783e5f0caff302870b1070b3f8e0ab75583/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L231)（预览禁用、执行拒绝、成功文件保留、软删后两模式仍拒绝） | `Covered` |
 
 ### 决策依据
 
