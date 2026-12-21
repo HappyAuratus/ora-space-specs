@@ -1,6 +1,6 @@
 # 工作流节点间上下文交接
 
-本文件是[节点间交接说明第一期决策](../../../../decisions/desktop/core/workflow/20261221-node-context-handoff.md)（`approved`）的核心测试用例。当前只有 ADR 与核心用例，产品实现尚未开始，各验证义务统一登记为 `Missing`，实现落地后按直接测试回填证据。第二期契约见[第二期决策](../../../../decisions/desktop/core/workflow/20261221-handoff-records-and-loop-feedback.md)（`proposed`），不在本文件范围。
+本文件是[节点间交接说明第一期决策](../../../../decisions/desktop/core/workflow/20261221-node-context-handoff.md)（`implemented`）的核心测试用例。证据按 `ora-space/desktop#1076` 的最终实现回填：`Covered` 表示有直接测试，`Partial` 表示只覆盖部分路径，缺口写在证据列。第二期契约见[第二期决策](../../../../decisions/desktop/core/workflow/20261221-handoff-records-and-loop-feedback.md)（`proposed`），不在本文件范围。
 
 ## Optional Handoff Configuration And Strict Version Gate
 
@@ -34,9 +34,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 版本 6 下 `handoff` 布尔形状、Agent 节点限制与旧字段超集兼容 | 待图解析与 `workflow-mock` 直接测试 | `Missing` |
-| `schemaVersion < 6` 或缺失版本拒绝任何 `handoff` 键（含 `false`/`null`/非布尔）且三端校验一致 | 待 Rust、TypeScript、导入/交换测试 | `Missing` |
-| 旧客户端版本 6 门禁与编辑器版本升降级正确 | 待旧版本解析测试与编辑器交互测试 | `Missing` |
+| 版本 6 下 `handoff` 布尔形状、Agent 节点限制与旧字段超集兼容 | Rust `handoff_requires_version_6_and_belongs_to_agent_nodes`、`handoff_declares_a_bounded_string_variable_only_when_enabled`；workflow-mock `accepts booleans at version 6 and rejects non-booleans`、`keeps v4/v5 fields valid at version 6 and rejects handoff on non-Agent nodes` | `Covered` |
+| `schemaVersion < 6` 或缺失版本拒绝任何 `handoff` 键（含 `false`/`null`/非布尔）且三端校验一致 | Rust `handoff_requires_version_6_and_belongs_to_agent_nodes`（版本 3/4/5、缺失版本与 `false`/`null`/非布尔）；workflow-mock `requires version 6 for any present handoff key including false and null`；workflow-transfer 表驱动用例「handoff without version 6」「a non-boolean handoff」 | `Covered` |
+| 旧客户端版本 6 门禁与编辑器版本升降级正确 | 编辑器 `defaults off and writes schemaVersion 6 when enabled`、`removes the field and falls back to the required version when disabled`、`keeps version 6 on a handoff node when the interactive completion policy changes`、`keeps version 6 on a node that still carries handoff: false`；workflow-mock `selects version 6 for handoff and falls back to older requirements`、`keeps version 6 while a node still carries a handoff key`。旧版 Desktop/Cloud/`v2-server` 的拒绝未做旧二进制实测，仅由既有版本门禁约束 | `Partial` |
 
 ### 决策依据
 
@@ -72,8 +72,8 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 关闭 `handoff` 不注入工具/指令、不声明变量、`.output` 与解析不变 | 待执行器与提示词直接测试 | `Missing` |
-| D4 客观事实与 D5 出处说明对未开启节点仍默认生效 | 待提示词测试与改写后的 `workflow_context_*` 断言 | `Missing` |
+| 关闭 `handoff` 不注入工具/指令、不声明变量、`.output` 与解析不变 | `handoff_declares_a_bounded_string_variable_only_when_enabled`（关闭时引用报 `Undeclared`）、`previous_handoff_for_dispatch_requires_current_node_handoff`、既有 `.output`/结构化输出/完成门禁回归；未开启节点不注入工具与指令缺直接断言（执行器按 `config.handoff` 分支签发，E2E 只覆盖开启节点） | `Partial` |
+| D4 客观事实与 D5 出处说明对未开启节点仍默认生效 | `workflow_context_names_topology_without_implicit_agent_authored_content`、`workflow_context_excludes_all_node_outputs`、`workflow_context_adds_facts_only_for_direct_predecessors_through_conditions`（未开启 `handoff` 的默认节点）、`wraps_cross_node_placeholders_and_leaves_non_node_sources_unwrapped` | `Covered` |
 
 ### 决策依据
 
@@ -110,9 +110,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 端点隔离、工具参数校验与 `tools/list` 隔离 | 待 loopback MCP 直接测试 | `Missing` |
-| per-attempt token 轮换、重发失效、非法调用不覆盖与结算封存撤销 | 待 AgentSignalStore/执行器测试 | `Missing` |
-| `http_mcp_supported == false` 不注入并记 `unsupported`；宿主注入失败按基础设施错误 | 待连接能力与执行器测试 | `Missing` |
+| 端点隔离、工具参数校验与 `tools/list` 隔离 | `handoff_endpoint_lists_only_the_handoff_tool_and_accepts_a_submission`、`validates_each_section_after_trimming_whitespace`、`invalid_arguments_and_spill_failures_keep_the_accepted_submission` | `Covered` |
+| per-attempt token 轮换、重发失效、非法调用不覆盖与结算封存撤销 | `token_rotation_clears_pending_and_rejects_stale_or_late_calls`、`attempt_handle_rotates_on_each_send_and_seals_once`、`completion_writes_the_handoff_variable_and_failure_keeps_the_payload_record`、E2E `interactive_handoff_stays_submittable_through_human_turns_and_writes_the_variable` | `Covered` |
+| `http_mcp_supported == false` 不注入并记 `unsupported`；宿主注入失败按基础设施错误 | `host_servers_drop_the_handoff_endpoint_without_http_mcp`（`session/new`、`session/load` 与 MCP 刷新共用过滤入口）；`unsupported` 的实际写入路径与宿主 MCP 初始化/注入失败按基础设施错误的执行器路径无专用直接测试 | `Partial` |
 
 ### 决策依据
 
@@ -149,9 +149,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 可组合集合编解码、迁移扩展约束与旧行保持 | 待真实 SQLite 迁移测试 | `Missing` |
-| 重启后交互式组合恢复，自动节点能力仅运行期且 DB 记 `'none'` | 待会话恢复与执行器测试 | `Missing` |
-| 降级迁移映射与旧版本读取未知值 fail-closed | 待降级迁移与旧版解码测试 | `Missing` |
+| 可组合集合编解码、迁移扩展约束与旧行保持 | `session_host_capabilities_compose_and_round_trip`、`upgrade_preserves_old_rows_and_extends_the_check`（真实 SQLite：旧行保留、新组合允许、未知值拒绝） | `Covered` |
+| 重启后交互式组合恢复，自动节点能力仅运行期且 DB 记 `'none'` | `session_host_capabilities_compose_and_round_trip`（含 `RuntimeOnly` 的自动集合持久编码为 `none`、交互式组合编码）、既有 E2E `a_restarted_backend_restores_the_completion_tool`（重启恢复 completion）；`workflow_handoff` 组合的真实重启恢复未单独 E2E | `Partial` |
+| 降级迁移映射与旧版本读取未知值 fail-closed | `downgrade_maps_new_combinations_to_values_old_builds_understand`、`session_host_capabilities_compose_and_round_trip`（未知编码报错）、`upgrade_preserves_old_rows_and_extends_the_check` | `Covered` |
 
 ### 决策依据
 
@@ -189,10 +189,10 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 自动成功同一事务写变量，失败/`FailedHandled`/缺失不写变量 | 待完成/失败事务与变量池直接测试 | `Missing` |
-| 阻塞停靠保存候选，强制放行同一事务写入变量，无提交不编造 | 待 `pending` 阻塞与 `force` 完成入口测试 | `Missing` |
-| 阻塞后人工重试保留交接说明并供 D6 注入新尝试 | 待阻塞重试实际入口测试 | `Missing` |
-| 交互式最终已定型尝试规则、未定型丢弃保留旧引用与下游错误码 | 待交互式多回合与恢复测试 | `Missing` |
+| 自动成功同一事务写变量，失败/`FailedHandled`/缺失不写变量 | `completion_writes_the_handoff_variable_and_failure_keeps_the_payload_record`（成功写 `agent.handoff`、缺失与失败不写且失败行保留 `payload.handoff`）；`FailedHandled` 未单独断言 | `Partial` |
+| 阻塞停靠保存候选，强制放行同一事务写入变量，无提交不编造 | `force_release_preserves_a_submitted_candidate_handoff`、`force_release_without_candidate_handoff_adds_nothing`、`task_verdict_retry_replaces_only_the_blocked_attempt`（阻塞停靠持久已封存候选交接说明）；`task_verdict_retry_replaces_only_the_blocked_attempt` 的载荷是测试手工构造的，没有经过执行器停靠路径；`force_release_*` 只检查补丁内容，没有检查变量写入 | `Partial` |
+| 阻塞后人工重试保留交接说明并供 D6 注入新尝试 | `task_verdict_retry_replaces_only_the_blocked_attempt`（失败行保留 `payload.handoff` 与 `file_changes_status`）、`previous_handoff_for_injection_reads_submitted_sections_and_spill_path`；缺阻塞重试到新尝试实际注入的派发层断言 | `Partial` |
+| 交互式最终已定型尝试规则、未定型丢弃保留旧引用与下游错误码 | `handoff_observations_preserve_each_turn_and_update_idempotently`、`a_later_parked_turn_clears_the_previous_turns_handoff_fields`（已定型回合更新停靠视图）、`cancelled_and_provisional_handoffs_carry_exclusion_reasons`（排除原因）、`handoff_declares_a_bounded_string_variable_only_when_enabled`（模板求值的 `Undeclared`/`UnsetVariable`）、E2E `interactive_handoff_stays_submittable_through_human_turns_and_writes_the_variable`（已定型人工回合可提交并在完成时写变量）；缺未定型回合丢弃挂起提交并保留上一已定型引用的直接断言 | `Partial` |
 
 ### 决策依据
 
@@ -230,10 +230,10 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 1500/1501/10000/10001 边界、落盘失败与指针长度 | 待长度边界与文件写入测试 | `Missing` |
-| 每次提交独立文件、封存才更新引用、旧回合已封存内容不被后续回合改写或中断影响 | 待多回合落盘交错测试 | `Missing` |
-| 同 attempt 先落盘后内联清除引用并走孤儿清理 | 待工具提交与封存测试 | `Missing` |
-| 落盘位置不进入工作树观测，孤儿清理保留引用文件 | 待工作区观测与运行清理测试 | `Missing` |
+| 1500/1501/10000/10001 边界、落盘失败与指针长度 | `inline_limit_is_stored_verbatim_without_a_file`、`oversized_text_spills_to_an_independent_file_with_a_pointer`、`hard_limit_rejects_without_overwriting_the_previous_submission`、`invalid_arguments_and_spill_failures_keep_the_accepted_submission`、`pointer_text_names_the_path_without_truncating_the_body`、`char_count_counts_scalars` | `Covered` |
+| 每次提交独立文件、封存才更新引用、旧回合已封存内容不被后续回合改写或中断影响 | `later_submissions_replace_the_pending_view_and_spill_files_are_unique`、`attempt_handle_rotates_on_each_send_and_seals_once`；跨回合落盘交错与中断未做真实入口测试（交互 E2E 只提交内联） | `Partial` |
+| 同 attempt 先落盘后内联清除引用并走孤儿清理 | `later_submissions_replace_the_pending_view_and_spill_files_are_unique`（后交内联清除 `spillPath`）、`orphan_prune_removes_unreferenced_files_and_keeps_live_references` | `Covered` |
+| 落盘位置不进入工作树观测，孤儿清理保留引用文件 | `oversized_text_spills_to_an_independent_file_with_a_pointer`（只断言文件位于 sessions 托管目录，未检查 `file_changes` 或 `git status`）、`orphan_prune_removes_unreferenced_files_and_keeps_live_references`（运行删除清理与启动孤儿清理保留引用）、`orphan_cleanup_fails_closed_when_references_are_unreadable` | `Covered` |
 
 ### 决策依据
 
@@ -274,12 +274,12 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 直接前驱/非直接前驱/Condition 透明回溯与模型自报排除 | 待提示词组装直接测试 | `Missing` |
-| 各前驱类型边界：Start/Aggregator/容器不显示事实，Script 显示观测且检查点不可用 | 待多节点类型提示词测试 | `Missing` |
-| 重试链汇总、第一次检查点与不完整标记（含第 1 次改文件失败第 2 次成功场景） | 待重试链下游派发测试 | `Missing` |
-| `recorded` 空列表为无改动，缺失/仅声明/超上限/旧行为不可判定 | 待工作区观测状态测试 | `Missing` |
-| 并行观测措辞与并行归属提示 | 待共享工作树并行分支汇合测试 | `Missing` |
-| 20 路径上限、总数/增删行统计与检查点标识 | 待摘要格式化测试 | `Missing` |
+| 直接前驱/非直接前驱/Condition 透明回溯与模型自报排除 | `workflow_context_adds_facts_only_for_direct_predecessors_through_conditions`、`condition_is_transparent_and_control_nodes_have_no_facts`、`workflow_context_names_topology_without_implicit_agent_authored_content` | `Covered` |
+| 各前驱类型边界：Start/Aggregator/容器不显示事实，Script 显示观测且检查点不可用 | `condition_is_transparent_and_control_nodes_have_no_facts`、`script_predecessor_reports_changes_with_unavailable_checkpoint`；只测了 Start、Condition 与 Script，缺 Aggregator、`foreach`/`while` 容器不显示事实的直接断言 | `Partial` |
+| 重试链汇总、第一次检查点与不完整标记（含第 1 次改文件失败第 2 次成功场景） | `retry_chain_merges_attempts_and_marks_incomplete_records`、`workflow_context_reads_retry_chain_facts_from_history` | `Covered` |
+| `recorded` 空列表为无改动，缺失/仅声明/超上限/旧行为不可判定 | `unavailable_and_legacy_rows_distinguish_undecidable_from_no_changes`、`file_changes_status_requires_a_full_baseline_and_current_snapshot` | `Covered` |
+| 并行观测措辞与并行归属提示 | `overlapping_parallel_attempt_adds_the_shared_worktree_hint`、`other_scope_and_other_run_attempts_add_the_hint_only_when_they_overlap`、`shared_worktree_attempts_span_the_workspace_and_exclude_other_workspaces`；派发层接入 `list_shared_worktree_attempts` 缺单测（换回只查当前作用域时单测不会失败） | `Partial` |
+| 20 路径上限、总数/增删行统计与检查点标识 | `change_summary_lists_twenty_paths_and_announces_the_rest`，以及 `condition_is_transparent_and_control_nodes_have_no_facts`、`script_predecessor_reports_changes_with_unavailable_checkpoint` 中的检查点断言 | `Covered` |
 
 ### 决策依据
 
@@ -315,10 +315,10 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 所有跨节点变量占位符与重试注入逐条包外壳，例外范围正确 | 待提示词渲染直接测试 | `Missing` |
-| 标题转义与每次渲染随机 nonce 定界防伪造 | 待恶意标题/正文测试 | `Missing` |
-| 行内短值形式与多行块选择、中英文文案 | 待短值/长值渲染测试 | `Missing` |
-| 变量池、Condition、脚本输入、调试预览与结构化解析保持原值 | 待求值与存储回归测试 | `Missing` |
+| 所有跨节点变量占位符与重试注入逐条包外壳，例外范围正确 | `wraps_cross_node_placeholders_and_leaves_non_node_sources_unwrapped`、`wraps_nested_structured_outputs_and_handoffs`、`wraps_iteration_and_loop_exposed_variables`、`loop_body_resolves_outer_and_container_owners_against_the_root_graph`、`loop_members_referencing_each_other_are_wrapped`、`retry_handoff_injection_wraps_both_sections_and_keeps_explicit_none`、E2E `assert_provenanced_iteration_value` | `Covered` |
+| 标题转义与每次渲染随机 nonce 定界防伪造 | `escapes_titles_and_uses_fresh_matching_nonces` | `Covered` |
+| 行内短值形式与多行块选择、中英文文案 | `selects_inline_form_for_short_single_line_values_only`（中文行内短值、英文超长多行块）、`non_agent_sources_use_carried_content_wording`、`retry_handoff_injection_wraps_both_sections_and_keeps_explicit_none` | `Covered` |
+| 变量池、Condition、脚本输入、调试预览与结构化解析保持原值 | `wraps_cross_node_placeholders_and_leaves_non_node_sources_unwrapped`（变量池与通用模板渲染保持原值）；Condition、脚本输入、调试预览与结构化解析仅由未改动的求值入口与既有回归覆盖，无专门断言 | `Partial` |
 
 ### 决策依据
 
@@ -355,10 +355,10 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 内联交接说明注入 `deadEnds`/`assumptions` 并包外壳，“无”保留 | 待派发提示词测试 | `Missing` |
-| 1500 字符预算与超预算落盘路径指针块、不截断正文 | 待长落盘交接说明重试测试 | `Missing` |
-| `inject_last_failure`、未提交/未开启边界与 payload 记录一致 | 待运行开关与诊断字段测试 | `Missing` |
-| 阻塞后人工重试路径注入 | 待阻塞重试实际入口测试 | `Missing` |
+| 内联交接说明注入 `deadEnds`/`assumptions` 并包外壳，“无”保留 | `retry_handoff_injection_wraps_both_sections_and_keeps_explicit_none`、`previous_handoff_for_injection_reads_submitted_sections_and_spill_path` | `Covered` |
+| 1500 字符预算与超预算落盘路径指针块、不截断正文 | `retry_handoff_injection_uses_a_pointer_block_over_budget`（1000+501 字符转指针块、缺路径如实说明、不截断正文） | `Covered` |
+| `inject_last_failure`、未提交/未开启边界与 payload 记录一致 | `previous_handoff_for_injection_reads_submitted_sections_and_spill_path`（开关关闭、`missing`/`unsupported` 返回 `None`）、`previous_handoff_for_dispatch_requires_current_node_handoff`、`completion_writes_the_handoff_variable_and_failure_keeps_the_payload_record`（失败行的 `injects_previous_failure`）；缺派发层断言，普通自动重试与阻塞重试都未断言实际交接注入与新尝试 `payload.injected_failure_context` 记录一致 | `Partial` |
+| 阻塞后人工重试路径注入 | `task_verdict_retry_replaces_only_the_blocked_attempt`（阻塞失败行保留交接说明）、`retry_handoff_injection_wraps_both_sections_and_keeps_explicit_none`；缺阻塞重试后新尝试实际注入的派发层断言 | `Partial` |
 
 ### 决策依据
 
@@ -394,9 +394,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 按稳定尝试身份记录与交互式多回合保留、完成不重复计数 | 待多回合与重复结算测试 | `Missing` |
-| `unsupported` 与取消/崩溃/故障排除口径 | 待能力声明与停靠原因测试 | `Missing` |
-| 按 `agent_cli` 分桶汇总与本地存储、无遥测、缺失不改变状态 | 待本地查询投影与节点结算测试 | `Missing` |
+| 按稳定尝试身份记录与交互式多回合保留、完成不重复计数 | `handoff_observations_preserve_each_turn_and_update_idempotently`、`a_later_parked_turn_clears_the_previous_turns_handoff_fields`、E2E `interactive_handoff_stays_submittable_through_human_turns_and_writes_the_variable`（完成前有两条 `handoffObservations`，完成后只检查变量）；缺完成后仍只有原两条观察样本的直接断言 | `Partial` |
+| `unsupported` 与取消/崩溃/故障排除口径 | `cancelled_and_provisional_handoffs_carry_exclusion_reasons`、`u1_summary_buckets_by_agent_cli_and_excludes_non_samples`（`unsupported` 与带排除原因的样本不计入遵从率分母）；`unsupported` 的实际写入路径无直接测试 | `Partial` |
+| 按 `agent_cli` 分桶汇总与本地存储、无遥测、缺失不改变状态 | `u1_summary_buckets_by_agent_cli_and_excludes_non_samples`、`u1_summary_prefers_interactive_turn_observations`、`a_later_parked_turn_clears_the_previous_turns_handoff_fields`（经真实数据库调用 `u1_summary`）、`completion_writes_the_handoff_variable_and_failure_keeps_the_payload_record`（缺失不写变量且节点完成）；汇总为本地 `#[cfg(test)]` 查询辅助，无生产入口或远程上报 | `Covered` |
 
 ### 决策依据
 
@@ -432,9 +432,9 @@
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| 变量目录/检查器开关与版本联动 | 待编辑器组件测试 | `Missing` |
-| 运行页交接页签只读持久投影，内联/落盘/缺失展示一致 | 待投影与界面测试 | `Missing` |
-| 交互式完成前非阻塞缺失提示的触发范围与不阻塞完成 | 待交互式完成入口与界面测试 | `Missing` |
+| 变量目录/检查器开关与版本联动 | workflow-mock `declares handoff as a string only for enabled visible ancestors`；编辑器 `defaults off and writes schemaVersion 6 when enabled`、`removes the field and falls back to the required version when disabled`、`keeps version 6 on a handoff node when the interactive completion policy changes`、`keeps version 6 on a node that still carries handoff: false` | `Covered` |
+| 运行页交接页签只读持久投影，内联/落盘/缺失展示一致 | `projects submitted inline/spilled handoff facts without reading session history`、`shows a missing hint when the final parked attempt has no handoff payload`、`shows unsupported agents distinctly from missing submissions` | `Covered` |
+| 交互式完成前非阻塞缺失提示的触发范围与不阻塞完成 | `detects a prompt placeholder on a transitive downstream node`、`detects selector arrays in condition and script nodes`、`ignores references on upstream or unrelated nodes`、`shows the non-blocking handoff warning when downstream references are pending`、`hides the handoff warning when no downstream reference is pending`；提示组件的测试直接传入布尔值，没有覆盖「已提交则不提示」等判断条件 | `Partial` |
 
 ### 决策依据
 

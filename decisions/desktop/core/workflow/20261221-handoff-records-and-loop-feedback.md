@@ -4,7 +4,7 @@ status: proposed
 
 # 第二期：交接说明可接入循环 feedback 并按编号查阅祖先记录
 
-本 ADR 是[节点间交接说明第一期](20261221-node-context-handoff.md)（`approved`）的第二期契约，定义两类延后实现的能力：只读、按编号精确查阅祖先记录的宿主工具 `ora_lookup_upstream_records`，以及循环（while）`feedback` 可选择 `{member}.handoff`。第一期（D1–D7）的实现与 `implemented` 状态不包含本 ADR 契约；本 ADR 目前为 `proposed`，第二期实现前不改变现有行为，也不在本阶段新增或修改核心测试用例。
+本 ADR 是[节点间交接说明第一期](20261221-node-context-handoff.md)（`implemented`）的第二期契约，定义两类延后实现的能力：只读、按编号精确查阅祖先记录的宿主工具 `ora_lookup_upstream_records`，以及循环（while）`feedback` 可选择 `{member}.handoff`。第一期（D1–D7）的实现与 `implemented` 状态不包含本 ADR 契约；本 ADR 目前为 `proposed`，第二期实现前不改变现有行为，也不在本阶段新增或修改核心测试用例。
 
 - **涉及**：`ora-application` 图模型/循环变量选择校验；`ora-domain` 会话宿主能力组合（新增 `workflow_records`）与迁移；`ora-backend` 宿主 loopback 端点、工具调用、祖先范围计算、记录分页与出处外壳、循环 feedback carried value；`ora-contracts` 错误/投影；`workflow-mock` / `workflow-runtime` / `app-shell` 循环变量选择器与配置校验。
 - **兼容边界**：第一期行为完全不变；本 ADR 的新工具、能力组合与配置字段在第二期实现时按 `agentConfig.schemaVersion` 与数据库约束规则引入（新增版本号高于 6、旧客户端拒绝未知高版本，不静默剥离）。节点可显式关闭记录查询工具；关闭字段及版本递增在第二期实现时确定，本 ADR 固定其行为约束与资源上限。交互式会话需要持久化含 `workflow_records` 的组合能力时，迁移扩展取值与降级映射：降级时含 `workflow_completion` 的组合归一为 `workflow_completion`，其余新组合归一为 `none`，旧版本仍拒绝对应高版本图。

@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 节点间交接说明由宿主工具提交、系统补直接前驱客观事实并统一标出处
@@ -12,7 +12,7 @@ status: approved
 - **重试与观察**：重试尝试注入上次交接说明的「走不通的路」和「未验证的假设」；节点 payload 按尝试记录交接说明的提交/缺失结果与 Agent 类型，用于第一期统计遵从率（U1），不会自动改为默认开启。
 - **第二期边界**：按编号精确查阅祖先记录的只读工具与循环 `feedback` 接入不在本 ADR 的实现范围，独立契约见[第二期 ADR](20261221-handoff-records-and-loop-feedback.md)（`proposed`）；第三期循环兜圈检测另立决策。
 
-本决策状态为 `approved`，核心测试用例见[节点上下文交接核心用例](../../../../test-cases/desktop/core/workflow/node-context-handoff.md)（初始证据状态按实现情况登记）；desktop 实现与最终落地按验收义务回填证据并推进状态。第二期契约在独立 ADR 中保持 `proposed`，不随本 ADR 的 `implemented` 一起被标为已实现。
+本决策状态为 `implemented`（由 `ora-space/desktop` PR #1076 实现）：核心测试用例见[节点上下文交接核心用例](../../../../test-cases/desktop/core/workflow/node-context-handoff.md)，证据按最终实现回填，缺口标为 `Partial`；实现约定见文末「落地记录」。第二期契约在独立 ADR 中保持 `proposed`，不随本 ADR 的 `implemented` 一起被标为已实现。
 
 - **涉及**：`ora-application` 图模型/Agent 配置校验、变量池声明与模板渲染；`ora-backend` 提示词组装、执行器、脚本节点工作区观测、交互式节点停靠/完成、宿主 MCP 端点与能力视图、重试注入、handoff 落盘与清理、阻塞停靠与强制放行/重试；`ora-domain` 会话宿主能力**可组合集合**与数据库迁移；`ora-db` 节点完成/失败/阻塞事务的变量写入与 payload 记录；`ora-contracts` 错误/投影；`workflow-mock` / `workflow-runtime` / `app-shell` 编辑器校验、变量目录与运行页节点检查器。
 - **兼容边界**：
@@ -269,7 +269,7 @@ status: approved
 
 ## 验收义务
 
-本决策已批准为 `approved`，核心测试用例登记于[节点上下文交接核心用例](../../../../test-cases/desktop/core/workflow/node-context-handoff.md)，初始证据状态按实现情况登记为 `Missing`/`Partial`，运行落地按最终实现回填证据状态。实现与评审以下列行为为直接验收点：
+第一期 D1–D7 已实现并合并，核心测试用例见[节点上下文交接核心用例](../../../../test-cases/desktop/core/workflow/node-context-handoff.md)，各验证义务的证据按最终实现回填。实现与评审以下列行为为直接验收点：
 
 1. **默认关闭与兼容**：未开启 `handoff` 的节点不注入 `ora_submit_node_handoff` 或交接提交指令、不声明 `{node}.handoff`，编辑器关闭开关移除字段；`.output`、`.structured_output`、变量目录（就 handoff 而言）与完成门禁与升级前一致；D4 系统客观事实与 D5 出处说明仍按默认规则生效；版本 3/4/5 旧图语义不变。
 2. **配置与版本门禁**：`handoff` 字段在 Rust 图解析、TypeScript `workflow-mock`、导入/交换校验一致只允许 Agent 节点且要求 `agentConfig.schemaVersion >= 6`；`schemaVersion < 6` 或缺失版本出现任何 `handoff` 键（含显式 `false`、`null`、非布尔值）被拒绝；版本 6 下 `completion`/`failureBlock` 等旧字段仍合法、`handoff: false` 合法关闭、`handoff: null` 或非布尔被拒绝；新版校验拒绝未升版本却附加 `handoff: true` 的旧版本图；旧版 Desktop/Cloud/`v2-server` 通过版本门禁拒绝合法编码的版本 6 图（fail-closed）；编辑器在 `handoff: true` 时写版本 6、移除时正确回落。
@@ -291,3 +291,12 @@ status: approved
 1. **ADR 批准与用例登记**：本 ADR 转 `approved` 并在 `test-cases/desktop/core/workflow/` 登记核心测试用例（初始证据状态 `Missing`/`Partial`，不伪造已实现证据）；第二期契约独立保持在 `proposed`。
 2. **Desktop 实现**：在 `ora-space/desktop` 实现 D1–D7：可选配置与严格版本 6/编辑器目录与开关、宿主 handoff 端点/token/可组合持久能力与迁移（含降级映射）、交接说明封存与变量写入（含阻塞停靠/强制放行/重试）、独立文件落盘与孤儿清理、按节点类型与重试链的全景客观事实及测试意图改写、出处说明渲染（转义、nonce、行内短值，不改变变量值与求值）、重试注入（含 1500 字符预算与指针）、按尝试的 U1 payload 记录、运行页交接页签与缺失提示及文档同步；补直接测试，PR 描述写明本 ADR 状态。保持行为：未开启节点的工具/指令与 `.output`、结构化输出、完成门禁、失败路由、共享工作树准入不变；开始改变的行为：开启节点的交接说明与下游引用、阻塞放行保留交接说明、所有 Agent 提示词的直接前驱客观事实与显式变量引用的出处外壳（按默认生效规则）。
 3. **Specs 落地**：实现合并后将本 ADR 按最终实现同步正文与状态 `implemented`，回填核心用例证据与实现偏差记录；第二期实现按独立 ADR 的契约与状态推进时再补对应桌面 PR 与 specs 证据；第三期另立决策。
+
+## 落地记录
+
+第一期已由 `ora-space/desktop#1076` 落地，第二期与第三期边界不变。最终实现按 approved 决策落地，其中「尝试序号」一处与 D5.2 存在偏差（见下）；落地时明确了以下约定：
+
+- **U1 汇总**：观察样本按稳定尝试身份落在本地 run/node payload（`payload.handoff` 与 `payload.handoffObservations`）；聚合只是本地查询辅助（按 `agent_cli` 分桶、按尝试 id 去重、带排除原因的样本单列），第一期不提供生产入口与远程遥测，需要生产入口时另行决策。
+- **持久视图清理**：`payload.handoff` 的可选字段（`storage`、`chars`、`sections`、`spillPath`、`variableValue`、`excludedReason`）停靠合并时显式写 `null`，使换回合后的视图不残留上一回合内容，旧行仍可反序列化。
+- **尝试序号（与 D5.2 有偏差）**：人工回合沿用该尝试已记录的序号；没有记录时取同一节点上次失败尝试的 `error_detail.attempt` 加一，没有失败尝试时为 1。这一口径只计失败尝试，节点成功后因重启或续跑再次执行时，序号可能小于失败详情中的 `attempt`。出处说明只读来源节点当前行已记录的序号，读不到时只写节点身份，因此未开启 `handoff` 的节点重试成功后不显示序号。序号只用于展示，不影响按尝试 id 去重的观察统计。
+- **宿主能力投递**：`http_mcp_supported == false` 时 `session/new`、`session/load` 与 MCP 刷新三条路径共用同一过滤入口，不投递 `ora-workflow-handoff`。
