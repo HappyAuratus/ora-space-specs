@@ -140,7 +140,7 @@ marketplace 安装。
 |---|---|---|
 | 清扫删除历史残留（含旧扁平布局）并移除空 namespace 目录 | `ora_plugin_manager::install::tests::sweeps_leftover_archives_without_touching_the_registry_index` | `Covered` |
 | 清扫不触碰派生索引与下载中的临时文件 | `ora_plugin_manager::install::tests::sweeps_leftover_archives_without_touching_the_registry_index` | `Covered` |
-| 清扫不会删除其他在途安装已下载且仍在使用的归档 | 待落地运行核对代表性证据 | `Missing` |
+| 清扫不会删除其他在途安装已下载且仍在使用的归档 | `ora_plugin_manager::install::tests::disjoint_releases_install_concurrently` | `Covered` |
 | 失败路径删除缓存文件并移除空父目录 | `ora_plugin_manager::install::tests::{rejects_a_release_without_an_in_package_manifest,rejects_packages_that_contradict_the_listing_identity}` | `Covered` |
 | 成功后缓存只剩派生索引 | `ora_plugin_manager::install::tests::installs_local_release_end_to_end` | `Covered` |
 | 失败不影响已安装版本与其他成员 | `ora_backend::plugin::operations::install_tests::missing_artifact_aborts_install_without_creating_directory` | `Covered` |
@@ -184,7 +184,7 @@ namespace 与插件名又都允许连字符，两个来源可能落到同一路�
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
 | 连字符歧义下的两个来源得到不同缓存路径 | `ora_plugin_manager::install::tests::keeps_same_name_and_version_releases_from_different_namespaces_apart` | `Covered` |
-| 并发安装互不覆盖字节 | 已有路径唯一性证据；真实并发安装证据见下方共享资源用例，待落地核对 | `Partial` |
+| 并发安装互不覆盖字节 | `ora_plugin_manager::install::tests::disjoint_releases_install_concurrently`；交错验证两份包均能提交，路径唯一性另有证据 | `Covered` |
 
 ### 决策依据
 
@@ -412,14 +412,14 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 ### 禁止结果
 
-- 竞争请求在持锁期间产生任何磁盘、日志或 Hook 副作用，或导致内部自重入死锁。
+- 竞争请求修改安装树、所有权日志或运行时状态，或导致内部自重入死锁；导入拒绝后遗留临时准备资源。
 - 前端将 `plugin_operation_busy` 呈现为笼统内部错误。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 7 个公开变更入口及启停（含 `initialize_hook` 期间）对重叠标识竞争立即返回 `plugin_operation_busy` 且零持久化或运行时副作用，释放后可重试 | 既有 `plugin_mutations_reject_contention_before_planning` 验证旧边界的拒绝路径；新标识集合及真实 Hook 路径待落地核对 | `Partial` |
+| 7 个公开变更入口及启停（含 `initialize_hook` 期间）对重叠标识竞争立即返回 `plugin_operation_busy`，拒绝后无安装树、所有权日志或运行时副作用，释放后可重试 | `ora_backend::plugin::operations::install_tests::plugin_mutations_reject_contention_before_planning` 验证重叠入口返回 busy 且无关导入、卸载可执行；启停及真实 Hook 执行期间的竞争尚缺直接覆盖 | `Partial` |
 | 集合原子准入、无部分占有、无交集并行及成功、失败、取消后的释放与重试 | `ora_backend::plugin::operations::install_tests::mutation_claims_are_atomic_and_released_on_drop`；真实失败及取消路径尚缺直接证据 | `Partial` |
 | 调用方在文件提交期间取消时，独立提交仍持锁，重叠竞争返回 busy，提交结束后可重试 | 尚缺直接竞争证据 | `Missing` |
 | 导入准入使用已验证暂存包实际身份且提交同一包；Pack 安装使用本次清单全部声明成员且不随市场索引变化 | 待落地核对 | `Missing` |
@@ -498,7 +498,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| Pack 安装持有全部声明成员，跨跳过成员的日志提交、Hook 及收尾；共享成员竞争立即拒绝 | 待落地核对 | `Missing` |
+| Pack 安装持有全部声明成员，跨跳过成员的日志提交、Hook 及收尾；共享成员竞争立即拒绝 | `ora_backend::plugin::operations::install_tests::pack_mutation_claim_covers_every_journal_member_and_shared_install` 验证共享已安装成员冲突及释放后日志提交；不适用成员及 Hook 收尾尚缺直接竞争证据 | `Partial` |
 | Pack 卸载锁覆盖最新日志全部成员，跨共享检查、回收资格移交、日志释放，重叠的单插件及 Pack 变更被拒绝 | `ora_backend::plugin::operations::install_tests::pack_mutation_claim_covers_every_journal_member_and_shared_install`；真实移交执行中的竞争尚缺直接证据 | `Partial` |
 | Pack 卸载执行 `deinit` 时，重叠成员或集合包变更立即返回 busy，Hook 与收尾完成后可重试 | 尚缺直接竞争证据 | `Missing` |
 | 日志集合变化时只重新准入一次，重新准入竞争或继续变化均返回 busy 且零执行副作用 | 待落地核对 | `Missing` |
