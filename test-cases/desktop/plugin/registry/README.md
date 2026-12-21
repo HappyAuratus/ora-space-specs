@@ -70,6 +70,9 @@ namespace 相关的身份、绑定与去重规则以来源派生 Namespace 决�
 - [Update converges after cleanup or projection failures](install-time-package-validation.md#update-converges-after-cleanup-or-projection-failures)
 - [A scan retries stopped runtimes independently of a reinstall](install-time-package-validation.md#a-scan-retries-stopped-runtimes-independently-of-a-reinstall)
 - [Plugin mutations reject concurrent entry before side effects](install-time-package-validation.md#plugin-mutations-reject-concurrent-entry-before-side-effects)
+- [Disjoint Plugin Mutations Must Isolate Shared Resources](install-time-package-validation.md#disjoint-plugin-mutations-must-isolate-shared-resources)
+- [Pack Mutation Admission Must Cover Every Member Until Cleanup](install-time-package-validation.md#pack-mutation-admission-must-cover-every-member-until-cleanup)
+- [Plugin Action Entry Points Must Follow The Complete Conflict Set](install-time-package-validation.md#plugin-action-entry-points-must-follow-the-complete-conflict-set)
 
 ### [origin-presentation.md](origin-presentation.md)
 
