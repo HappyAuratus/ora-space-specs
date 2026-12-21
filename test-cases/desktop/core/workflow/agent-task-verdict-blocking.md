@@ -62,7 +62,7 @@
 - `ora_report_task_verdict` 不进入 `SessionMcpSelection::Explicit`，不污染插件 MCP 白名单与用户 `outputContract`；
 - 宿主 MCP 初始化或注入失败按运行期基础设施故障报错走自动重试/失败，绝不伪装为 `missing`；
 - 同一 attempt 内多次合法调用以最后一次为准；非法参数或错误 token 调用返回错误且不覆盖先前已接受的合法判定；
-- attempt 结算、失败或超时时原子封存最终判定并撤销 token；整图取消提交时撤销该运行固定节点集合的 token，事务失败则保留。已取消节点的迟到回报、延迟发送及注册一律拒绝；响应读取失败不影响撤销及会话、脚本清理。
+- attempt 结算、失败或超时时原子封存最终判定并撤销 token；整图取消提交时撤销该运行固定节点集合的 token，事务失败则保留。已取消节点的迟到回报和延迟注册一律拒绝，延迟物理发送不能产生有效 token；响应读取失败仍进入撤销及会话、脚本清理流程。
 
 ### 禁止结果
 
@@ -230,7 +230,8 @@
 | 存在并行 `Running` 行时重启，阻塞行随整图转为 `Failed` | 尚无直接证据 | `Missing` |
 | 根作用域并行分支失败导致整图失败时，两种结算顺序下自动节点均随整图转为 `Failed`，候选文件变更写入 `payload.file_changes`，且失败后到达的判定不发阻塞通知 | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/crates/backend/src/workflow/run/transitions.rs#L625) | `Covered` |
 | 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 尚无直接证据 | `Missing` |
-| 正在执行的 attempt 被取消后及时撤销 token | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)、[cancellation_retires_only_the_pinned_node_and_blocks_late_registration](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L247)（真实取消事务失败保留、提交后响应读取失败仍撤销并完成 teardown fence 清理；迟到发送/注册和其他节点隔离） | `Covered` |
+| 正在执行的 attempt 被取消后及时撤销 token | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)、[cancellation_retires_only_the_pinned_node_and_blocks_late_registration](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L247)（事务失败保留 token、提交后响应读取失败仍撤销、延迟物理发送无法产生有效 token、延迟注册和迟到回报被拒绝、其他节点 token 仍有效） | `Covered` |
+| 取消提交后即使响应读取失败，仍执行会话及脚本清理并结算清理栅栏 | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)（直接断言清理栅栏恢复开放；实际会话和脚本进程树停止未直接覆盖） | `Partial` |
 | 取消后回滚应包含阻塞尝试的候选文件变更 | 已知实现缺口，取消结算未将 `blockedOutcome.fileChanges` 写入回滚链 | `Missing` |
 
 ### 决策依据
