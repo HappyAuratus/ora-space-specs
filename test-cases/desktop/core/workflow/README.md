@@ -58,6 +58,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [agent-task-verdict-blocking.md](agent-task-verdict-blocking.md) | 自动 Agent 节点 `failureBlock` 校验与递增版本门禁、仅运行期宿主判定工具与 token 封存、Fail-Closed 阻塞状态机、回滚链文件变更汇总与原语重试、`force` 放行与 `Pending` 交互隔离、重启/局部调试与阻塞通知投影 |
 | [debug-script-configuration.md](debug-script-configuration.md) | 运行内脚本配置白名单补丁与规范化回放、重算范围全组合确认、有效修订门禁与入口字节副本、恢复/重启基线一致性、独立降级闸门拦截与放行后旧版重启 |
 | [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md) | 工作流删除门禁（含普通取消）、终态运行只读归档与 `workflow_run_workflow_deleted` 拒绝、共享快照保留与孤儿快照同事务回收、脚本确认与删除的提交顺序、带回滚恢复双重检查、侧栏与详情展示、[旧客户端降级边界](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support) |
+| [shared-worktree-admission.md](shared-worktree-admission.md) | 实际工作树身份、执行共享与恢复独占、文件确认、其他写入口、停稳证据和原子降级 |
 
 根决策“后果与后续边界”中的预留项（并行迭代、嵌套循环、Code 沙箱、远程子工作流细节）
 不登记核心用例：它们尚未构成系统承诺，待各自后续 ADR 批准后随其义务登记。节点级错误策略的
