@@ -162,10 +162,18 @@ Host 为该 Session 执行 `session/new` 或 `session/load`。
 ### 必须成立
 
 - 探测使用与 ACP 投递相同的 resolver 绑定产物（真实 env/headers），不存在第二条解析路径。
-- 查询响应、`McpHealthChanged`、配对日志与 UI DTO 只携带身份、稳定错误码或 Unknown reason；
-  原始错误文本只进 operator 日志。
-- `McpHealthChanged` 只携带 `plugin_id`；配对日志字段限于成员身份、稳定码、耗时，且可与该次
-  Session 的 `sending ACP session configuration` 日志关联。
+- 查询响应、`McpHealthChanged` 与 UI DTO 只携带身份、稳定错误码或 Unknown reason；原始错误文本
+  只进 operator 日志。
+- 三条探测触发路径（安装/保存卡片探测、手动「重新检测」、会话补探测）探测落定后各写一条
+  `host MCP health probe result`：成功 INFO、失败 WARN；会话路径带 `session_id` 并可与该次 Session
+  的 `sending ACP session configuration` 日志关联，卡片与手动路径不带 `session_id`。
+- 失败时 operator 诊断字段限于失败阶段、失败操作、`io_error_kind`、失败瞬间 `process_exited`、
+  回收后的 `exit_code`（Windows 非零退出码附 `exit_code_hex`）、`killed_by_host`、
+  `stderr_truncated` 与脱敏后有界的 `stderr_tail`。
+- operator 日志中的 stdio stderr 在离开探测执行体前脱敏：字符串与数字 Setting 运行时实值（含短值）
+  及 `prefix + value + suffix` 绑定片段替换为 `[REDACTED]`；单独布尔值不收集；截断尾部先丢弃
+  首个不完整行再脱敏，无换行时整段丢弃；匹配器构建失败时丢弃 `stderr_tail`。
+- `McpHealthChanged` 只携带 `plugin_id`。
 - 错误码族封闭，不与既有 setup 稳定码碰撞；新增细分码另作决策。
 
 ### 禁止结果
@@ -180,6 +188,9 @@ Host 为该 Session 执行 `session/new` 或 `session/load`。
 | --- | --- | --- |
 | `mcp_http_unauthorized` 场景下查询、事件、日志与 UI 不含 Key 原值与响应体 | `plugin::operations::health_tests::http_credential_failure_reaches_the_card_without_leaking_the_key`（带 Setting 凭据的 HTTP 成员失败后，安装列表、查询响应、探测响应与日志都不含 Key、`Bearer`、header 名）；分类本身见 `ora-utils` `mcp::tests::http_probe_maps_unauthorized` / `http_probe_maps_forbidden_to_unauthorized`；呈现见 `packages/app-shell` `features/settings/mcp-health-row.test.tsx`（`mcp_http_unauthorized` 码）。入库用例改用快速失败的 HTTP 不可达分支，因为测试环境无法在可信 TLS 端点后伪造真实 401；人工端到端复核时另以真实 HTTPS 端点复现过 401/403/500，分别落到 `mcp_http_unauthorized` 与 `mcp_http_server_error` | `Partial` |
 | 配对日志与该次 Session 发送日志可关联，字段 secret-free | `session_setup::mcp::health::tests::session_observation_pairs_secret_free_results`（同一 `session_id`、身份、稳定码、耗时；无实值、凭据、header、端点）；发送边界与探测收敛为单一 seam：`log_session_mcp_request` 变为私有，`session/new` 与两条 `session/load`（prompt attach 与 live refresh）都经 `agent_runtime::record_session_mcp_boundary`，配对与先后由结构保证；`plugin::operations::health_tests::session_health_observation_is_logged_after_the_acp_send_boundary` 断言发送日志先于同 session 的探测结果日志，且去掉观测会让该用例失败 | `Covered` |
+| 三条触发路径（安装/保存卡片探测、手动重新检测、会话补探测）统一写结果日志，成功 INFO、失败 WARN，卡片与手动路径不带 `session_id` | `plugin::operations::health_tests::card_and_manual_healthy_probes_log_results_without_session_id`、`plugin::operations::health_tests::save_and_manual_stdio_failures_log_redacted_diagnostics_and_keep_dtos_clean`、`plugin::operations::health_tests::session_health_observation_is_logged_after_the_acp_send_boundary`、`session_setup::mcp::health::tests::manual_probe_logs_results_without_session_id` | `Covered` |
+| 有界 stdio 诊断保留 stderr、失败阶段、退出标记与退出码，且不因 stderr 洪泛死锁；HTTP 探测行为不变 | `ora-utils` `mcp::tests::stdio_probe_diagnostics_capture_stderr_and_exit_code_on_early_exit`、`stdio_probe_diagnostics_distinguish_closed_stdout_from_exited_process`（关闭 stdout 仍存活与超时被 kill）、`stdio_probe_diagnostics_bound_flooding_stderr_without_deadlock`（>64 KiB 洪泛与 8 KiB 尾部截断）、`stdio_probe_diagnostics_record_spawn_error_kind`、`http_probe_with_diagnostics_keeps_classification_without_response_text` 与既有 `http_probe_*` | `Covered` |
+| stdio stderr 脱敏覆盖字符串/数字 Setting 实值（含短值与绑定前后缀），截断后丢弃首个不完整行，单独布尔值保留可读，公开表面不含明文或 stderr | `session_setup::mcp::health::tests::redact_probe_diagnostics_scrubs_settings_short_values_and_bound_wrappers`、`redact_probe_diagnostics_scrubs_numeric_settings_and_keeps_booleans`、`redact_probe_diagnostics_drops_partial_first_line_after_truncation`、`plugin::operations::health_tests::save_and_manual_stdio_failures_log_redacted_diagnostics_and_keep_dtos_clean`（真实子进程回显字符串、短值与数字 Setting，日志无明文、DTO/查询/`AppEvent` 无明文与 stderr）、`plugin::operations::health_tests::health_surfaces_never_expose_setting_values` | `Covered` |
 | 健康错误码族封闭且与既有 setup 稳定码无碰撞 | `ora-contracts` `mcp_health::tests::serializes_every_error_code_token`、`session_setup::mcp::health::tests::maps_every_probe_error_to_a_closed_product_code`；两族是两个不同的 Rust 类型（`McpHealthErrorCode` 与 `SessionMcpErrorCode`），碰撞在类型层面不可表达 | `Covered` |
 
 ### 决策依据
