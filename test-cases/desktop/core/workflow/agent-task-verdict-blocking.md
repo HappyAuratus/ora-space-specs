@@ -288,7 +288,7 @@
 ### 必须成立
 
 - `GetWorkflowRun` 仅解析持久化 `payload`，不读会话历史、不做模型调用、不做 workspace 扫描；run 级投影仍为等待处理（`AwaitingInput`），节点级通过 `projectNodeStatus` 投影为 `task_blocked`；
-- `AttentionKind::NodeTaskBlocked` 仅在 `park_node_run` 落盘提交后发出，去重 key 为 `node:{node_run_id}:task_blocked`，受「工作流等待参与」开关控制，文案固定且绝不携带 `reason`、`unmetCriteria` 或模型输出文本。
+- `AttentionKind::NodeTaskBlocked` 仅在 `park_node_run` 落盘提交后发出，去重 key 为 `node:{node_run_id}:task_blocked`，受「工作流等待参与」开关控制。通知标题为运行名称（不可用时回退为默认标题），正文从冻结图读取用户配置的节点标题；标题缺失、空白或不可读时采用通用阻塞文案。同一运行的多个节点分别通知，点击定位对应节点；通知绝不携带 `reason`、`unmetCriteria` 或模型输出文本。
 
 ### 禁止结果
 
@@ -299,7 +299,7 @@
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
 | `GetWorkflowRun` 纯 `payload` 投影（run 级 `AwaitingInput` / 节点级 `task_blocked`） | [task_verdict_retries_current_node_and_then_runs_downstream](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L33)；[#2073 原生界面验收](https://github.com/ora-space/circus/issues/2073)（AwaitingInput 与阻塞展示；纯 payload 无额外 IO 未直接断言） | `Partial` |
-| `AttentionKind::NodeTaskBlocked` 经 `park_node_run` 落盘后发布、去重 key `node:{node_run_id}:task_blocked`、受「工作流等待参与」开关控制且无隐私泄露 | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/crates/backend/src/workflow/run/transitions.rs#L625)（通知次数与迟到停靠；偏好、隐私与去重未覆盖） | `Partial` |
+| `AttentionKind::NodeTaskBlocked` 经 `park_node_run` 落盘后发布、去重 key `node:{node_run_id}:task_blocked`、受「工作流等待参与」开关控制；按节点命名、回退和导航，无隐私泄露 | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/crates/backend/src/workflow/run/transitions.rs#L625)（通知次数与迟到停靠）；[uses a blocked node's configured name and falls back for blank or missing names](https://github.com/ora-space/desktop/blob/01531d37280ebf177f77019c98c9e9aae3f6feed/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L399)（双语、冻结图有名与缺名回退）；[presents distinct blocked nodes without leaking verdict content and opens the correct node](https://github.com/ora-space/desktop/blob/01531d37280ebf177f77019c98c9e9aae3f6feed/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L448)（同一运行多节点、前端去重、系统通知及导航、隐私）；[silences blocked notifications with the master or workflow-awaiting preference](https://github.com/ora-space/desktop/blob/01531d37280ebf177f77019c98c9e9aae3f6feed/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L541)（总开关与类别偏好）。后端产生的精确去重 key 尚未直接断言 | `Partial` |
 
 ### 决策依据
 
