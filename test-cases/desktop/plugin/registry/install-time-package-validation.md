@@ -406,7 +406,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 ### 必须成立
 
-- 竞争请求在产生任何磁盘、日志或运行时副作用之前立即返回 `plugin_operation_busy`（不排队、不自重入死锁）。
+- 竞争请求在修改安装树、所有权日志或运行时状态之前立即返回 `plugin_operation_busy`（不排队、不自重入死锁）。导入允许取锁前临时解压和校验，冲突后清理暂存资源。
 - 完整去重标识集合一次性准入，不保留部分集合；无交集操作可同时持有各自的 key。失败、取消和清理收尾后均释放本次持有的 key。
 - 前端对 `plugin_operation_busy` 展示明确的本地化忙碌提示；锁释放后重试可正常执行。
 
@@ -420,7 +420,8 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
 | 7 个公开变更入口及启停（含 `initialize_hook` 期间）对重叠标识竞争立即返回 `plugin_operation_busy` 且零持久化或运行时副作用，释放后可重试 | 既有 `plugin_mutations_reject_contention_before_planning` 验证旧边界的拒绝路径；新标识集合及真实 Hook 路径待落地核对 | `Partial` |
-| 集合原子准入、无部分占有、无交集并行及成功、失败、取消后的释放与重试 | 待落地核对 | `Missing` |
+| 集合原子准入、无部分占有、无交集并行及成功、失败、取消后的释放与重试 | `ora_backend::plugin::operations::install_tests::mutation_claims_are_atomic_and_released_on_drop`；真实失败及取消路径尚缺直接证据 | `Partial` |
+| 调用方在文件提交期间取消时，独立提交仍持锁，重叠竞争返回 busy，提交结束后可重试 | 尚缺直接竞争证据 | `Missing` |
 | 导入准入使用已验证暂存包实际身份且提交同一包；Pack 安装使用本次清单全部声明成员且不随市场索引变化 | 待落地核对 | `Missing` |
 | 前端对 `plugin_operation_busy` 展示明确本地化忙碌提示 | `packages/app-shell/src/i18n/contract-error.test.ts` `explains a competing plugin mutation in %s`（中英文翻译，真实 toast 展示待验证） | `Partial` |
 
@@ -458,10 +459,10 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 同命名空间两个真实远程安装交错缓存清理和父目录创建，均成功且最终快照包含两者 | 待落地核对 | `Missing` |
+| 同命名空间两个真实远程安装交错缓存清理和父目录创建，均成功且最终快照包含两者 | `ora_plugin_manager::install::tests::disjoint_releases_install_concurrently`；最终运行时快照还缺直接证据 | `Partial` |
 | 两个无交集真实本地导入并行成功且最终快照包含两者 | 待落地核对 | `Missing` |
 | 同命名空间安装与卸载交错父目录创建/清理及快照发布，均成功且快照反映安装与撤回 | 待落地核对 | `Missing` |
-| 安装回滚与另一操作旧扫描发布交错，已撤回版本不会重新出现 | 待实现并核对 | `Missing` |
+| 安装回滚与另一操作旧扫描发布交错，已撤回版本不会重新出现 | `crates/plugin-lifecycle/src/tests.rs` `scan_cannot_republish_a_retracted_uncached_version`、`scan_keeps_a_concurrently_restored_version_available_for_activation`（[修复提交](https://github.com/ora-space/desktop/commit/263e1c40fff53d53cce6a44865668a619866660d)） | `Covered` |
 
 ### 决策依据
 
@@ -498,7 +499,8 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | Pack 安装持有全部声明成员，跨跳过成员的日志提交、Hook 及收尾；共享成员竞争立即拒绝 | 待落地核对 | `Missing` |
-| Pack 卸载锁覆盖最新日志全部成员，跨共享检查、回收资格移交、日志释放，重叠的单插件及 Pack 变更被拒绝 | 待落地核对 | `Missing` |
+| Pack 卸载锁覆盖最新日志全部成员，跨共享检查、回收资格移交、日志释放，重叠的单插件及 Pack 变更被拒绝 | `ora_backend::plugin::operations::install_tests::pack_mutation_claim_covers_every_journal_member_and_shared_install`；真实移交执行中的竞争尚缺直接证据 | `Partial` |
+| Pack 卸载执行 `deinit` 时，重叠成员或集合包变更立即返回 busy，Hook 与收尾完成后可重试 | 尚缺直接竞争证据 | `Missing` |
 | 日志集合变化时只重新准入一次，重新准入竞争或继续变化均返回 busy 且零执行副作用 | 待落地核对 | `Missing` |
 | 回收前挂起实际待移除成员（含用户确认的可选移除 Agent），成功及部分完成失败后恢复本次挂起 | 待落地核对 | `Missing` |
 
@@ -534,7 +536,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 安装、卸载分别使用市场和日志投影完整 ID，卡片、详情、已装集合包及成员按钮一致禁用且无交集入口可用 | 待落地核对 | `Missing` |
+| 安装、卸载分别使用市场和日志投影完整 ID，卡片、详情、已装集合包及成员按钮一致禁用且无交集入口可用 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` `disables Pack install and uninstall while a member is busy and restores them afterward`、`reserves all Pack members, including shared members, until the owner settles`；全部入口组合尚缺直接证据 | `Partial` |
 | 请求提交时再次准入；进度、查询刷新、成功及失败后释放、本地化 busy 反馈 | 待落地核对；既有 busy 文案证据见前述用例 | `Partial` |
 
 ### 决策依据
