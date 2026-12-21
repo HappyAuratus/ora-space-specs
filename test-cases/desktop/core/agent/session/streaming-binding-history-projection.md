@@ -1,7 +1,7 @@
 # 长历史流式绑定投影核心用例
 
 本文件依据[长历史流式绑定投影决策](../../../../../decisions/desktop/core/agent/session/20261211-streaming-binding-history-projection.md)（`implemented`）维护验证义务。
-桌面实现由 [circus#1735](https://github.com/ora-space/circus/issues/1735) 运行 2 交付（[desktop#930](https://github.com/ora-space/desktop/pull/930)），下列证据固定在该 PR 的 head `b00c8d79d8a77cd6941f4f748572e9a92f150f11`；运行 3 按最终实现回填直接证据。
+桌面实现由 [circus#1735](https://github.com/ora-space/circus/issues/1735) 运行 2 交付（[desktop#930](https://github.com/ora-space/desktop/pull/930)），证据版本以各链接固定的提交为准。
 
 ## Long history over 8 MiB streams bindings without blocking unrelated native resumes
 
