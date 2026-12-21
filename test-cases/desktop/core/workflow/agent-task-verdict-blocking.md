@@ -249,6 +249,8 @@
 | 整体检查点回滚允许相同标识、不同标识同 Git tree 或可严格证明最早的快照；后续重试与候选重叠时可用首尝试结束时间证明先后 | [相同标识与严格先后](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L299)、[不同标识同 tree（普通及阻塞取消）](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L373)、[首尝试结束时间](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L476)（真实 Git/SQLite，经规划及 `apply_rollback` 恢复原版本） | `Covered` |
 | 已开始但缺失 checkpoint 的候选无法证明顺序时，共享预览返回 `ambiguous_checkpoint_order`，共享应用逻辑拒绝且保留被测文件的内容 | [whole_checkpoint_refuses_unordered_started_candidate_without_checkpoint](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L434)（断言预览原因、`apply_rollback` 返回错误及 `f1.txt` 内容不变） | `Covered` |
 | 已开始但缺失 checkpoint 的候选无法证明顺序时，公开续跑拒绝且保留 Git refs/index、运行及节点记录 | 尚无此场景的直接断言 | `Missing` |
+| 复合恢复单元与其他候选之间的整体检查点排序使用已记录的容器基线，容器没有 checkpoint 时回退节点基线 | 尚无多个候选包含复合恢复单元时的直接排序行为断言 | `Missing` |
+| 不同 checkpoint 的 Git tree 读取失败且无法证明先后时，整体回滚拒绝 | Git tree 读取接口本身有 [无效对象拒绝测试](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/gitlancer/tests/checkpoint.rs#L433)，尚无整体回滚规划针对该读取失败场景的直接断言 | `Missing` |
 | 不写工作区的控制节点无 checkpoint 的并行失败本身不应阻止可安全排序的整体回滚 | [维护者复审复现](https://github.com/ora-space/desktop/pull/1060#pullrequestreview-6437408371)；现行门禁保守拒绝，尚无正确放行的持续回归证据 | `Missing` |
 
 ### 决策依据
