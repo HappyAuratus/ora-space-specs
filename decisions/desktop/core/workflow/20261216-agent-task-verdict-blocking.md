@@ -183,7 +183,7 @@ ora_report_task_verdict({
   - 统一经 `WorkflowRunTransitions::park_node_run` 提交停靠结果。提交后仅当返回 `Advanced` 且节点仍为 `Pending` 时发布阻塞通知。
   - `target` 复用 `AttentionTarget::WorkflowNode { run_id, node_id }`；**修改通知根决策 D2 去重 key 规则**：由于自动阻塞节点无多轮回合结束序号且每次重试均生成新 `node_run_id`，本类事实的去重 `key` 取 `node:{node_run_id}:task_blocked`（不沿用「`node_run_id` + 回合结束序号」格式）。
 - **D5（Windows toast 文案与隐私红线）**：
-  - 标题为工作流运行名称（不可用时使用默认标题）；正文使用固定阻塞文案，当前不含节点标题；`Tag` / `Group` 沿用节点目标稳定摘要与事实类别。
+  - 标题为工作流运行名称（不可用时使用默认标题）；正文使用包含冻结图内用户配置节点标题的阻塞文案，标题为空白、缺失或不可读取时使用通用阻塞文案；`Tag` / `Group` 沿用节点目标稳定摘要与事实类别。
   - 严禁在通知事实或系统 toast 中携带 `reason`、`unmetCriteria` 或模型输出文本。
 - **D7（偏好开关）**：归入现有子分类开关 `"工作流等待参与"`（总开关 `"聊天与工作流提醒"`），不新增额外开关。
 
@@ -244,6 +244,6 @@ ora_report_task_verdict({
 
 - 正在执行的 attempt 被取消时，token 可能在清理完成前短暂有效；取消结果仍按运行终态处理。
 - 阻塞行随整图取消时，候选文件变更未全部写入回滚链；人工重试与并行失败结算已保留文件变更。
-- 当前 toast 使用固定阻塞文案，缺少节点名称；缺失判定快照省略 verdictId，读取方按无判定标识处理。
+- 缺失判定快照省略 verdictId，读取方按无判定标识处理。
 
 核心用例逐项记录直接证据与尚未验证的边界。
