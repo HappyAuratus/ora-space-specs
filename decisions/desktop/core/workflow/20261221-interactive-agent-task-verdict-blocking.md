@@ -1,12 +1,12 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 交互式 Agent 节点任务未达标时阻塞工作流：复用任务判定工具、完成门禁 blocker 与会话内续修
 
 交互式（HITL）Agent 节点在 `completionSignal: agent` 的有效完成信号绑定本轮之后，只要本轮没有其它 blocker，用户确认或自动接受即可推进下游；开启 `failureBlock` 后，Agent 必须在同一 attempt 内对照自然语言成功标准提交任务判定，判定失败、缺失，或判定通过后产出物被改动而判定过期时，本轮新增完成门禁 blocker（`task_verdict_failed` / `task_verdict_missing` / `task_verdict_expired`），节点停在 `Pending` 等待参与，不自动完成、不派发下游。用户可以在同一会话里补充提示继续下一轮（新 attempt、新 token、重新判定），或用显式 `force` 二次确认放行并留下审计。
 
-本决策**只覆盖外层平图的交互式 Agent 节点**，并要求同时显式配置 `completionSignal: agent`；`foreach` / `while` 容器内、`end_turn` 遗留节点、自动（非交互式）Agent 节点与 Cloud 执行端不在本决策范围内，自动节点已由[自动 Agent 节点任务未达标时阻塞工作流](20261216-agent-task-verdict-blocking.md)（`implemented`，下称 自动节点 ADR）覆盖。本 ADR 状态为 `approved`，记录评审收敛后的最终方案；核心测试用例见[交互式 Agent 节点任务未达标核心用例](../../../../test-cases/desktop/core/workflow/interactive-agent-task-verdict-blocking.md)，尚未实现的行为如实标 `Missing`，桌面实现与落地运行按验收义务回填证据并推进状态。
+本决策**只覆盖外层平图的交互式 Agent 节点**，并要求同时显式配置 `completionSignal: agent`；`foreach` / `while` 容器内、`end_turn` 遗留节点、自动（非交互式）Agent 节点与 Cloud 执行端不在本决策范围内，自动节点已由[自动 Agent 节点任务未达标时阻塞工作流](20261216-agent-task-verdict-blocking.md)（`implemented`，下称 自动节点 ADR）覆盖。本 ADR 记录当前 Desktop 的系统承诺；核心验证义务及代表性证据见[交互式 Agent 节点任务未达标核心用例](../../../../test-cases/desktop/core/workflow/interactive-agent-task-verdict-blocking.md)。
 
 - **涉及**：`ora-application` 图模型与校验（`failureBlock` 放开交互式节点、版本 7）；`ora-domain` `SessionHostCapabilities` 可组合集合新增成员 `workflow_task_verdict` 与数据库迁移；`ora-backend` 交互式回合的判定工具注入、park 封存与产出物绑定、完成门禁与过期复核、自动接受拦截、停靠分类、通知、局部调试；`ora-contracts` blocker 与错误投影；`packages/workflow-mock` / `workflow-runtime` / `app-shell` 编辑器与运行页；双语文档。
 - **兼容边界**：
