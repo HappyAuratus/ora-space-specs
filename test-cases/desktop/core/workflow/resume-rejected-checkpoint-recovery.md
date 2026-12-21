@@ -12,7 +12,7 @@
 
 ### 必须成立
 
-原错误码、reason 及类型化 params 保持原语义，生成 checkpoint 后的失败附带本次 `preRollbackCheckpoint` oid。该 oid 标识实际生成的回滚前 Git 快照，保证范围为 Git checkpoint 可表示的文件内容。历史来源的初次 checkpoint 未校验逐字节保真，新来源遵循[回滚前原始字节保真核心用例](pre-rollback-checkpoint-byte-fidelity.md)；无续跑数据库提交及节点派发。Keep、回滚前拒绝及 checkpoint 创建失败时字段为空。成功响应仍符合既有契约。
+原错误码、reason 及类型化 params 保持原语义，checkpoint 按来源契约生效后的失败附带本次 `preRollbackCheckpoint` oid。该 oid 标识实际生成的回滚前 Git 快照，保证范围为 Git checkpoint 可表示的文件内容。历史来源的初次 checkpoint 未校验逐字节保真，新来源遵循[回滚前原始字节保真核心用例](pre-rollback-checkpoint-byte-fidelity.md)；无续跑数据库提交及节点派发。Keep、回滚前拒绝及 checkpoint 创建失败时字段为空。成功响应仍符合既有契约。
 
 ### 禁止结果
 
