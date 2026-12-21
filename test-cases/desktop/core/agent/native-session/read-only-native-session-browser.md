@@ -41,8 +41,8 @@
 
 ## CodeAgentCLI transcripts follow the machine-verified record shapes
 
-- 风险：把 CodeAgentCLI 真机记录按通用 JSONL 假设解析，导致流式消息用量记成首块的全 0、书签/文件备份记录被当轮次、子代理工具回填与派发 prompt 误计消息数、模型别名被短名覆盖或读取 `.meta.json`/外溢文件。
-- 前置状态：按真机（CodeAgentCLI `1.2615.02.05`，Windows，circus#1726）脱敏重建的 golden fixture：同一 `message.id` 流式多块（首块 usage 全 0、末块真实）；顶层 `toolUseResult`；`file-history-snapshot`（含文件备份）/`system/stop_hook_summary`/`ai-title`/`last-prompt`；`_cac_modelId` 与短名 `message.model` 不同；子代理 `agent-<agentId>.jsonl` + `.meta.json` 旁车（派发 prompt 无 `isUserPrompt`、工具回填无顶层 `toolUseResult`；旁车覆盖 description、缺失/损坏/空白/超大/符号链接形态）；以及真机无样例的防御性 `cost-state`/`image` 与排除前缀夹具。
+- 风险：把 CodeAgentCLI 真机记录按通用 JSONL 假设解析，导致流式消息用量记成首块的全 0、书签/文件备份记录被当轮次、子代理工具回填与派发 prompt 误计消息数、模型别名被短名覆盖，或无界读取 `.meta.json`、跟随旁车符号链接、读取外溢文件。
+- 前置状态：按真机（CodeAgentCLI `1.2615.02.05`，Windows，circus#1726）脱敏重建的 golden fixture：同一 `message.id` 流式多块（首块 usage 全 0、末块真实）；顶层 `toolUseResult`；`file-history-snapshot`（含文件备份）/`system/stop_hook_summary`/`ai-title`/`last-prompt`；`_cac_modelId` 与短名 `message.model` 不同；子代理 `agent-<agentId>.jsonl` + `.meta.json` 旁车（派发 prompt 无 `isUserPrompt`、工具回填无顶层 `toolUseResult`）。另有单测夹具覆盖旁车 `description`、缺失、损坏、空白、超大，以及环境允许创建符号链接时的链接形态。`cost-state`、`image` 与排除前缀使用真机无样例的防御性夹具。
 - 触发：列表查询、单会话摘要与转录读取（含分页）。
 - 必须成立：同一 `message.id` 的流式块合并为一条转录条目，usage 取每个 `message.id` 最后一个带 `usage` 对象的块（真机首块全 0，后续有效计数即使下降也覆盖前值，缺失或非对象 `usage` 不擦除计数）、无 id 行逐行累计；工具回填 user 行以顶层 `toolUseResult` 或 content 全为 `tool_result` 判别，真实 `isUserPrompt` 才计入消息数；`_cac_modelId` 优先于 `message.model`；`cwd` 取自记录、目录名不解码；首条输入回退顺序为「真 prompt > 无标记 user 文本 > `last-prompt`（最后一条胜出）」；显式跳过 `file-history-snapshot`（不深读文件备份）、`system/stop_hook_summary`、`ai-title`、`last-prompt`、`cost-state` 等不成轮次记录；子代理按时间戳稳定穿插，以文件 stem 作稳定分组 id（`subagent_of`），展示标签优先有界读取 `.meta.json` 旁车中的非空 `description`，无法取得时回退文件 stem（desktop#1015）；超限子代理各自独立尾窗；超大工具输出外溢只保留指针与前 2KB 预览、原样渲染不解析外溢文件；`cost-state`/`image` 与排除前缀仅防御性解析，不表述为真机已验证。
 - 禁止结果：按首块累计 usage（全 0）；缺/null `usage` 擦除已有计数；把书签/文件备份/`stop_hook_summary`/`cost-state` 渲染为对话轮次或深读文件备份；把子代理派发 prompt 或工具回填计入消息数；反解目录名取 `cwd`；短名覆盖 `_cac_modelId`；把 `.meta.json` 当作对话转录、无界读取/跟随其符号链接或用重复 description 合并分组；读取外溢文件。
