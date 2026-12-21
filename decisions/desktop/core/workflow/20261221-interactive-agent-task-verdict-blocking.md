@@ -40,8 +40,7 @@ status: implemented
 
 ### D1：配置形状、严格适用范围与 `schemaVersion: 7`
 
-交互式 Agent 节点复用自动节点已有的 `failureBlock` 配置形状（有则开启、无则关闭，只存自然语言判定标准），不新增字段：
-
+交互式 Agent 节点复用自动节点已有的 `failureBlock` 配置形状（有则开启、无则关闭，只存自然语言判定标准），不新增字段。
 
 - **适用范围**：仅外层平图的交互式（`interactive: true`）Agent 节点。图校验除保留既有校验（`failureBlock` 缺省或 `null` 为关闭；`criteria` 去首尾空白后 1–4000 字符；`foreach`/`while` 容器内拒绝）外，新增：
   - 携带非空 `failureBlock` 的交互式节点**必须显式写 `completionSignal: "agent"`**；缺省或 `end_turn` 一律拒绝。`end_turn` 没有显式完成意图，每次以 `EndTurn` 结束的回合（包括 Agent 向用户提问的回合）都会触发判定，迫使模型对普通问答自评，噪声与误阻塞都不可接受；判定只在存在有效完成信号时消费，因此首期排除 `end_turn`。
