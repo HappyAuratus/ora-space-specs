@@ -62,7 +62,7 @@
 - `ora_report_task_verdict` 不进入 `SessionMcpSelection::Explicit`，不污染插件 MCP 白名单与用户 `outputContract`；
 - 宿主 MCP 初始化或注入失败按运行期基础设施故障报错走自动重试/失败，绝不伪装为 `missing`；
 - 同一 attempt 内多次合法调用以最后一次为准；非法参数或错误 token 调用返回错误且不覆盖先前已接受的合法判定；
-- attempt 结算、失败或超时时原子封存最终判定并撤销 token；取消时随 attempt 清理撤销，迟到调用一律返回 `stale_attempt` / `not_awaiting`。
+- attempt 结算、失败或超时时原子封存最终判定并撤销 token；整图取消提交时撤销该运行固定节点集合的 token，事务失败则保留。已取消节点的迟到回报和延迟注册一律拒绝，延迟物理发送不能产生有效 token；响应读取失败仍进入撤销及会话、脚本清理流程。
 
 ### 禁止结果
 
@@ -75,7 +75,7 @@
 | 未配置 `failureBlock` 的自动 Agent 节点不注入 `ora_report_task_verdict` 且不签发判定 token | 尚无直接证据 | `Missing` |
 | `WorkflowTaskVerdict` 仅运行期生效、独立端点隔离且不持久化进 `sessions.host_capabilities` | [task_verdict_retries_current_node_and_then_runs_downstream](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L33)（真实 MCP 回报；能力持久化与隔离未直接断言） | `Partial` |
 | 宿主 MCP 初始化/注入失败 fail-fast 走运行期故障而不伪装为 `missing` | 尚无直接证据 | `Missing` |
-| per-attempt token 绑定、多次合法覆盖、非法调用隔离与结算原子封存撤销 | [seals_only_the_latest_valid_verdict_for_the_current_physical_send](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/crates/backend/src/workflow/run/interactive/task_verdict.rs#L167)（结算封存；取消窗口与超时未覆盖） | `Partial` |
+| per-attempt token 绑定、多次合法覆盖、非法调用隔离与结算原子封存撤销 | [seals_only_the_latest_valid_verdict_for_the_current_physical_send](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L207)、[cancellation_retires_only_the_pinned_node_and_blocks_late_registration](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L247)（结算封存、取消隔离和迟到回报；超时未覆盖） | `Partial` |
 
 ### 决策依据
 
@@ -216,7 +216,7 @@
 
 - 无其他在途 `Running` 行时，`is_awaiting_input` 识别阻塞自动节点并在重启后保留 `Pending` 阻塞态；
 - 存在并行 `Running` 行重启或根作用域并行分支失败导致整图失败 时，阻塞行随整图转为 `Failed`；
-- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled` ；取消清理完成后不残留有效判定 token。
+- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled`；整图取消提交时撤销固定节点集合的 token，事务失败保留 token，响应读取失败仍执行清理，已取消节点不可迟到注册或回报。
 
 ### 禁止结果
 
@@ -230,7 +230,8 @@
 | 存在并行 `Running` 行时重启，阻塞行随整图转为 `Failed` | 尚无直接证据 | `Missing` |
 | 根作用域并行分支失败导致整图失败时，两种结算顺序下自动节点均随整图转为 `Failed`，候选文件变更写入 `payload.file_changes`，且失败后到达的判定不发阻塞通知 | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/crates/backend/src/workflow/run/transitions.rs#L625) | `Covered` |
 | 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 尚无直接证据 | `Missing` |
-| 正在执行的 attempt 被取消后及时撤销 token | 已知实现存在取消清理窗口，尚无直接证据 | `Missing` |
+| 正在执行的 attempt 被取消后及时撤销 token | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)、[cancellation_retires_only_the_pinned_node_and_blocks_late_registration](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L247)（事务失败保留 token、提交后响应读取失败仍撤销、延迟物理发送无法产生有效 token、延迟注册和迟到回报被拒绝、其他节点 token 仍有效） | `Covered` |
+| 取消提交后即使响应读取失败，仍执行会话及脚本清理并结算清理栅栏 | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)（直接断言清理栅栏恢复开放；实际会话和脚本进程树停止未直接覆盖） | `Partial` |
 | 取消后回滚应包含阻塞尝试的候选文件变更 | 已知实现缺口，取消结算未将 `blockedOutcome.fileChanges` 写入回滚链 | `Missing` |
 
 ### 决策依据
