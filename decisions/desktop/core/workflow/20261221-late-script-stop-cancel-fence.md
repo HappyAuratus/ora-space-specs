@@ -8,6 +8,8 @@ status: approved
 
 本决策调整单 run 的普通取消门禁，沿用实际工作树准入的独立持有者与代次规则、Agent turn 停稳规则、旧 reaper 清理规则。局部调试和循环退出的专有停止失败结算契约由各自决策定义。进程树以真实 OS 退出确认作为证据。
 
+核心用例见[脚本迟到停稳证据解除普通取消门禁](../../../../test-cases/desktop/core/workflow/late-script-stop-cancel-fence.md)。
+
 ## 继承与修改
 
 | 前序决策 | 处理 | 规则 |
