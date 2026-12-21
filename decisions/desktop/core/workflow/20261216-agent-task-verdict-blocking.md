@@ -172,7 +172,7 @@ ora_report_task_verdict({
 | 根作用域并行分支失败（`scoped_node::fail`） | 兄弟分支导致整图失败时，同一事务调用 `settle_blocked_agents` 将已阻塞的自动节点结算为 `Failed` 并保留候选文件变更。若兄弟分支先失败、判定后到，`park_node_run` 在同一事务直接结算为 `Failed`，不发布阻塞通知 |
 | `workflow_run_engine/cancel.rs`（`cancel_run`）：取消运行时批量取消 `status IN (0, 1)` 行 | **扩展此行为**：阻塞态下取消整次运行时，`cancel_run` 在同一事务将阻塞中的自动节点 `Pending` 行置为 `Cancelled`，并将候选文件变更写入 `payload.file_changes`，保留 checkpoint 与候选快照（取消提交与该运行 token 撤销串行化，见 D2）。共享工作区差异无法可靠划分文件归属时，回滚规划拒绝按节点回滚；其他运行的历史执行重叠（包括软删除记录）也禁止整体检查点回滚。 |
 | `workflow/run/rollback.rs`（`plan_rollback`）：阻塞行候选变更来自共享工作区快照 | 当前参与回滚的 `Failed` 或 `Cancelled` 自动 Agent 行携带未达标或缺失判定时，若恢复单元外的兄弟节点于检查点之后执行，或同一 workspace 其他运行的历史执行与之重叠（包括软删除的运行），预览与实际执行均禁止按节点回滚和整体检查点回滚。非控制兄弟节点在检查点同一毫秒完成，亦视为有归属歧义，避免时间分辨率不足引发错误恢复。 |
-| `workflow/run/rollback/ordering.rs`：恢复单元内多个候选可能包含相同文件，节点开始时间或行 ID 不保证异步检查点捕获先后 | 当前参与回滚的失败或取消行含阻塞 Agent 判定时，对规范化后同路径的候选，只有检查点标识相同，或可由前一尝试结束时间严格早于后一尝试开始时间证明检查点先后，才允许按节点回滚。否则预览与实际执行共用规划并拒绝按节点回滚、保留工作区及运行记录。不同路径不受此门禁。 |
+| `workflow/run/rollback/ordering.rs`：恢复单元内多个候选可能包含相同文件，节点开始时间或行 ID 不保证异步检查点捕获先后 | 任一参与回滚的当前 `Failed` 或 `Cancelled` 自动 Agent 行携带未达标或缺失判定时，预览与执行共用的规划检查所有回滚候选之间的路径重叠。规范化后同路径的任意一对候选，若检查点标识不同，且任一方的当前行结束时间均无法证明严格早于另一方的基线开始时间，则拒绝按节点回滚并保留工作区及运行记录。重试链以首个尝试的开始时间和 checkpoint 为基线。不同路径不受此门禁。 |
 | `packages/workflow-runtime/src/run-projection.ts`（`projectNodeStatus`）：无条件把 `pending` 映射为 `awaiting_input` | run 级仍显示为等待处理（`AwaitingInput`）；节点级当 `status === "pending"` 且存在未通过/缺失 `taskVerdict`（非交互节点）时，投影为独立展示态 `task_blocked`；交互节点保持 `awaiting_input` |
 | **旧版本二进制降级** | 旧版 Desktop 不认识 `agentConfig.schemaVersion: 5`：无其他在途 `Running` 行时，旧版启动清理跳过该 run，run 停留在 `Running`、阻塞行停留在 `Pending`；只要同一 run 里还有其他 `Running` 行，旧版启动清理在解析不了冻结图时即按 `FailRun` 让整个 run 失败（`workflow/run/recovery.rs`），两种情况下都绝不会静默放行 |
 
