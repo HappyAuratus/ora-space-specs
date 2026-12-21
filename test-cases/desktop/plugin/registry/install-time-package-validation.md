@@ -184,7 +184,7 @@ namespace 与插件名又都允许连字符，两个来源可能落到同一路�
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
 | 连字符歧义下的两个来源得到不同缓存路径 | `ora_plugin_manager::install::tests::keeps_same_name_and_version_releases_from_different_namespaces_apart` | `Covered` |
-| 并发安装互不覆盖字节 | `ora_plugin_manager::install::tests::disjoint_releases_install_concurrently`；交错验证两份包均能提交，路径唯一性另有证据 | `Covered` |
+| 并发安装互不覆盖字节 | 上一行的路径测试覆盖跨来源路径区分。`ora_plugin_manager::install::tests::disjoint_releases_install_concurrently` 覆盖同命名空间不同插件的交错提交，尚缺跨来源并发提交的直接证据 | `Partial` |
 
 ### 决策依据
 
@@ -459,10 +459,11 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 同命名空间两个真实远程安装交错缓存清理和父目录创建，均成功且最终快照包含两者 | `ora_plugin_manager::install::tests::disjoint_releases_install_concurrently`；最终运行时快照还缺直接证据 | `Partial` |
+| 同命名空间两个真实远程安装交错缓存清理和父目录创建，均成功且最终快照包含两者 | `ora_plugin_manager::install::tests::disjoint_releases_install_concurrently` 验证一个归档在途时另一安装仍能提交，随后两者均成功。父目录并发创建与最终运行时快照尚缺直接证据 | `Partial` |
 | 两个无交集真实本地导入并行成功且最终快照包含两者 | 待落地核对 | `Missing` |
 | 同命名空间安装与卸载交错父目录创建/清理及快照发布，均成功且快照反映安装与撤回 | 待落地核对 | `Missing` |
-| 安装回滚与另一操作旧扫描发布交错，已撤回版本不会重新出现 | `crates/plugin-lifecycle/src/tests.rs` `scan_cannot_republish_a_retracted_uncached_version`、`scan_keeps_a_concurrently_restored_version_available_for_activation`（[修复提交](https://github.com/ora-space/desktop/commit/263e1c40fff53d53cce6a44865668a619866660d)） | `Covered` |
+| 安装回滚与另一操作旧扫描发布交错，已撤回版本不会重新出现 | `crates/plugin-lifecycle/src/tests.rs` `scan_cannot_republish_a_retracted_uncached_version`（[修复提交](https://github.com/ora-space/desktop/commit/263e1c40fff53d53cce6a44865668a619866660d)） | `Covered` |
+| 旧扫描发布后，回滚恢复的存活版本仍可见且无需再次扫描即可启动 | `crates/plugin-lifecycle/src/tests.rs` `scan_keeps_a_concurrently_restored_version_available_for_activation`（同一修复提交） | `Covered` |
 
 ### 决策依据
 

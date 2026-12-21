@@ -13,7 +13,7 @@ Desktop 将安装恢复决策中的全局变更锁细化为 `Plugins` 层的标�
 | 前序决策 | 本文影响 |
 | --- | --- |
 | [插件安装恢复](20261217-install-time-corrupt-package-recovery.md) D6、 不变量 6 | 修改串行边界为标识集合有交集的操作；保留竞争立即返回 `plugin_operation_busy`、用户可重试、外层持锁入口与无锁内部执行，以及 plan → suspend → execute → resume 与 Hook 调用全程受保护。 |
-| [安装期包内清单校验](20260922-install-time-package-validation.md) D4、不变量 3 | 修改共享缓存清扫边界，保证其他在途安装的归档不被删除。 |
+| [安装期包内清单校验](20260922-install-time-package-validation.md) D4、不变量 3 | 修改共享缓存清扫边界。每次安装在收尾时清理自己的归档。同一 profile 仅在无在途安装时清扫历史归档和空命名空间目录，索引及下载中的 `.tmp` 文件不受影响。 |
 | [集合包根决策](../extension-pack/0-extension-pack.md) | 继承集合包身份独立于成员、安装成员的声明顺序及所有权记录语义。 |
 | [集合包安装所有权](../extension-pack/20260916-pack-installation-ownership.md)、[卸载所有权](../extension-pack/20260916-pack-uninstall-ownership.md) | 继承日志来源和成员处理顺序。锁边界覆盖全部成员及集合包标识。 |
 | [集合包共享成员卸载决策](../extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md) | 继承共享引用保护、可选移除、计划确认快照和移交事务；完整集合准入保障锁内重算与跨 Pack 日志协调。 |
