@@ -215,9 +215,14 @@ stdio 与 HTTP 使用同一健康定义：按该 transport 的 MCP 协议完成 
   凭据、argv、env、headers 或第三方响应体。
 - **AppEvent**：新增 `McpHealthChanged { plugin_id }`，对齐 `PluginStatusChanged`：只通知前端
   按身份重新查询，不携带状态本体。
-- **配对日志**：在既有 INFO 事件 `sending ACP session configuration`（工作流决策 D3，证明 Host
-  发送了什么）之后，追加一条可与该次 Session 关联的结构化探测结果事件，字段限于成员身份、稳定码、
-  耗时。它不改写发送日志的语义，也不证明 Agent 已落实。
+- **结果日志与配对**：安装/导入/保存/更新触发的卡片探测、用户手动「重新检测」与会话补探测三条
+  路径在探测落定后各写一条 `host MCP health probe result`，成功 INFO、失败 WARN。字段为成员身份、
+  transport、`cwd`（身份有则带）、状态与稳定码、耗时；会话路径带 `session_id`，位于既有 INFO 事件
+  `sending ACP session configuration`（工作流决策 D3，证明 Host 发送了什么）之后，可与之配对；
+  卡片与手动路径不带 `session_id`。失败时只追加 operator 诊断字段：失败阶段、失败操作、
+  `io_error_kind`、失败瞬间 `process_exited`、回收后的 `exit_code`（Windows 非零退出码附十六进制
+  `exit_code_hex`）、`killed_by_host`、`stderr_truncated` 与脱敏且有界的 `stderr_tail`。它不改写
+  发送日志的语义，也不证明 Agent 已落实。
 - **原始错误文本**：OS 与第三方响应文本只进 operator 日志；UI 与公开 DTO 只携带稳定错误码与
   身份。措辞必须是 Host 视角的「当前连不上」或「工具列表失败」，不承诺「会话内已生效」。
 
@@ -229,6 +234,13 @@ stdio 与 HTTP 使用同一健康定义：按该 transport 的 MCP 协议完成 
 探测进程与 HTTP 请求使用解析后的真实 env 与 headers，与发给 Agent 的完全相同，否则探测无效。
 Setting 实值与凭据不得进入探测结果、日志、事件、UI DTO、digest 或查询响应；错误只含稳定码与
 身份。
+
+operator 日志里的 stdio `stderr_tail` 在离开探测执行体前按成员脱敏：收集全部 Setting 的运行时
+文本实值（字符串与数字，包含短值）以及 `prefix + value + suffix` 的绑定渲染片段，替换为
+`[REDACTED]`。单独的布尔值（`true`/`false`）不收集：它们不是凭据，收集会把 stderr 里的普通词
+一起抹掉。截断后的环形尾部先丢弃第一个不完整行再脱敏（避免 8 KiB 边界切开凭据后只留下无法
+匹配的后缀；没有换行时丢弃整段），匹配器构建失败时丢弃 `stderr_tail`。公开表面仍不含任何实值、
+stderr 或第三方响应文本。
 
 HTTP 探测是对用户配置端点的一次带凭据外发请求，与 Agent 实际使用时的流量同一目的地。配置保存
 成功触发一次探测，不自动重试。手动「重新检测」与会话建立时对 `Unknown` 的补探测是仅有的再次
@@ -356,7 +368,11 @@ Runtime 同量级的新受监管状态类。用当前工程量换一个上线即
 - 工作流显式选择会话：横幅只列出该 Session 白名单中的 Unhealthy 成员；未选择的 MCP 即使卡片
   Unhealthy 也不出现。选择语义与工作流决策的失败语义不变。
 - 工作流 Explicit 空集合：不发起会话补探测，不展示 MCP 横幅，发送空 `mcpServers`。
-- 探测失败场景的全量日志、事件、查询与 UI 断言：不含 Setting 实值、凭据或第三方响应文本。
+- 探测失败场景的全量事件、查询与 UI 断言：不含 Setting 实值、凭据或第三方响应文本；operator
+  日志不含 Setting 实值与凭据，可包含脱敏后有界的 stdio stderr 诊断文本以及失败阶段、退出码、
+  是否被宿主 kill 等结构化字段。
+- stdio 探测失败且 stderr 被截断或回显字符串/数字 Setting 实值时：operator 日志不含实值（截断
+  尾部先丢弃首个不完整行再脱敏），DTO、查询、事件与 UI 仍只有稳定码与身份。
 - 措辞：任何新增文案都不把 Host 探测成功说成「会话内已生效」或 `MCP Ready`。
 
 ## 本决策未解决的问题
