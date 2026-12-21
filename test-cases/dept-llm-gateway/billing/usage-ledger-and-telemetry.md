@@ -201,12 +201,12 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 未就绪时存活 200，就绪及指标 503。合法业务 503，保留身份、路径校验，无上游调用，恢复后可以正常服务。 | Missing · 待实现合并后由落地运行补充 |
-| 等待期间积压原件保持不变。恢复后同键、同工号、同用量仅入账一次再释放文件。 | Missing · 待实现合并后由落地运行补充 |
-| 编码检查或迁移途中断线、等锁超时后重新初始化，已提交项不重复执行。 | Missing · 待实现合并后由落地运行补充 |
-| 密码错误、库不存在、连接数已满及服务启动或关闭时重试，诊断不暴露驱动原文。 | Missing · 待实现合并后由落地运行补充 |
-| 连接串不可解析或编码非 UTF8 时明确失败。 | Missing · 待实现合并后由落地运行补充 |
-| 迁移 SQL 明确失败或权限不足时退出，禁止开放业务。 | Missing · 待实现合并后由落地运行补充 |
-| 重试退避期间关停可中断。 | Missing · 待实现合并后由落地运行补充 |
-| 透明模式直接提供原有转发服务。 | Missing · 待实现合并后由落地运行补充 |
-| 主备同时就绪时，只有人工选定的活动实例收到业务流量。 | Missing · 待实现合并后由落地运行补充 |
+| 未就绪时存活 200，就绪及指标 503。合法业务 503，保留身份、路径校验，无上游调用，恢复后可以正常服务。 | Covered · [受限监听与恢复](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/run_test.go#L77)，覆盖模型列表、策略、推理与遥测的 503 和 `Retry-After`，核对身份、路径和上游次数。 |
+| 等待期间积压原件保持不变。恢复后同键、同工号、同用量仅入账一次再释放文件。 | Covered · [满槽积压回放与逐笔核对](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/run_test.go#L77)、[写账确认前保留原件](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/spool_test.go#L185)。 |
+| 编码检查或迁移途中断线、等锁超时后重新初始化，已提交项不重复执行。 | Partial · [编码与迁移断线](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/startup_test.go#L49)、[迁移锁超时](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/startup_test.go#L84)、[超时自动回滚](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/startup_test.go#L144)、[重复迁移](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/internal/store/migrate_test.go#L8)。尚缺提交成功但应答丢失后跳过已提交项的直接断言。 |
+| 密码错误、库不存在、连接数已满及服务启动或关闭时重试，诊断不暴露驱动原文。 | Partial · [SQLSTATE 分类与脱敏](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/startup_test.go#L128)。尚缺真实凭据错误和数据库启停时日志随故障类别切换的断言。 |
+| 连接串不可解析或编码非 UTF8 时明确失败。 | Covered · [无效连接参数](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/run_test.go#L618)、[非 UTF8 数据库](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/run_test.go#L424)。 |
+| 迁移 SQL 明确失败或权限不足时退出，禁止开放业务。 | Covered · [迁移表不兼容及真实迁移权限不足](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/run_test.go#L77)，验证退出、零转发和保留积压原件。 |
+| 重试退避期间关停可中断。 | Covered · [退避期间取消](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/run_test.go#L587)。 |
+| 透明模式直接提供原有转发服务。 | Partial · [透明入口转发](https://github.com/ora-space/dept-llm-gateway/blob/5767b3912a765dc3049023281abc759ca4c498f8/cmd/gateway/run_test.go#L398)。尚缺监听刚开始时首个请求的并发断言。 |
+| 主备同时就绪时，只有人工选定的活动实例收到业务流量。 | Missing · 需在主备部署环境验证人工选定唯一活动实例后的实际流量。 |
