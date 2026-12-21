@@ -84,6 +84,7 @@ ora_report_task_verdict({
   - 同一 attempt 内允许多次合法调用 `ora_report_task_verdict` 覆盖更新并生成新 `verdictId`，以结算前**最后一次被接受的合法调用**为准。
   - 参数校验失败或 token 无效的非法调用返回错误，**绝不覆盖**同一 attempt 此前已被接受的合法判定。
   - attempt 结算（或失败、超时）时在锁内**原子封存**最终判定并立即撤销 token，之后到达的调用一律返回 `stale_attempt` / `not_awaiting`。
+  - 整图取消时，在运行排他 gate 内固定本次运行的节点行集合；判定回报、attempt 注册与取消状态提交由同一判定存储锁串行化。取消事务成功提交即撤销这些节点的 token，事务失败则保留原 token。延迟注册须在锁内确认同一 `nodeRunId` 仍为 `Running`，已撤销 attempt 的延迟物理发送不能产生有效 token。取消响应读取及会话、脚本清理在提交后执行，响应读取失败也须进入既有清理流程及栅栏结算；其他运行节点的 token 不受撤销影响。
 - **不支持 HTTP MCP 的 Agent**：
   - 宿主无条件以 HTTP MCP 注入该工具；与 显式完成信号 ADR D7 一致，不在编辑或发布期做静态能力探测拦截，接受不支持 HTTP MCP 的 Agent 会落入 `missing` 阻塞态的后果，用户可通过 D4 的 `force` 逃生门放行（文档与编辑器提示明确说明）。
 
@@ -98,7 +99,7 @@ ora_report_task_verdict({
 | 正常回合 + 有效 verdict 且 `passed == true` + 输出契约通过 | 正常 `complete_node`，记录 `payload.taskVerdict`（`status: "passed"`） | `Succeeded` | 正常派发下游节点 |
 | 正常回合 + 有效 verdict 且 `passed == true` + 输出契约失败（`StructuredOutput`） | 按既有 `StructuredOutput` 技术失败处理（走自动重试，耗尽后 `Failed`） | `Running`（重试等待）或 `Failed` | 防止非法结构化数据流入下游 |
 | 宿主 MCP 注入失败、`Refusal`、未知 `StopReason`、静默超时、会话崩溃 | 保持既有自动 Agent 失败路径（走自动重试，耗尽后 `Failed`） | `Running`（重试等待）或 `Failed` | 不伪装成任务语义阻塞 |
-| `Cancelled`（用户取消运行） | 按整图取消语义收敛 | `Cancelled` | 取消并结束；执行中的 token 随 attempt 清理撤销 |
+| `Cancelled`（用户取消运行） | 按整图取消语义收敛 | `Cancelled` | 取消并结束；节点 token 在取消事务提交后立即撤销 |
 
 `payload.taskVerdict` 快照结构（时间戳沿用既有毫秒整数）：
 
@@ -169,7 +170,7 @@ ora_report_task_verdict({
 | `workflow/run/engine.rs`（`is_awaiting_input`）：要求 `status == Pending && session_id.is_some() && interactive == true` | 扩展识别：`status == Pending && node_type == "agent" && !interactive && failureBlock 已开启 && payload.taskVerdict 为 failed/missing` 同样视为合法停靠（不要求 `session_id.is_some()`） |
 | `workflow_run_engine/failure_detail.rs`（`fail_orphaned_run`）：有在途 `Running` 行时连带失败所有 `Pending` 行 | **明确继承此行为**：无其他在途 `Running` 行时，重启后保留阻塞自动节点为 `Pending`；当同 run 有其他并行分支处于 `Running` 时，重启按既有 `fail_orphaned_run` 将阻塞行与整图一并记为 `InterruptedByRestart`（`Failed`），用户可经 `resumeWorkflowRunFromFailure` 恢复 |
 | 根作用域并行分支失败（`scoped_node::fail`） | 兄弟分支导致整图失败时，同一事务调用 `settle_blocked_agents` 将已阻塞的自动节点结算为 `Failed` 并保留候选文件变更。若兄弟分支先失败、判定后到，`park_node_run` 在同一事务直接结算为 `Failed`，不发布阻塞通知 |
-| `workflow_run_engine/cancel.rs`（`cancel_run`）：取消运行时批量取消 `status IN (0, 1)` 行 | **明确继承此行为**：阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled`（执行中的 token 随 attempt 清理撤销） |
+| `workflow_run_engine/cancel.rs`（`cancel_run`）：取消运行时批量取消 `status IN (0, 1)` 行 | **明确继承此行为**：阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled`（取消提交与该运行 token 撤销串行化，见 D2） |
 | `packages/workflow-runtime/src/run-projection.ts`（`projectNodeStatus`）：无条件把 `pending` 映射为 `awaiting_input` | run 级仍显示为等待处理（`AwaitingInput`）；节点级当 `status === "pending"` 且存在未通过/缺失 `taskVerdict`（非交互节点）时，投影为独立展示态 `task_blocked`；交互节点保持 `awaiting_input` |
 | **旧版本二进制降级** | 旧版 Desktop 不认识 `agentConfig.schemaVersion: 5`：无其他在途 `Running` 行时，旧版启动清理跳过该 run，run 停留在 `Running`、阻塞行停留在 `Pending`；只要同一 run 里还有其他 `Running` 行，旧版启动清理在解析不了冻结图时即按 `FailRun` 让整个 run 失败（`workflow/run/recovery.rs`），两种情况下都绝不会静默放行 |
 
@@ -199,7 +200,7 @@ ora_report_task_verdict({
 1. 未配置 `failureBlock` 的自动 Agent 节点行为与升级前完全一致，不注入 `ora_report_task_verdict`，不生成判定 token，不改变 `schemaVersion`。
 2. `agentConfig.schemaVersion` 单调递增且每个新版本为前一版本的超集；`schemaVersion < 5` 时携带非空 `failureBlock`（`failureBlock: null` 等同缺省，不受版本门槛约束）、`criteria` 为空、`interactive: true` 与 `failureBlock` 组合，以及在 `foreach`/`while` 容器内携带 `failureBlock`，均在图校验阶段被拒绝；关闭开关时直接移除 `failureBlock` 字段。
 3. `ora_report_task_verdict` 经独立宿主 MCP 端点暴露，由仅运行期生效的 `SessionHostCapabilities::WorkflowTaskVerdict` 授权（不持久化进 `sessions.host_capabilities`，不修改 DB `CHECK` 约束），不进入 `SessionMcpSelection::Explicit`，不修改插件 MCP 白名单，不污染用户 `outputContract` 或业务输出变量；宿主 MCP 注入失败直接按运行期故障报错，不伪装为 `missing`。
-4. 判定回报严格绑定单次物理发送签发的 `(nodeRunId, attemptId)` token；跨节点、旧 attempt、已封存或撤销的 attempt 调用一律拒绝；非法调用不覆盖此前已接受的合法判定；结算时原子封存最终判定并撤销 token。
+4. 判定回报严格绑定单次物理发送签发的 `(nodeRunId, attemptId)` token；跨节点、旧 attempt、已封存或撤销的 attempt 调用一律拒绝；非法调用不覆盖此前已接受的合法判定；结算时原子封存最终判定并撤销 token。整图取消提交后立即撤销固定节点集合的 token，事务失败保留 token；响应读取失败不影响撤销和清理，已取消节点不得延迟注册。
 5. 开启 `failureBlock` 的自动 Agent 节点不做隐藏补问或隐藏自动重试；正常回合（`EndTurn` / `MaxTokens` / `MaxTurnRequests`）收到 `passed == false` 优先于 `outputContract` 失败处理并进入阻塞态，缺判定按 Fail-Closed 进入 `missing` 阻塞态，均持久化 `payload.blockedOutcome` 且不提前写入变量池。
 6. 无论正常推进还是人工 `force` 放行，流入下游前均须满足 `outputContract`；自动节点阻塞态时 `begin_human_turn` 一律拒绝普通人类聊天 prompt，`prepare_completion` 要求 `nodeRunId` 必填、拒绝 `confirmInitialTurn` / `confirmAgentCompletion`（返回 `InvalidRequest`），非 `force` 一律返回 `WorkflowNodeIncomplete`。
 7. 自动 Agent 节点进入阻塞态时不阻塞无依赖的并行分支，不触发 `finish_run`；当同 run 无其他在途 `Running` 行时，重启后保留阻塞态；当同 run 存在并行 `Running` 行重启时，阻塞行随整图转为 `Failed`；根作用域并行分支失败导致整图失败时，`scoped_node::fail` 同事务调用 `settle_blocked_agents` 结算已阻塞行，晚到的判定由 `park_node_run` 直接结算为 `Failed` 且不发布阻塞通知；阻塞态下取消整次运行时，阻塞行随整图置为 `Cancelled`。
@@ -242,8 +243,9 @@ ora_report_task_verdict({
 
 核心阻塞、重试及放行机制已验证。当前实现的已知边界如下。
 
-- 正在执行的 attempt 被取消时，token 可能在清理完成前短暂有效；取消结果仍按运行终态处理。
+- 判定存储目前使用所有运行共用的同步锁；取消事务及注册时的 SQLite 状态检查等待可能短暂延迟其他运行的判定回报或同一宿主 MCP 接收循环上的请求。后续可评估按运行隔离锁粒度和 I/O 等待。
 - 阻塞行随整图取消时，候选文件变更未全部写入回滚链；人工重试与并行失败结算已保留文件变更。
+- 当同一运行内其他并行节点仍在途且进程重启时，已阻塞行随整图结算为 `InterruptedByRestart`（`Failed`），但其候选文件变更尚未写入节点文件回滚链。
 - 缺失判定快照省略 verdictId，读取方按无判定标识处理。
 
 核心用例逐项记录直接证据与尚未验证的边界。

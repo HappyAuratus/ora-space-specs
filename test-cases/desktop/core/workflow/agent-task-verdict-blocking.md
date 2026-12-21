@@ -2,7 +2,7 @@
 
 本文件是[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)的核心用例。代表性自动化证据以各次 Desktop main 的合并提交与测试定义行号为固定源码依据。
 
-剩余严格直接验证义务由 [circus#2217](https://github.com/ora-space/circus/issues/2217) 承接；每项 `Partial` 的具体未验证边界保留在下表。取消后回滚与 token 撤销分别由 [circus#2190](https://github.com/ora-space/circus/issues/2190)、[circus#2191](https://github.com/ora-space/circus/issues/2191) 独立同步证据，重启结算时的回滚缺口由 [circus#2205](https://github.com/ora-space/circus/issues/2205) 承接。
+剩余严格直接验证义务由 [circus#2217](https://github.com/ora-space/circus/issues/2217) 承接；每项 `Partial` 的具体未验证边界保留在下表。取消后回滚由 [circus#2190](https://github.com/ora-space/circus/issues/2190) 独立同步证据，重启结算时的回滚缺口由 [circus#2205](https://github.com/ora-space/circus/issues/2205) 承接。
 
 ## Failure Block Configuration Schema And Scope Gate
 
@@ -64,7 +64,7 @@
 - `ora_report_task_verdict` 不进入 `SessionMcpSelection::Explicit`，不污染插件 MCP 白名单与用户 `outputContract`；
 - 宿主 MCP 初始化或注入失败按运行期基础设施故障报错走自动重试/失败，绝不伪装为 `missing`；
 - 同一 attempt 内多次合法调用以最后一次为准；非法参数或错误 token 调用返回错误且不覆盖先前已接受的合法判定；
-- attempt 结算、失败或超时时原子封存最终判定并撤销 token；取消时随 attempt 清理撤销，迟到调用一律返回 `stale_attempt` / `not_awaiting`。
+- attempt 结算、失败或超时时原子封存最终判定并撤销 token；整图取消提交时撤销该运行固定节点集合的 token，事务失败则保留。已取消节点的迟到回报和延迟注册一律拒绝，延迟物理发送不能产生有效 token；响应读取失败仍进入撤销及会话、脚本清理流程。
 
 ### 禁止结果
 
@@ -77,7 +77,7 @@
 | 未配置 `failureBlock` 的自动 Agent 节点不注入 `ora_report_task_verdict` 且不签发判定 token | [task_verdict_host_capability_is_opt_in_and_runtime_only](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L367)（真实 ACP prompt 与 MCP server 日志均无 gate token / endpoint；开启时有） | `Covered` |
 | `WorkflowTaskVerdict` 仅运行期生效、独立端点隔离且不持久化进 `sessions.host_capabilities` | [task_verdict_host_capability_is_opt_in_and_runtime_only](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L367)（真实 ACP 及 `sessions.host_capabilities=none`）；[task_verdict_endpoint_lists_only_its_own_tool](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/interactive/completion_server.rs#L423)（两端点各列自身工具，互拒错误工具调用） | `Covered` |
 | 宿主 MCP 初始化/注入失败 fail-fast 走运行期故障而不伪装为 `missing` | [task_verdict_missing_host_mcp_fails_fast_instead_of_parking](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/executor/inactivity_tests.rs#L64)（宿主服务缺失，生产 driver 明确报告 Session 技术失败，经普通重试耗尽失败）；已存在服务的注入链故障尚未通过独立故障探针验证 | `Partial` |
-| per-attempt token 绑定、多次合法覆盖、非法调用隔离与结算原子封存撤销 | [seals_only_the_latest_valid_verdict_for_the_current_physical_send](https://github.com/ora-space/desktop/blob/eaac78e72704136d966e9c1657d79290d27cb9a3/crates/backend/src/workflow/run/interactive/task_verdict.rs#L167)（结算封存；取消窗口与超时未覆盖） | `Partial` |
+| per-attempt token 绑定、多次合法覆盖、非法调用隔离与结算原子封存撤销 | [seals_only_the_latest_valid_verdict_for_the_current_physical_send](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L207)、[cancellation_retires_only_the_pinned_node_and_blocks_late_registration](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L247)（结算封存、取消隔离和迟到回报；超时未覆盖） | `Partial` |
 
 ### 决策依据
 
@@ -154,7 +154,7 @@
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
 | 活跃调试栅栏与过期 `nodeRunId` 拒绝校验 | [task_verdict_missing_survives_restart_and_requires_explicit_force](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L109)（force 与 retry 均被真实 preview 派生的活跃 fence 拒绝，节点保持 Pending；无效 force attempt 拒绝）；[task_verdict_retry_replaces_only_the_blocked_attempt](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/operations/blocked_retry.rs#L71)（实际旧 retry ID 拒绝）；过期 force ID 尚未断言特定公开错误类型 | `Partial` |
-| 单事务先结 `Failed`（携带 `blockedOutcome.fileChanges` 进回滚链）再软删建新行、重置重试预算并延续 `retry_chain` | [task_verdict_retry_replaces_only_the_blocked_attempt](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/operations/blocked_retry.rs#L71)（结算回滚文件、历史、重试链、旧预算为 2，新行不携带自动重试标记）；新行插入失败时旧行结算和软删是否一并回滚尚无直接断言 | `Partial` |
+| 单事务先结 `Failed`（携带 `blockedOutcome.fileChanges` 进回滚链）再软删建新行、重置重试预算并延续 `retry_chain` | [task_verdict_retry_replaces_only_the_blocked_attempt](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/operations/blocked_retry.rs#L71)（成功路径含结算回滚文件、历史、重试链、旧预算为 2，新行不携带自动重试标记）；新行插入失败时旧行结算和软删是否一并回滚尚无直接断言 | `Partial` |
 | `previous_failure` 受 `inject_last_failure` 控制、`additionalPrompt` 独立注入且上游与并行分支隔离 | [task_verdict_retry_prompt_respects_failure_injection_switch](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L456)（真实 ACP prompt 日志，开关只影响 failure 摘要，补充提示词始终存在）；[task_verdict_retries_current_node_and_then_runs_downstream](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L38)（上游不重跑）；[task_verdict_parks_only_the_dependent_branch](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/e2e/tests/desktop/core/session/tests/workflow_agent_completion/task_verdict.rs#L414)（独立分支可继续）；[task_verdict_retry_replaces_only_the_blocked_attempt](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/operations/blocked_retry.rs#L71)（补充提示词延续到技术重试）；重试同时独立分支的调度隔离未用同一场景直接断言 | `Partial` |
 
 ### 决策依据
@@ -218,7 +218,7 @@
 
 - 无其他在途 `Running` 行时，`is_awaiting_input` 识别阻塞自动节点并在重启后保留 `Pending` 阻塞态；
 - 存在并行 `Running` 行重启或根作用域并行分支失败导致整图失败 时，阻塞行随整图转为 `Failed`；
-- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled` ；取消清理完成后不残留有效判定 token。
+- 阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled`；整图取消提交时撤销固定节点集合的 token，事务失败保留 token，响应读取失败仍执行清理，已取消节点不可迟到注册或回报。
 
 ### 禁止结果
 
@@ -233,7 +233,8 @@
 | 并行在途重启失败后，阻塞尝试的候选文件变更进入节点文件回滚链 | 当前实现缺口已实际复现，普通 `InterruptedByRestart` 结算保留 `blockedOutcome.fileChanges`，但顶层 `payload.file_changes` 缺失；由 [circus#2205](https://github.com/ora-space/circus/issues/2205) 承接 | `Missing` |
 | 根作用域并行分支失败导致整图失败时，两种结算顺序下自动节点均随整图转为 `Failed`，候选文件变更写入 `payload.file_changes`，且失败后到达的判定不发阻塞通知 | [task_verdict_parallel_failure_converges_in_both_orders](https://github.com/ora-space/desktop/blob/f224e60f5c80d9d6a8f50a5c17748f01cea20657/crates/backend/src/workflow/run/transitions.rs#L700) | `Covered` |
 | 阻塞态下取消整次运行将阻塞行置为 `Cancelled` | 尚无直接证据 | `Missing` |
-| 正在执行的 attempt 被取消后及时撤销 token | 已知实现存在取消清理窗口，尚无直接证据 | `Missing` |
+| 正在执行的 attempt 被取消后及时撤销 token | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)、[cancellation_retires_only_the_pinned_node_and_blocks_late_registration](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/interactive/task_verdict.rs#L247)（事务失败保留 token、提交后响应读取失败仍撤销、延迟物理发送无法产生有效 token、延迟注册和迟到回报被拒绝、其他节点 token 仍有效） | `Covered` |
+| 取消提交后即使响应读取失败，仍执行会话及脚本清理并结算清理栅栏 | [cancellation_retires_task_verdict_after_successful_transaction](https://github.com/ora-space/desktop/blob/d68257c822f55cd5c87402299bef39b69dd75fd1/crates/backend/src/workflow/run/operations/tests.rs#L1340)（直接断言清理栅栏恢复开放；实际会话和脚本进程树停止未直接覆盖） | `Partial` |
 | 取消后回滚应包含阻塞尝试的候选文件变更 | 已知实现缺口，取消结算未将 `blockedOutcome.fileChanges` 写入回滚链 | `Missing` |
 
 ### 决策依据
