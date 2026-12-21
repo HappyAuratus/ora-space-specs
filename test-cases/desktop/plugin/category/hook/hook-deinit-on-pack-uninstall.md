@@ -37,9 +37,9 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 计划 DTO 携带 Hook/`deinit` 信息，弹窗按需逐个披露并与勾选 `VersionChanged` 成员动态联动；仅存在未声明 `deinit` 的待移除 Hook 时仍展示配置保留提示 | [discloses and confirms only selected upgraded Hook members](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/packages/app-shell/src/features/settings/pack-uninstall-confirm.test.tsx#L21) | `Covered` |
-| 授权的待移除 Hook 成员在包目录删除前执行 `deinit`，保留成员与无 `deinit` 成员不执行 | [pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8573)；[skips_an_undeclared_deinit](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/hook_lifecycle/tests.rs#L383)；缺保留 Hook 的 Pack 集成证据 | `Partial` |
-| `acknowledged_hooks` 与持锁重算集合不一致时拒绝执行并返回 typed 错误「计划已变化」 | [confirmation_requires_current_removal_and_hook_sets](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/pack_uninstall.rs#L418)；[pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8573) | `Covered` |
+| 计划 DTO 携带 Hook/`deinit` 信息，弹窗按需逐个披露并与勾选 `VersionChanged` 成员动态联动；仅存在未声明 `deinit` 的待移除 Hook 时仍展示配置保留提示 | [discloses and confirms only selected upgraded Hook members](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/packages/app-shell/src/features/settings/pack-uninstall-confirm.test.tsx#L21) | `Covered` |
+| 授权的待移除 Hook 成员在包目录删除前执行 `deinit`，保留成员与无 `deinit` 成员不执行 | [pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/operations/install_tests.rs#L8573)；[skips_an_undeclared_deinit](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/hook_lifecycle/tests.rs#L383)；缺保留 Hook 的 Pack 集成证据 | `Partial` |
+| `acknowledged_hooks` 与持锁重算集合不一致时拒绝执行并返回 typed 错误「计划已变化」 | [confirmation_requires_current_removal_and_hook_sets](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/pack_uninstall.rs#L418)；[pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/operations/install_tests.rs#L8573) | `Covered` |
 
 ### 决策依据
 
@@ -75,9 +75,9 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| `deinit` 失败或超时不阻断包卸载与日志释放，并按规定截断输出 | [pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8573)；[bounds_the_output_a_report_carries](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/hook_lifecycle/tests.rs#L328)；缺 Pack 超时后继续卸载的直接证据 | `Partial` |
-| 后续成员删包失败时，「部分完成」outcome 仍完整带回前序 Hook 成员的 `deinit` 结果摘要 | [pack_uninstall_retains_deinit_report_after_later_removal_failure](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8836)；覆盖报告仍随响应返回及其失败状态、退出码，缺报告成员 ID 和截断输出的直接断言 | `Partial` |
-| 前端全局反馈区展示逐成员 `deinit` 汇总，失败/超时项持久化直至用户手动关闭 | [keeps failed Hook cleanup details until the user closes the global feedback](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/packages/app-shell/src/features/settings/pack-uninstall-confirm.test.tsx#L148)；[retains the Hook restart reminder after a later member fails](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/packages/app-shell/src/features/settings/pack-uninstall-confirm.test.tsx#L198)；覆盖成员卸载失败时的清理详情、持久提示和重启提醒，缺 `failed: null` 且仅 Hook 清理失败或超时时的持久提示断言 | `Partial` |
+| `deinit` 失败或超时不阻断包卸载与日志释放，并按规定截断输出 | [pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/operations/install_tests.rs#L8573)；[bounds_the_output_a_report_carries](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/hook_lifecycle/tests.rs#L328)；缺 Pack 超时后继续卸载的直接证据 | `Partial` |
+| 后续成员删包失败时，「部分完成」outcome 仍完整带回前序 Hook 成员的 `deinit` 结果摘要 | [pack_uninstall_retains_deinit_report_after_later_removal_failure](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/operations/install_tests.rs#L8843)（Windows 专用）；覆盖报告仍随响应返回及其失败状态、退出码，缺报告成员 ID 和截断输出的直接断言 | `Partial` |
+| 前端全局反馈区展示逐成员 `deinit` 汇总，失败/超时项持久化直至用户手动关闭 | [keeps failed Hook cleanup details until the user closes the global feedback](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/packages/app-shell/src/features/settings/pack-uninstall-confirm.test.tsx#L148)；[retains the Hook restart reminder after a later member fails](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/packages/app-shell/src/features/settings/pack-uninstall-confirm.test.tsx#L198)；覆盖成员卸载失败时的清理详情、持久提示和重启提醒，缺 `failed: null` 且仅 Hook 清理失败或超时时的持久提示断言 | `Partial` |
 
 ### 决策依据
 
@@ -112,8 +112,8 @@
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 已删包并释放日志的 Hook 成员在后续重试时不再执行 `deinit` | [pack_uninstall_retains_deinit_report_after_later_removal_failure](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8836) | `Covered` |
-| `deinit` 已执行但删包失败留盘的 Hook 成员在重试时按最新计划重新确认授权并再次执行 `deinit` | [pack_uninstall_retains_deinit_report_after_later_removal_failure](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8836) | `Covered` |
+| 已删包并释放日志的 Hook 成员在后续重试时不再执行 `deinit` | [pack_uninstall_retains_deinit_report_after_later_removal_failure](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/operations/install_tests.rs#L8843)（Windows 专用） | `Covered` |
+| `deinit` 已执行但删包失败留盘的 Hook 成员在重试时按最新计划重新确认授权并再次执行 `deinit` | [pack_uninstall_retains_deinit_report_after_later_removal_failure](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/operations/install_tests.rs#L8843)（Windows 专用） | `Covered` |
 
 ### 决策依据
 
@@ -146,7 +146,7 @@ pack 安装不执行 `init`，且宿主不持久化 Hook 是否初始化过。�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| 从未执行过 `init` 的待移除 Hook 成员在 pack 卸载时同样按授权清单执行 `deinit`，且安全无副作用地完成卸载 | [pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8573)；宿主触发义务有直接证据，真实第三方命令幂等行为由工具遵守 | `Partial` |
+| 从未执行过 `init` 的待移除 Hook 成员在 pack 卸载时同样按授权清单执行 `deinit`，且安全无副作用地完成卸载 | [pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/2180cff4077bcffd03205dc04caf39ec46107b8e/crates/backend/src/plugin/operations/install_tests.rs#L8573)；宿主触发义务有直接证据，真实第三方命令幂等行为由工具遵守 | `Partial` |
 
 ### 决策依据
 
