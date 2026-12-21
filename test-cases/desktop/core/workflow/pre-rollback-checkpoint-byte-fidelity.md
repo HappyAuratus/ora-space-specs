@@ -18,8 +18,9 @@
 | 80 MiB 有损文件仍拒绝整个回滚，指出失败路径和原因，并允许 Keep 保留原始字节 | [大型文本有损换行拒绝与 Keep](https://github.com/ora-space/desktop/blob/52c6275f07b1f1921bcc05b102220b4d4b3098b5/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/candidate_evidence.rs#L275) | `Covered` |
 | 候选创建后、首次写入前外部内容或物理工作树身份变化时零写入，索引、运行及节点状态、实际脚本执行见证计数和旧有效来源保持，未生效候选不能预览 | [候选创建后真实外部改写（两种回滚模式）](https://github.com/ora-space/desktop/blob/aeba61ee5443ebfd6b546a0c5a4df99865819318/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/candidate_evidence.rs#L168)、[候选创建后替换物理目录，文件字节相同](https://github.com/ora-space/desktop/blob/aeba61ee5443ebfd6b546a0c5a4df99865819318/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/candidate_evidence.rs#L305) | `Covered` |
 | 可逆 CRLF 文本、二进制、原本不存在和可还原新文件正常回滚 | [可逆 CRLF 与二进制](https://github.com/ora-space/desktop/blob/5717a21d6af4407e19b089961e562b949965d663/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L349)、[固定路径范围](https://github.com/ora-space/desktop/blob/5717a21d6af4407e19b089961e562b949965d663/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L236)、[原本已删除文件、UTF-16LE 可逆编码与 80 MiB 二进制实际回滚后恢复原始存在状态和字节](https://github.com/ora-space/desktop/blob/52c6275f07b1f1921bcc05b102220b4d4b3098b5/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/candidate_evidence.rs#L179) | `Covered` |
+| 两种实际 Git 版本均可完成普通 checkpoint 和 nodeFiles 回滚、随后明确恢复原始字节；旧 Git 在属性文件原本不存在且回滚会将其创建、或者任何实际属性解释变化时，在首次写入前返回实际版本、所需版本及路径，保留 Keep；现代 Git 成功恢复可逆属性变化 | [普通回滚及显式恢复](https://github.com/ora-space/desktop/blob/53ccab1a557dbd8bac9cc2c14267f83004e6057f/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/old_git.rs#L38)、[原本不存在的属性文件](https://github.com/ora-space/desktop/blob/53ccab1a557dbd8bac9cc2c14267f83004e6057f/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/old_git.rs#L100)、[实际 Git 版本 CI](https://github.com/ora-space/desktop/blob/53ccab1a557dbd8bac9cc2c14267f83004e6057f/.github/workflows/pr-tests.yml#L194) | `Covered` |
 
-决策依据：D1、D2、不变量 1–3。
+决策依据：D1、D2、不变量 1–3、6。
 
 ## Recovery Source Replaces The Prior Source Atomically
 
@@ -36,8 +37,9 @@
 | 新来源验证并生效后发生实际部分回滚失败，错误携带新 oid，旧来源的预览和实际恢复被拒绝，新来源可恢复本次原始状态 | [先删除前一文件，再外部改写后一文件，使用新来源恢复两处](https://github.com/ora-space/desktop/blob/52c6275f07b1f1921bcc05b102220b4d4b3098b5/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/candidate_evidence.rs#L134) | `Covered` |
 | 缺失目标文件重建前复核恢复后的属性上下文 | [真实显式恢复及属性复核](https://github.com/ora-space/desktop/blob/5717a21d6af4407e19b089961e562b949965d663/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L672) | `Covered` |
 | 改写 .gitignore 后计划外文件保持，重启后持久化路径范围保持 | [改变忽略规则及重启恢复](https://github.com/ora-space/desktop/blob/5717a21d6af4407e19b089961e562b949965d663/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L236) | `Covered` |
+| 直接恢复来源在现代及旧 Git 下正确解析，包括关联工作树；拒绝链式引用，即使最终对象和已确认参数匹配，拒绝异常 loose ref，候选读取验证失败保持旧来源，旧 Git 不可执行的历史属性恢复仍保留预览与来源资格 | [公开恢复链式拒绝与正常恢复](https://github.com/ora-space/desktop/blob/53ccab1a557dbd8bac9cc2c14267f83004e6057f/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/old_git.rs#L38)、[共享 Git 目录与链式引用](https://github.com/ora-space/desktop/blob/53ccab1a557dbd8bac9cc2c14267f83004e6057f/crates/gitlancer/tests/checkpoint.rs#L39)、[旧 Git 异常 loose ref](https://github.com/ora-space/desktop/blob/53ccab1a557dbd8bac9cc2c14267f83004e6057f/crates/gitlancer/tests/checkpoint.rs#L104)、[候选失败保持旧来源](https://github.com/ora-space/desktop/blob/53ccab1a557dbd8bac9cc2c14267f83004e6057f/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L635)、[历史属性恢复](https://github.com/ora-space/desktop/blob/53ccab1a557dbd8bac9cc2c14267f83004e6057f/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/old_git.rs#L147) | `Covered` |
 
-决策依据：D2、不变量 4–5。
+决策依据：D2、不变量 4–6。
 
 ## Repeated Path Writes Revalidate The Last Observed State
 
