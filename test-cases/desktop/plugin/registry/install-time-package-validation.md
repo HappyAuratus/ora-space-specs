@@ -501,7 +501,7 @@ I/O 失败也塞进包内容错误，用户会被引导去修一个并不存在�
 | --- | --- | --- |
 | Pack 安装持有全部声明成员，跨跳过成员的日志提交、Hook 及收尾；共享成员竞争立即拒绝 | `ora_backend::plugin::operations::install_tests::pack_mutation_claim_covers_every_journal_member_and_shared_install` 验证共享已安装成员冲突及释放后日志提交；不适用成员及 Hook 收尾尚缺直接竞争证据 | `Partial` |
 | Pack 卸载锁覆盖最新日志全部成员，跨共享检查、回收资格移交、日志释放，重叠的单插件及 Pack 变更被拒绝 | `ora_backend::plugin::operations::install_tests::pack_mutation_claim_covers_every_journal_member_and_shared_install`；真实移交执行中的竞争尚缺直接证据 | `Partial` |
-| Pack 卸载执行 `deinit` 时，重叠成员或集合包变更立即返回 busy，Hook 与收尾完成后可重试 | 尚缺直接竞争证据 | `Missing` |
+| Pack 卸载执行 `deinit` 时，重叠成员或集合包变更立即返回 busy，Hook 与收尾完成后可重试 | `ora_backend::plugin::operations::install_tests::pack_uninstall_holds_all_member_keys_during_hook_deinit` 验证实际授权 Hook 清理期间重叠的待移除及保留成员均返回 busy，日志与包保留至清理结束，随后重新取得准入；尚缺竞争 Pack 入口的直接断言 | `Partial` |
 | 日志集合变化时只重新准入一次，重新准入竞争或继续变化均返回 busy 且零执行副作用 | 待落地核对 | `Missing` |
 | 回收前挂起实际待移除成员（含用户确认的可选移除 Agent），成功及部分完成失败后恢复本次挂起 | 待落地核对 | `Missing` |
 

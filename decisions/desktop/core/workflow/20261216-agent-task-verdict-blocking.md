@@ -170,7 +170,7 @@ ora_report_task_verdict({
 | `workflow/run/engine.rs`（`is_awaiting_input`）：要求 `status == Pending && session_id.is_some() && interactive == true` | 扩展识别：`status == Pending && node_type == "agent" && !interactive && failureBlock 已开启 && payload.taskVerdict 为 failed/missing` 同样视为合法停靠（不要求 `session_id.is_some()`） |
 | `workflow_run_engine/failure_detail.rs`（`fail_orphaned_run`）：有在途 `Running` 行时连带失败所有 `Pending` 行 | **明确继承此行为**：无其他在途 `Running` 行时，重启后保留阻塞自动节点为 `Pending`；当同 run 有其他并行分支处于 `Running` 时，重启按既有 `fail_orphaned_run` 将阻塞行与整图一并记为 `InterruptedByRestart`（`Failed`），用户可经 `resumeWorkflowRunFromFailure` 恢复 |
 | 根作用域并行分支失败（`scoped_node::fail`） | 兄弟分支导致整图失败时，同一事务调用 `settle_blocked_agents` 将已阻塞的自动节点结算为 `Failed` 并保留候选文件变更。若兄弟分支先失败、判定后到，`park_node_run` 在同一事务直接结算为 `Failed`，不发布阻塞通知 |
-| `workflow_run_engine/cancel.rs`（`cancel_run`）：取消运行时批量取消 `status IN (0, 1)` 行 | **明确继承此行为**：阻塞态下取消整次运行时，`cancel_run` 将阻塞中的自动节点 `Pending` 行置为 `Cancelled`（取消提交与该运行 token 撤销串行化，见 D2） |
+| `workflow_run_engine/cancel.rs`（`cancel_run`）：取消运行时批量取消 `status IN (0, 1)` 行 | **扩展此行为**：阻塞态下取消整次运行时，`cancel_run` 在同一事务将阻塞中的自动节点 `Pending` 行置为 `Cancelled`，并将候选文件变更写入 `payload.file_changes`，保留 checkpoint 与候选快照（取消提交与该运行 token 撤销串行化，见 D2）。共享工作区差异无法可靠划分文件归属时，回滚规划拒绝按节点回滚；其他运行的历史执行重叠（包括软删除记录）也禁止整体检查点回滚。 |
 | `packages/workflow-runtime/src/run-projection.ts`（`projectNodeStatus`）：无条件把 `pending` 映射为 `awaiting_input` | run 级仍显示为等待处理（`AwaitingInput`）；节点级当 `status === "pending"` 且存在未通过/缺失 `taskVerdict`（非交互节点）时，投影为独立展示态 `task_blocked`；交互节点保持 `awaiting_input` |
 | **旧版本二进制降级** | 旧版 Desktop 不认识 `agentConfig.schemaVersion: 5`：无其他在途 `Running` 行时，旧版启动清理跳过该 run，run 停留在 `Running`、阻塞行停留在 `Pending`；只要同一 run 里还有其他 `Running` 行，旧版启动清理在解析不了冻结图时即按 `FailRun` 让整个 run 失败（`workflow/run/recovery.rs`），两种情况下都绝不会静默放行 |
 
@@ -203,7 +203,7 @@ ora_report_task_verdict({
 4. 判定回报严格绑定单次物理发送签发的 `(nodeRunId, attemptId)` token；跨节点、旧 attempt、已封存或撤销的 attempt 调用一律拒绝；非法调用不覆盖此前已接受的合法判定；结算时原子封存最终判定并撤销 token。整图取消提交后立即撤销固定节点集合的 token，事务失败保留 token；响应读取失败不影响撤销和清理，已取消节点不得延迟注册。
 5. 开启 `failureBlock` 的自动 Agent 节点不做隐藏补问或隐藏自动重试；正常回合（`EndTurn` / `MaxTokens` / `MaxTurnRequests`）收到 `passed == false` 优先于 `outputContract` 失败处理并进入阻塞态，缺判定按 Fail-Closed 进入 `missing` 阻塞态，均持久化 `payload.blockedOutcome` 且不提前写入变量池。
 6. 无论正常推进还是人工 `force` 放行，流入下游前均须满足 `outputContract`；自动节点阻塞态时 `begin_human_turn` 一律拒绝普通人类聊天 prompt，`prepare_completion` 要求 `nodeRunId` 必填、拒绝 `confirmInitialTurn` / `confirmAgentCompletion`（返回 `InvalidRequest`），非 `force` 一律返回 `WorkflowNodeIncomplete`。
-7. 自动 Agent 节点进入阻塞态时不阻塞无依赖的并行分支，不触发 `finish_run`；当同 run 无其他在途 `Running` 行时，重启后保留阻塞态；当同 run 存在并行 `Running` 行重启时，阻塞行随整图转为 `Failed`；根作用域并行分支失败导致整图失败时，`scoped_node::fail` 同事务调用 `settle_blocked_agents` 结算已阻塞行，晚到的判定由 `park_node_run` 直接结算为 `Failed` 且不发布阻塞通知；阻塞态下取消整次运行时，阻塞行随整图置为 `Cancelled`。
+7. 自动 Agent 节点进入阻塞态时不阻塞无依赖的并行分支，不触发 `finish_run`；当同 run 无其他在途 `Running` 行时，重启后保留阻塞态；当同 run 存在并行 `Running` 行重启时，阻塞行随整图转为 `Failed`；根作用域并行分支失败导致整图失败时，`scoped_node::fail` 同事务调用 `settle_blocked_agents` 结算已阻塞行，晚到的判定由 `park_node_run` 直接结算为 `Failed` 且不发布阻塞通知；阻塞态下取消整次运行时，阻塞行随整图置为 `Cancelled`，并保留候选文件变更及其 checkpoint。取消后的回滚预览与执行共用归属安全门禁，避免撤销在检查点之后执行的成功并行分支或同工作区其他运行（含已软删除运行）的文件。
 8. `retryBlockedWorkflowNode` 与 `completeWorkflowNode(force)` 均严格校验 `nodeRunId` 与活跃调试栅栏；重试在单事务内先将旧阻塞行以 `TaskVerdictFailed` / `TaskVerdictMissing` 结算为 `Failed`（携带 `blockedOutcome.fileChanges` 写入 `payload.file_changes` 以保回滚链完整）再软删建新行（重置自动重试预算、延续 `retry_chain` 基线、复用受 `inject_last_failure` 控制的 `previous_failure` 注入并独立注入 `additionalPrompt`），绝不重跑上游已完成节点或撤回上游变量；`force` 放行按正常完成语义提交 `blockedOutcome` 并写 `completion_forced` 审计。
 9. `GetWorkflowRun` 读取投影仅解析持久化 `payload`，不读会话历史、不做模型调用、不做 workspace 扫描。
 10. `AttentionKind::NodeTaskBlocked` 仅在 `park_node_run` 落盘提交后发出，去重 key 为 `node:{node_run_id}:task_blocked`，受「工作流等待参与」开关控制，且绝不携带 `reason`、`unmetCriteria` 或模型输出文本。
@@ -244,7 +244,8 @@ ora_report_task_verdict({
 核心阻塞、重试及放行机制已验证。当前实现的已知边界如下。
 
 - 判定存储目前使用所有运行共用的同步锁；取消事务及注册时的 SQLite 状态检查等待可能短暂延迟其他运行的判定回报或同一宿主 MCP 接收循环上的请求。后续可评估按运行隔离锁粒度和 I/O 等待。
-- 阻塞行随整图取消时，候选文件变更未全部写入回滚链；人工重试与并行失败结算已保留文件变更。
+- 被并行失败结算为 `Failed` 的阻塞行虽已保留候选文件变更，但共享工作区的文件归属仍需同样的回滚安全门禁；启动恢复失败的候选文件记录缺口及这一门禁扩展由后续修复承接。
+- 当同一运行内其他并行节点仍在途且进程重启时，已阻塞行随整图结算为 `InterruptedByRestart`（`Failed`），但其候选文件变更尚未写入节点文件回滚链。
 - 缺失判定快照省略 verdictId，读取方按无判定标识处理。
 
 核心用例逐项记录直接证据与尚未验证的边界。
