@@ -1,18 +1,19 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 插件与集合包变更按完整标识集合互斥
 
 Desktop 将安装恢复决策中的全局变更锁细化为 `Plugins` 层的标识集合互斥。仅涉及相同插件、相同集合包或共享成员的竞争请求返回 `plugin_operation_busy`，无交集的变更可以并行。集合包操作持有全部相关标识直至所有权日志提交、运行时资源恢复及响应收尾。前端使用相同的冲突范围限制用户操作。
 
-本提案覆盖 Desktop 插件安装、更新、导入、卸载、启停、Hook 初始化及集合包安装和卸载。现有磁盘布局、日志数据与公开错误码无需迁移。集合包共享成员引用保护和 `adopted` 移交的业务规则由[集合包共享成员卸载决策](../extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md)定义，本决策提供其并发隔离边界。
+本决策覆盖 Desktop 插件安装、更新、导入、卸载、启停、Hook 初始化及集合包安装和卸载。现有磁盘布局、日志数据与公开错误码无需迁移。集合包共享成员引用保护和 `adopted` 移交的业务规则由[集合包共享成员卸载决策](../extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md)定义，本决策提供其并发隔离边界。
 
 ## 继承与修改
 
 | 前序决策 | 本文影响 |
 | --- | --- |
 | [插件安装恢复](20261217-install-time-corrupt-package-recovery.md) D6、 不变量 6 | 修改串行边界为标识集合有交集的操作；保留竞争立即返回 `plugin_operation_busy`、用户可重试、外层持锁入口与无锁内部执行，以及 plan → suspend → execute → resume 与 Hook 调用全程受保护。 |
+| [安装期包内清单校验](20260922-install-time-package-validation.md) D4、不变量 3 | 修改共享缓存清扫边界。每次安装在收尾时清理自己的归档。同一 profile 仅在无在途安装时清扫历史归档和空命名空间目录，索引及下载中的 `.tmp` 文件不受影响。 |
 | [集合包根决策](../extension-pack/0-extension-pack.md) | 继承集合包身份独立于成员、安装成员的声明顺序及所有权记录语义。 |
 | [集合包安装所有权](../extension-pack/20260916-pack-installation-ownership.md)、[卸载所有权](../extension-pack/20260916-pack-uninstall-ownership.md) | 继承日志来源和成员处理顺序。锁边界覆盖全部成员及集合包标识。 |
 | [集合包共享成员卸载决策](../extension-pack/20261217-pack-uninstall-shared-protection-and-optional-removal.md) | 继承共享引用保护、可选移除、计划确认快照和移交事务；完整集合准入保障锁内重算与跨 Pack 日志协调。 |
