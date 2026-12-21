@@ -101,18 +101,19 @@ CodeAgentCLI 纳入由 [desktop#941](https://github.com/ora-space/desktop/pull/9
   `.cac/projects` 尚未实测（环境变量存在已由 `codeagent --help` 证实，重定向语义按「未验证」边界保留，
   由 circus#1967 顺带实测），沿用 CLI 文档优先级。目录名是工作目录的有损转义（`[^a-zA-Z0-9]` → `-`），
   不解码，权威 `cwd` 取自记录本身；`file-history-snapshot` 记录含文件备份、可能很大，不得深读。
-  同一 `message.id` 的流式块合并为一条转录条目；用量取每个 `message.id` 的最后一个块（真机首块用量全 0，
-  末块即便计数低于前块也以末块为准），无 `id` 的行逐行累计；`_cac_modelId`（完整别名）优先于
+  同一 `message.id` 的流式块合并为一条转录条目；用量取每个 `message.id` 最后一个带 `usage` 对象的块。
+  真机首块用量全 0，后续有效计数即使下降也覆盖前值，缺失或非对象的 `usage` 不擦除计数；无 `id` 的行逐行累计；`_cac_modelId`（完整别名）优先于
   `message.model`（短名），空值不作数。真实用户输入带 `isUserPrompt: true`；工具回填的 `user` 行以顶层
   `toolUseResult` 或 content 全为 `tool_result` 块判别（覆盖子代理转录没有顶层键的形态），不计入消息数、
   转录角色为工具；两者皆无的 user 文本作为无标记输入（首条输入的回退候选，不计入消息数）。首条输入回退
   顺序为「真 prompt > 无标记 user 文本 > `last-prompt`（最后一条胜出）」；标题取 `ai-title.aiTitle`；
   混合偏移（如 `+08:00` 与 `Z`）时间戳归一化为 UTC 后排序。
   子代理转录位于同级 `<session-uuid>/subagents/agent-<agentId>.jsonl`（真机为 `agent-<agentId>.jsonl`，
-  不是原型的 `agent-<type>-<hash>.jsonl`），旁车 `.meta.json` 存在但不读取；子代理与主文件同构
-  （`isSidechain: true`、`agentId`、`sessionId` 沿用父会话），不含 init、标题与 `last-prompt`，派发 prompt
-  无 `isUserPrompt`、工具回填无顶层 `toolUseResult`；子代理条目按时间戳稳定穿插、以文件 stem 作稳定分组 id
-  （`subagent_of`），`.meta.json` 的 `description` 展示标签由 circus#1966 承接。`file-history-snapshot`、
+  不是原型的 `agent-<type>-<hash>.jsonl`），与主文件同构（`isSidechain: true`、`agentId`、`sessionId`
+  沿用父会话），不含 init、标题与 `last-prompt`，派发 prompt 无 `isUserPrompt`、工具回填无顶层
+  `toolUseResult`。子代理条目按时间戳稳定穿插，以文件 stem 作稳定分组 id（`subagent_of`）；展示标签优先
+  使用有界读取的 `.meta.json` 旁车中的非空 `description`，无法取得时回退到文件 stem（desktop#1015）。
+  `file-history-snapshot`、
   `system/stop_hook_summary`、`ai-title`、`last-prompt`、`cost-state` 等不成轮次记录显式跳过、不渲染；
   `cost-state` 与 `image` 记录真机无样例，只保留防御性解析、不表述为已验证；`agent-acompact-*` /
   `agent-asession_memory-*` 排除前缀与嵌套子代理（`.meta.json` 的 `nestedAgentDepth > 0`）按防御性/未验证
@@ -283,7 +284,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 | 资源 | 上限 | 超限降级 |
 |---|---|---|
 | 单 harness 列表条数 | 2000 条，按最近活动倒序保留最新 | 丢弃更旧条目；描述符 `truncationReason: "session_cap"`，`sessionCount` 为实际返回条数；同一次查询同时耗尽扫描预算时只上报 `scan_budget`（扫描预算优先于条数上限）；界面点名受影响的 Agent 并指引用原 Agent CLI 查看更早会话，不承诺在 Ora 内搜索能找回被丢弃条目 |
-| 单个 JSONL 文件的转录读取字节数 | 64 MiB；打开时已超限则取文件末尾窗口，从窗口内第一个完整行起读 | 按打开窗口时计算的剩余预算封顶。打开时超限会省略窗口之前的记录；读取中耗尽预算时，超出预算的末端记录也不会返回。两种情况均报告 `truncated: true`，界面提示转录仅包含部分历史。Pi 根据实际读到的树确定活跃叶子 id。CodeAgentCLI 的主文件与每个子代理文件各自独立套用 64 MiB 尾窗，超限子代理只丢自己的旧条目，不丢弃主文件或兄弟子代理。 |
+| 单个 JSONL 文件的转录读取字节数 | 64 MiB；打开时已超限则取文件末尾窗口，从窗口内第一个完整行起读 | 按打开窗口时计算的剩余预算封顶。打开时超限会省略窗口之前的记录并报告 `truncated: true`；读取中耗尽预算时，超出预算的末端记录也不会返回。Claude Code 与 Pi 的转录在读取中途增长越过预算时保守报告 `truncated: true`；CodeAgentCLI 的转录截断标记取自打开时的文件大小，读取途中增长越过余量时可能省略记录却仍返回 `truncated: false`（已知边界，见核心用例）。界面提示转录仅包含部分历史。Pi 根据实际读到的树确定活跃叶子 id。CodeAgentCLI 的主文件与每个子代理文件各自独立套用 64 MiB 尾窗，超限子代理只丢自己的旧条目，不丢弃主文件或兄弟子代理。 |
 | SQLite 快照复制大小 | 主库 + WAL 合计 256 MiB | 不复制、不打开原库；该 harness 列表状态 `read_failed`，转录读取报同类错误；其余 harness 不受影响 |
 | 单页转录条数 | 500 条（默认 200） | 请求超过上限直接拒绝（invalid request） |
 | 单个 JSONL 会话文件的列表元数据扫描 | 8 MiB，取文件头、尾各 4 MiB 窗口（均从完整行边界起读）；尾窗起点恰在行首时不跳过该行，尾窗丢弃的前导碎片计入该文件预算 | 标题、首条输入取头窗口，最近活动时间取尾窗口。Claude Code 的创建时间取头窗口，读不到时保持未知；`cwd` 取扫描遇到的第一个非空值，头窗没有时回退到尾窗。Claude Code 的窗口化文件以文件名作 id，`cwd` 未读到则为空；窗口内未解析到完整 JSON 对象，或只读到带字符串 `type` 的 bookkeeping 记录时，保留兜底行；读到完整对象、没有会话信号且没有字符串 `type` 时，按非会话文件跳过。Pi 从已扫描记录中取首个时间戳作为创建时间，头窗没有时可取自尾窗；`cwd` 和权威 id 分别取头窗会话头中的首个非空值，缺少可用头部 id 时沿用文件名推导的 id。CodeAgentCLI 的标题、首条输入（含无标记 user 文本与 `last-prompt` 回退）只取头窗口，尾窗不命名行；`cwd` 与 Claude Code 一样取扫描遇到的第一个非空值，头窗没有时回退到尾窗；预算内完整扫描从每一行取身份（不设固定行数截断）；窗口化文件即使两窗都缺 `cwd` 与创建时间也保留行（文件名 id、`statsTruncated: true`），跨窗口用量只从到达 EOF 的尾窗累计，头窗与预算停扫只登记消息 id 不收集用量。窗口化文件标 `statsTruncated: true`；`cwd` 为空时拒绝生成恢复命令，并在拒绝理由中区分「截断导致目录未知」与「记录确实没有工作目录」，两者都失败关闭；完整扫描的精确性在同一遍读取里由读取器的停止原因（到达 EOF 与预算耗尽）判定，预算恰好用完也保守按下界处理（`statsTruncated: true` 并丢弃临时用量），不做预算外探针读取，8 MiB 文件的摘要读取不超过 8 MiB；尾窗起始碎片的跳过限定在窗口与预算内（所有 JSONL harness 适用），碎片跳过耗尽整个窗口仍未遇到换行即视为 EOF；跨窗口的消息计数与用量只记为下界，契约显式标记（如 `statsTruncated: true`），界面显示「至少」；不得为列表整文件流式读完 |
@@ -292,9 +293,10 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 - 列表扫描同样有界：JSONL 列表元数据只读上表的头尾窗口与总预算，逐行流式、无整文件大块分配；单行读取与
   缓冲分配按剩余预算严格封顶，不越过预算读完跨界整行；尾窗口起点恰在行首时不跳过该完整行；尾窗丢弃的前导
   碎片字节计入单文件预算；尾窗起始碎片的跳过限定在窗口与预算内（所有 JSONL harness，包括 CodeAgentCLI），
-  碎片跳过耗尽整个窗口仍未遇到换行即视为 EOF，不再把并发追加的半行当作记录；Claude Code、Pi 与
-  CodeAgentCLI 的列表与转录尾窗在打开后遇到并发追加时按剩余预算封顶（读取中途增长越过余量即停止并保守
-  报告截断，不再返回超出预算的末端记录）。完整扫描的精确性在同一遍读取里由读取器的停止原因（到达 EOF 与
+  碎片跳过耗尽整个窗口仍未遇到换行即视为 EOF，不再把并发追加的半行当作记录。Claude Code、Pi 与
+  CodeAgentCLI 读取时按剩余预算封顶，不再返回超出预算的末端记录。Claude Code 与 Pi 的转录在读取中途
+  增长越过预算时报告截断；CodeAgentCLI 的转录截断标记取自打开时的文件大小，读取途中增长越过余量时可能
+  省略记录却仍返回 `truncated: false`（已知边界，见核心用例）。完整扫描的精确性在同一遍读取里由读取器的停止原因（到达 EOF 与
   预算耗尽）判定，预算恰好用完也保守按下界处理（`statsTruncated: true` 并丢弃临时用量），不做预算外探针
   读取；8 MiB 文件的摘要读取不超过 8 MiB。已知未钉住的并发计费变异见风险第 5 条与 circus#1939 第 11 项。
   OpenCode 的列表是快照内 SQL 查询，受 256 MiB 快照上限约束，不流式读原库文件。
@@ -346,8 +348,9 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
    （`.meta.json` 中 `nestedAgentDepth > 0`）、非 Windows 平台、含空格或中文路径的转义样例；
    `CODEAGENT3_CONFIG_DIR` 下的存储根是 `projects` 还是 `.cac/projects` 尚未实测（环境变量存在已由
    `codeagent --help` 证实），按未验证边界保留并由 circus#1967 顺带实测。D5 归属映射（`official/ora-space.codeagent`
-   ACP id ↔ 存储 id）待 circus#1967 真机核验并登记后放开；子代理展示标签优先 `.meta.json` 的 `description`
-   仍由 circus#1966 承接（分组保持文件 stem）。
+   ACP id ↔ 存储 id）待 circus#1967 真机核验并登记后放开；子代理展示标签优先 `.meta.json` 的 `description`、
+   缺失/损坏/空白/超大/符号链接回退文件 stem 已由 circus#1966 交付（desktop#1015，合并提交
+   `d7219afe512eea94786508c902fce720abb61daa`；分组保持文件 stem）。
 3. **超大历史库的可读性损失**：D6 的硬上限意味着极老或极大的历史在浏览器中不完整（列表截断、转录只有
    末尾窗口、超大 SQLite 拒读）。这是有意的取舍：完整历史仍归外部 Agent 所有，用户可用其原生 CLI 查阅；
    浏览器承诺的是有界、显式降级的浏览，不是全量镜像。

@@ -13,8 +13,8 @@ CodeAgentCLI 纳入由 [desktop#941](https://github.com/ora-space/desktop/pull/9
 
 ## 证据状态汇总
 
-16 个核心用例、26 项验证义务：21 项 `Covered`、5 项 `Partial`。
-`Partial` 的缺口见各证据栏说明（只读义务的显式观测范围、harness 四状态组合与未知 harness、worktree 终端会话对照、恢复命令入口的进程启动观测、CodeAgentCLI 大输出外溢预览原样渲染无专门测试）。
+16 个核心用例、26 项验证义务：20 项 `Covered`、6 项 `Partial`。
+`Partial` 的缺口见各证据栏说明（只读义务的显式观测范围、harness 四状态组合与未知 harness、worktree 终端会话对照、恢复命令入口的进程启动观测、CodeAgentCLI 大输出外溢预览原样渲染无专门测试、CodeAgentCLI 转录并发追加超预算时截断标记仍取自打开时大小）。
 原 `Missing` 义务「适配器改写 id 且没有经核验的映射时，该 harness 一律拒绝恢复命令」已由 CodeAgentCLI 整 harness 失败关闭
 及其后端/e2e 断言覆盖（desktop#941，合并提交 `5ebe9f7d1ec9c836f0218181f759ee0c0a7a434e`，见用例「Binding ids equal native store ids for every registered harness」）。
 CodeAgentCLI 对应的官方插件 `official/ora-space.codeagent`（0.7.1）的 ACP id ↔ 存储 id 核验与映射登记待 circus#1967；
