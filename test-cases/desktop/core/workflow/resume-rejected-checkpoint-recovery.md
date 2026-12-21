@@ -12,7 +12,7 @@
 
 ### 必须成立
 
-原错误码、reason 及类型化 params 保持原语义，生成 checkpoint 后的失败附带本次 `preRollbackCheckpoint` oid。该 oid 对应回滚前真实文件内容；无续跑数据库提交及节点派发。Keep、回滚前拒绝及 checkpoint 创建失败时字段为空。成功响应仍符合既有契约。
+原错误码、reason 及类型化 params 保持原语义，生成 checkpoint 后的失败附带本次 `preRollbackCheckpoint` oid。该 oid 标识实际生成的回滚前 Git 快照，保证范围为 Git checkpoint 可表示的文件内容。初次 checkpoint 尚未校验逐字节保真；无续跑数据库提交及节点派发。Keep、回滚前拒绝及 checkpoint 创建失败时字段为空。成功响应仍符合既有契约。
 
 ### 禁止结果
 
@@ -22,9 +22,9 @@
 
 | 义务 | 主线证据或缺口 | 状态 |
 | --- | --- | --- |
-| 同/换快照实际续跑分别覆盖预检依据变化与脚本复核拒绝，核对原错误及本次 oid，数据库无提交且无派发 | 待补直接证据 | Missing |
-| 同/换快照回滚中途失败、并发删除和事务失败也附同一确切 oid，保持各原错误及无提交、无派发 | 待补直接证据 | Missing |
-| Keep、回滚前拒绝、checkpoint 创建失败的字段为空；成功响应契约保持 | 待补直接证据 | Missing |
+| 同/换快照实际续跑、依据变化或脚本复核拒绝、原错误和 oid、无提交派发 | [公开续跑两种 pin 拒绝、不同 checkpoint](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L397)；[同/换快照提交拒绝精确 oid、运行/节点行/派发计数保持](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L656)；[脚本旧确认拒绝在回滚前](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L18)。脚本确认本身在 checkpoint 前，未直接覆盖 checkpoint 后专门的脚本确认失败；精确无派发计数由事务级测试提供，公开入口组合未逐项断言。 | Partial |
+| 部分回滚、并发删除、事务失败原码及确切 checkpoint | [实际同快照部分 Git 回滚失败及原运行保持](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L107)；[公开并发删除](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L615)；[两种 pin 并发删除事务级证据](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L769)。尚缺换快照公开入口的部分 Git 写失败与独立数据库提交故障注入。 | Partial |
+| Keep、回滚前拒绝、checkpoint 创建失败无 oid；成功响应保持 | [Keep 返回 None、Git refs 不变](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/rollback_tests.rs#L449)；[归档两种回滚拒绝参数为空](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1642)；[预回滚脚本确认与成功响应](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L164)；[回滚前依赖拒绝](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/operations/precheck_tests.rs#L690)。pre-rollback 创建故障的公开错误字段及零写入组合仍缺直接注入（pre-restore ref lock 是另一阶段）。 | Partial |
 
 ### 决策依据
 
@@ -52,11 +52,11 @@
 
 | 义务 | 主线证据或缺口 | 状态 |
 | --- | --- | --- |
-| 真实恢复入口恢复原工作区回滚前的修改及新增文件，并处理确认范围的删除 | 待补直接证据 | Missing |
-| 拒绝跨运行、跨工作区、任意 oid、缺失或过期 ref、被删除或不可确认的运行及工作区 | 待补直接证据 | Missing |
-| 在 gate 下拒绝新回滚、成功续跑或整次重启后再次终态。落地证据明确用于检测代次变化的具体持久化字段或 ref，并验证该依据不依赖被拒事务记录 | 待补直接证据 | Missing |
-| 活跃节点、会话、取消或调试 fence 拒绝恢复；验证预览之后的状态变化也拒绝写入 | 待补直接证据 | Missing |
-| 并发删除父工作流导致提交拒绝后，保留的归档运行能恢复文件，运行状态和执行门禁均保持 | 待补直接证据 | Missing |
+| 公开恢复实际回滚前修改/新增/删除 | [实际部分恢复重新建立早先删除文件](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L159) 与 [实际完整恢复原内容、删除重新确认的新文件、保留晚到的未确认文件](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L700)。 | Covered |
+| 跨运行、跨工作区、任意 oid、过期/缺失 ref、已删除/不可确认拒绝 | [公开旧/任意 oid、异运行, 删除历史 ref](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L459)。缺另一个真实工作区与已删除运行/工作区端到端直接证据。 | Partial |
+| 新回滚、成功续跑/整次重启后再次终态拒绝，持久化代次依据 | [同时间、同内容不同回滚 oid](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/rollback_tests.rs#L328)；[旧回滚拒绝](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L459)；[成功续跑与重启后再次 Failed，旧恢复点失效](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L587)。代次和 latest ref 的实现依据为 [持久行生成代次](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/rollback.rs#L231)、[回滚别名身份与 UUID](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/rollback.rs#L662)。 | Covered |
+| 活跃节点/会话、cancel/debug fence，预览后状态变化也拒绝 | [活跃节点与会话拒绝预览](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L520)；[取消、调试 fence 下两个公开入口均拒绝，状态保持](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/operations/debug_fence_tests.rs#L154)。缺有效预览后切换运行准入状态再执行恢复的专门场景。跨运行共同调度 gate 由 #2179 负责。 | Partial |
+| 并发删除保留归档运行可恢复，状态及执行入口保持 | [公开并发删除、归档恢复并比对完整运行详情](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L615)，[归档拒绝两种回滚](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1642)，[归档公开 start/restart/resume/debug 等执行入口直接拒绝](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1736)，[归档运行页不提供执行](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2594)。 | Covered |
 
 ### 决策依据
 
@@ -74,7 +74,7 @@
 
 ### 必须成立
 
-前端仅在有 checkpoint 时提供显式入口，提示文件可能部分回滚，展示完整恢复操作的覆盖及删除路径，确认绑定各项操作和受影响路径的当前内容及存在状态。执行前在 gate 下重新验证操作、文件状态、准入和 checkpoint；变化重新预览确认。差异计算失败或结果不完整时拒绝写入。写入前完成 pre-restore 快照，快照失败零文件写入。恢复失败保留错误及 checkpoint，可重新确认最新差异后重试。恢复不自动续跑。
+前端仅在有 checkpoint 时提供显式入口，提示文件可能部分回滚，展示完整恢复操作的覆盖及删除路径，确认绑定各项操作和受影响路径的当前内容及存在状态。执行前在 gate 下重新验证操作、文件状态、准入和 checkpoint；变化重新预览确认。差异计算失败或结果不完整时拒绝写入。写入前完成 pre-restore 快照并验证确认现存文件能按原字节检出，无法证明时零恢复写入。快照后重新验证固定确认集合，逐路径写入前复核。外部编辑器末次复核与 Git 写入之间仍有非原子窗口。恢复失败保留错误及 checkpoint，可重新确认最新差异后重试。恢复不自动续跑。
 
 ### 禁止结果
 
@@ -84,10 +84,15 @@
 
 | 义务 | 主线证据或缺口 | 状态 |
 | --- | --- | --- |
-| 前端按类型化错误展示或隐藏恢复入口，并显示覆盖/删除路径、明确用户确认 | 待补直接证据 | Missing |
-| 确认后操作、文件内容（包括同路径同行数变化）、存在状态或准入变化拒绝写入并要求重新预览确认；差异计算失败或不完整时拒绝写入 | 待补直接证据 | Missing |
-| pre-restore 快照先于任何文件写入，快照失败零文件写入 | 待补直接证据 | Missing |
-| 恢复中途失败保留原错误及 checkpoint，重新确认最新差异后可重试且不隐式续跑 | 待补直接证据 | Missing |
+| 类型化错误展示原运行恢复入口、显式预览覆盖/删除、另行确认；无 checkpoint 不开启恢复 | [实际错误传递、关闭及切换原运行恢复入口](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2494)；[覆盖/删除两项真实 typed handler、确认及返回备份 oid](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/packages/app-shell/src/features/workflow-run/rollback-recovery-dialog.test.tsx#L20)；[不带 checkpoint 时显示原错误，保持续跑弹窗](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L484)。 | Covered |
+| 确认后文件内容/存在/操作或准入变化、差异失败拒绝；重新预览 | [实际旧确认拒绝且原手工编辑保持](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L569)；[同行数另内容变化零写入](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L69)、[存在变化拒绝](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L86)、[实际 diff Git 失败与原文件保持](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L646)。缺所有差异不完整/操作类型和准入变化的独立公开入口组合。 | Partial |
+| pre-restore 快照先于写入；创建失败、确认现有文件无法备份时零恢复写入 | [真实 pre-restore ref lock 阻塞快照并不进入写入 hook](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L657)；[真实 ignored 手工编辑遗漏拒绝、其他文件保持](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L347)。 | Covered |
+| 备份须可检出确认的原字节，属性、编码、过滤器不完整时拒绝任何恢复写入 | [二进制与 CRLF 实际摘要](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L155)；[实际 Git 有损 clean 与失败 smudge 公开入口](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L131)；[UTF-16LE 属性变化公开拒绝及原字节保持](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L234)；[实际 UTF-16LE 备份再檢出丢字节复现](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L200)。 | Covered |
+| 忽略祖先属性、混合属性宏、多个变化祖先、真实索引 fallback 不能冒充已验证属性上下文 | [实际 ignored 属性宏混合导致二次检出丢本地行](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L268)、[完整可用上下文与中间组合/索引回退拒绝](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L358)、[公开混合属性拒绝、根及局部属性保持](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L283)。 | Covered |
+| Windows 大小写别名/不准确现存路径、索引别名，以及多硬链接无法证明独立文件身份时拒绝 | [真实 Windows 大写根属性 checkout 丢字节及拒绝](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L440)、[真实 Windows 祖先属性路径别名与 checkout](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L524)、[Windows 索引回退别名](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L623)、[确认后新增硬链接，不写确认/未确认共享内容](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L417)、[公开 Windows 属性拒绝](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L421)、[公开硬链接拒绝](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L559)。 | Covered |
+| 确认集合固定、快照后变化全量拒绝，逐路径再核对可观察外部修改；外部最终检查与写入非原子 | [真实 Git 先写一路径后外部修改下一路径，拒绝覆盖](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/gitlancer/tests/checkpoint_confirmation.rs#L115)、[公开快照后外部修改/新文件、未确认晚到文件不纳入写入](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L682)。不证明外部过程与 Git 写入互斥或原子 CAS。 | Covered |
+| 实际部分恢复失败返回备份 oid、保留错误输入；重新显式确认后可重试、不自动续跑 | [保存后真实恢复写入失败返回备份 checkpoint](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L159)、[失败 UI 保留原拒绝与再次预览按钮](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/packages/app-shell/src/features/workflow-run/rollback-recovery-dialog.test.tsx#L82)、[重预览及成功恢复保留完整运行详情](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L700)。 | Covered |
+| 关闭/切换运行仍保留正确的恢复入口，迟到完成响应清除原运行入口 | [迟到错误保留原运行](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2357)、[迟到成功清除旧入口](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2428)、[切换运行隔离](https://github.com/ora-space/desktop/blob/a63e4c779308f2884c919cfb35ed27fec94a6b8d/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2494)。 | Covered |
 
 ### 决策依据
 
