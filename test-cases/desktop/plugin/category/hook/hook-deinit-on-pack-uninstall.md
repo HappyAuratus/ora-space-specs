@@ -76,7 +76,7 @@
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | `deinit` 失败或超时不阻断包卸载与日志释放，并按规定截断输出 | [pack_uninstall_reports_failed_deinit_for_an_authorized_uninitialized_hook](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8573)；[bounds_the_output_a_report_carries](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/hook_lifecycle/tests.rs#L328)；缺 Pack 超时后继续卸载的直接证据 | `Partial` |
-| 后续成员删包失败时，「部分完成」outcome 仍完整带回前序 Hook 成员的 `deinit` 结果摘要 | [pack_uninstall_retains_deinit_report_after_later_removal_failure](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8836) | `Covered` |
+| 后续成员删包失败时，「部分完成」outcome 仍完整带回前序 Hook 成员的 `deinit` 结果摘要 | [pack_uninstall_retains_deinit_report_after_later_removal_failure](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/crates/backend/src/plugin/operations/install_tests.rs#L8836)；覆盖报告仍随响应返回及其失败状态、退出码，缺报告成员 ID 和截断输出的直接断言 | `Partial` |
 | 前端全局反馈区展示逐成员 `deinit` 汇总，失败/超时项持久化直至用户手动关闭 | [keeps failed Hook cleanup details until the user closes the global feedback](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/packages/app-shell/src/features/settings/pack-uninstall-confirm.test.tsx#L148)；[retains the Hook restart reminder after a later member fails](https://github.com/ora-space/desktop/blob/b5bf8293c3a66c54b231ac60a3cc6d5f1d5a1674/packages/app-shell/src/features/settings/pack-uninstall-confirm.test.tsx#L198)；覆盖成员卸载失败时的清理详情、持久提示和重启提醒，缺 `failed: null` 且仅 Hook 清理失败或超时时的持久提示断言 | `Partial` |
 
 ### 决策依据

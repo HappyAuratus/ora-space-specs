@@ -14,7 +14,7 @@ status: implemented
 
 承担模块：`ora-db`（`pack_installation_member` 重建表迁移与跨 Pack 移交事务）、`crates/contracts`（`PackMemberOwnership`、`PackUninstallPreservationReason`、独立 Pack 卸载请求与部分完成 outcome、typed 计划变化错误及计划 DTO）、`crates/backend`（卸载计划、引用保护、锁内计划重算与编排）、`packages/app-shell`（已装集合包区「接管」徽标、卸载确认弹窗渐进披露、部分完成失败呈现与计划缓存强制重取）。
 
-兼容性边界：新增数据库迁移须通过重建表扩展 `pack_installation_member.ownership` 的 `CHECK` 约束；降级迁移必须将 `'adopted'` 映射回 `'pre_existing'`，避免旧版本读取整表报错。本决策不承担对旧版客户端的协议兼容，锁的粒度由[插件安装恢复 ADR D6](../registry/20261217-install-time-corrupt-package-recovery.md#d6-公开变更入口串行)定义，本契约依赖完整操作保护边界。
+兼容性边界：新增数据库迁移须通过重建表扩展 `pack_installation_member.ownership` 的 `CHECK` 约束；降级迁移必须将 `'adopted'` 映射回 `'pre_existing'`，避免旧版本读取整表报错。本决策不承担对旧版客户端的协议兼容，锁的粒度由[细粒度变更准入 ADR](../registry/20261218-plugin-mutation-admission.md)定义，本契约依赖完整操作保护边界。
 
 ## 继承与修改
 
@@ -85,7 +85,7 @@ status: implemented
 
 ### D6：并发锁依赖、计划快照一致性校验与前端缓存强制重取
 
-- **并发锁依赖**：本决策依赖[插件安装恢复 ADR](../registry/20261217-install-time-corrupt-package-recovery.md) D6 的 `Plugins` 层变更保护。细粒度准入演进时，新独立 Pack 卸载入口取得 `pack_id` 和日志全部成员（含 remove、preserve、already_missing）的完整 key 集合；锁内重读日志确认覆盖集合，覆盖计划重算、Agent 挂起、共享检查、adopted 移交、Hook 清理及日志提交。
+- **并发锁依赖**：Pack 卸载遵循[细粒度变更准入 ADR](../registry/20261218-plugin-mutation-admission.md) D1、D2。独立卸载入口取得 `pack_id` 和日志全部成员（含 `remove`、`preserve`、`already_missing`）的完整 key 集合，锁内重读日志确认覆盖范围，并持锁完成计划重算、Agent 挂起、共享检查、`adopted` 移交、Hook 清理、日志提交及运行时恢复。无交集的变更可以并行。
 - **后端锁内重算与 typed 冲突错误**：后端获取外层锁后基于最新磁盘与数据库状态重新计算卸载计划，并与请求携带的 `expected_remove_member_ids`、`force_remove_member_ids`（核验其仍满足未共享且 `ownership ∈ {managed_by_pack, adopted}` 且 `VersionChanged`）及 `acknowledged_hooks` 逐一核对。任一项不一致时，立即拒绝执行并返回 **typed 错误（「计划已变化」）**，不执行任何删除或日志变更。
 - **前端计划缓存失效与自动重取**：全局 `QueryClient` 的 `staleTime` 为 30 秒，若计划查询不覆盖该值且卸载后不失效，中途失败后 30 秒内重开弹窗会命中陈旧缓存并被后端反复拒绝。因此规定：
   1. 打开 `PackUninstallConfirm` 弹窗时**强制重取**最新计划（不复用 30 秒旧缓存），且每次 Pack 卸载结束（无论完全成功还是部分失败）后立即失效计划查询缓存；
@@ -117,7 +117,7 @@ status: implemented
 
 ## 本决策未解决的问题
 
-- **细粒度插件/集合包锁与前端按钮互斥**：锁准入实现与前端 `usePluginOperationStore` 互斥由[插件安装恢复 ADR](../registry/20261217-install-time-corrupt-package-recovery.md) D6 维护，本决策遵循其完整持锁范围。
+- **细粒度插件/集合包锁与前端按钮互斥**：锁准入实现与前端 `usePluginOperationStore` 互斥由[细粒度变更准入 ADR](../registry/20261218-plugin-mutation-admission.md) D1–D3 维护，本决策遵循其完整持锁范围。
 - **技能页「查看来源插件」对隐藏/本地导入/源已移除插件的跳转落空**：属于 `20261127-plugin-origin-presentation.md` D5.2 的实现缺陷，另行修复。
 - **Windows 文件占用导致的 `rename` 退避重试与占用错误码**：留给专门的 Windows 卸载鲁棒性任务。
 
