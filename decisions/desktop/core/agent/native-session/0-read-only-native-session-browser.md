@@ -73,7 +73,7 @@ AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对�
   不作为封闭前端枚举硬编码。
 - 列表查询同步返回动态 `harnesses[]` 描述符数组，每项包含 `id`、展示名称 `displayName`、本次返回的
   `sessionCount`、可用状态 `status`（`available`、`not_installed`、`unsupported_layout`、`read_failed`）、
-  列表截断标记 `truncated` 与截断原因 `truncationReason`（`session_cap`、`scan_budget`，未截断时为空；见 D6）。
+  列表截断原因 `truncationReason`（封闭枚举 `none`、`session_cap`、`scan_budget`，`none` 表示未截断；不再另带派生的布尔截断标记；见 D6）。
 - 任一存储的布局不受支持或读取失败只反映在其自身描述符状态中，不阻断其他已发现存储的列表与阅读。
 - 前端筛选器与来源徽章基于 `harnesses[]` 数据驱动渲染，使后续新增 Agent 只需在后端存储层注册适配器即可
   自动进入列表与筛选菜单。
@@ -135,7 +135,7 @@ AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对�
 - **恢复命令按需获取与拒绝可见**：选中会话不预取恢复命令，打开命令预览、切换 Shell 或点击复制时才请求；
   请求不重试（后端拒绝是确定性结果），取数中或失败时不把旧命令当作有效命令，刷新时清掉各 Shell 的恢复命令
   缓存。`origin: "ora"` 与 `origin: "unknown"` 的会话不发起请求、不渲染入口；后端拒绝时（`invalid_request`、
-  `native_session_not_found` 等）界面就地显示原因，并同时禁用复制与预览入口。
+  `native_session_unsupported_layout`、`native_session_not_found` 等）界面就地显示原因，并同时禁用复制与预览入口。
 - **分页与代际标记**：转录按页读取，每页响应带 `generation` 代际标记——Claude Code 为主文件与子代理文件的
   指纹，Pi 为文件指纹加当前活跃叶子 id，OpenCode 为同一快照上的会话级 SQL 指纹。Claude Code 的指纹在解析开始之前收取：
   读取期间追加的内容不改变已返回的代际，取指纹之后新增的子代理文件既不进条目也不进 token，下一页按代际漂移处理。
@@ -151,20 +151,23 @@ AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对�
   变化，只要会话修订时间、对话行数、最大序号和最大消息修订时间都仍不变（例如改后的修订时间不超过当前最大
   值），只读这些统计的 token 无法感知该改写。1.x 在读完该会话全部条目后计算。
   同一会话未变时各页代际一致；后续页与第 1 页
-  代际不一致时，阅读器丢弃已读各页、重置回第 1 页并提示会话在分页期间被更新。侧栏刷新把转录查询重置回
+  代际不一致时，阅读器丢弃已读各页、重置回第 1 页并提示会话在分页期间被更新；该提示只对应触发重置的那次漂移，
+  切换会话或重新打开该会话后不再重复显示。侧栏刷新把转录查询重置回
   第 1 页（`offsetEntries: 0`），不按旧偏移逐页重拉。
 - **存储异常可见**：列表顶部按原因分别提示受影响的 Agent——读取失败（`read_failed`）、目录格式不支持
   （`unsupported_layout`）与两种列表截断（D6）。转录与单条记录读取失败按 typed `PublicError` 上报：存储超过
   安全读取上限为 `native_session_store_too_large`，读取期间被写入或含无法解析的数据为
-  `native_session_unprocessable`，存储中已找不到该会话或布局不受支持为 `native_session_not_found`，其余 I/O
-  与 SQLite 失败仍为内部错误；界面按错误码给出可读文案，不退化为通用内部错误。
+  `native_session_unprocessable`，存储布局不受支持为 `native_session_unsupported_layout`，存储中已找不到该
+  会话为 `native_session_not_found`，其余 I/O 与 SQLite 失败仍为内部错误；界面按错误码给出可读文案，
+  不退化为通用内部错误。
 - **有界渲染**：编辑类工具的行级 Diff 在计算前施加 800 行 / 100,000 字符上限，超限不计算差异、只显示显式
   提示；该上限同样作用于 Ora 主聊天的工具调用块。工具与命令输出、以及普通工具的原始输入默认折叠在有界块内
   （前 400 行 / 64,000 字符），提供按需展开。这些是渲染侧上限，不改变 D6 的读取上限。
 - **头部统计口径**：头部 token、费用与分支数统一取列表 `session` 摘要，并按 `statsTruncated` 显示「≥」
   下界标记，不与转录页统计混用。
 - **链接与图片白名单**：`data:image/*` 只放行于 `<img src>`，链接 `href` 只放行 `http:`、`https:`、`mailto:`，
-  其余一律剥离，不发起请求。
+  其余一律剥离且不留下空 `href`（省略该属性，避免落回当前页）；被拦截的外部图片只显示占位，占位 `title`
+  保留原 URL 文本，不发起请求。
 
 ## D5：Ora 自建原生会话的识别与续聊保护
 
@@ -229,17 +232,17 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 
 | 资源 | 上限 | 超限降级 |
 |---|---|---|
-| 单 harness 列表条数 | 2000 条，按最近活动倒序保留最新 | 丢弃更旧条目；描述符 `truncated: true`、`truncationReason: "session_cap"`，`sessionCount` 为实际返回条数；同一次查询同时耗尽扫描预算时只上报 `scan_budget`（扫描预算优先于条数上限）；界面点名受影响的 Agent 并指引用原 Agent CLI 查看更早会话，不承诺在 Ora 内搜索能找回被丢弃条目 |
+| 单 harness 列表条数 | 2000 条，按最近活动倒序保留最新 | 丢弃更旧条目；描述符 `truncationReason: "session_cap"`，`sessionCount` 为实际返回条数；同一次查询同时耗尽扫描预算时只上报 `scan_budget`（扫描预算优先于条数上限）；界面点名受影响的 Agent 并指引用原 Agent CLI 查看更早会话，不承诺在 Ora 内搜索能找回被丢弃条目 |
 | 单个 JSONL 文件的转录读取字节数 | 64 MiB，取文件末尾窗口（从窗口内第一个完整行起读） | 响应 `truncated: true`，更早的条目不提供；界面提示仅显示最近部分历史 |
 | SQLite 快照复制大小 | 主库 + WAL 合计 256 MiB | 不复制、不打开原库；该 harness 列表状态 `read_failed`，转录读取报同类错误；其余 harness 不受影响 |
 | 单页转录条数 | 500 条（默认 200） | 请求超过上限直接拒绝（invalid request） |
 | 单个 JSONL 会话文件的列表元数据扫描 | 8 MiB，取文件头、尾各 4 MiB 窗口（均从完整行边界起读） | 身份元数据（标题、首条输入、创建时间）取头窗口，最近活动时间取尾窗口；Claude Code 的 `cwd` 头窗读不到时回退取尾窗，仍读不到则以文件名作 id 保留该行、`cwd` 为空；Pi 仅从头窗会话头读取 `cwd` 和权威 id，缺少头部 id 时沿用文件名推导的 id。窗口化文件标 `statsTruncated: true`，不因缺身份元数据被静默隐藏，`cwd` 为空时拒绝生成恢复命令；跨窗口的消息计数与用量只记为下界，契约显式标记（如 `statsTruncated: true`），界面显示「至少」；不得为列表整文件流式读完 |
-| 单 harness 单次列表查询的总扫描字节数 | 256 MiB，按文件修改时间倒序扫描 | 预算耗尽即停止扫描剩余文件，描述符 `truncated: true`、`truncationReason: "scan_budget"`（条数上限同时触发时仍以本原因上报）；界面点名受影响的 Agent 并说明只扫描了最近修改的文件，更早内容只在原 Agent CLI 可查 |
+| 单 harness 单次列表查询的总扫描字节数 | 256 MiB，按文件修改时间倒序扫描 | 预算耗尽即停止扫描剩余文件，描述符 `truncationReason: "scan_budget"`（条数上限同时触发时仍以本原因上报）；界面点名受影响的 Agent 并说明只扫描了最近修改的文件，更早内容只在原 Agent CLI 可查 |
 
 - 列表扫描同样有界：JSONL 列表元数据只读上表的头尾窗口与总预算，逐行流式、无整文件大块分配；单行读取与
   缓冲分配按剩余预算严格封顶，不越过预算读完跨界整行；尾窗口起点恰在行首时不跳过该完整行；
   OpenCode 的列表是快照内 SQL 查询，受 256 MiB 快照上限约束，不流式读原库文件。
-- 截断是显式状态，不是静默丢弃：列表截断反映在描述符的 `truncated` 与 `truncationReason` 上（条数上限与
+- 截断是显式状态，不是静默丢弃：列表截断反映在描述符的 `truncationReason` 上（`none` 表示未截断；条数上限与
   扫描预算耗尽分别标记，两者同时触发时只上报 `scan_budget`），转录截断反映在响应上，列表统计的下界标记
   反映在条目上，均有界面提示；提示不暗示客户端搜索或筛选能找回被丢弃的条目。
 - 上限数值属于本决策的契约；调整上限需要修订本 ADR，不允许实现私自放宽。
@@ -298,8 +301,10 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
    Pi 身份以会话头 id 为权威、POSIX cwd 保留首尾空格并拒绝 bidi
    控制字符、Claude Code 的 `generation` 从读取前 stamps 推导（Pi 与 OpenCode 的代际构成见 D4）。转录读取总量与缓存、OpenCode 快照复用与清理时机（原第 4、6
    项）改动 D3/D6 承诺，由 circus#1930 先走后续 ADR 再实现；其余测试与身份解析缺口由 circus#1939 承接。已知
-   的契约与文案遗留（`truncated` 与 `truncationReason` 合并、`unsupported_layout` 归入
-   `native_session_not_found` 的文案、漂移提示重复）由 circus#1932 承接。这些加固与遗留都在 D1–D6 的边界内，
+   的第 1 轮审查遗留契约与文案项（`truncated` 与 `truncationReason` 合并为单一 `truncationReason`、
+   `unsupported_layout` 拆出独立 typed 错误与文案、被拒链接省略 `href`、外部图片占位保留原 URL `title`、
+   漂移提示只在触发重置时出现）已由 circus#1932 交付（desktop#1040，本 specs 同步对应 desktop 提交
+   `a84a20f1d5df0c42d1db0a1e703f20d7b1a32bc0`）。这些加固与遗留都在 D1–D6 的边界内，
    不改变本决策的上限与失败关闭语义。
 6. **本期明确不做**：跨 Agent 会话迁移/导入、在 Ora 内直接续聊外部会话、删除/重命名外部原生会话、Cloud
    远端同步本机原生会话，以及对 Pi Agent 非主分支的树形可视化切换。
