@@ -39,8 +39,9 @@
 | 缺失目标文件重建前复核恢复后的属性上下文 | [真实显式恢复及属性复核](https://github.com/ora-space/desktop/blob/5717a21d6af4407e19b089961e562b949965d663/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L672) | `Covered` |
 | 改写 .gitignore 后计划外文件保持，重启后持久化路径范围保持 | [改变忽略规则及重启恢复](https://github.com/ora-space/desktop/blob/5717a21d6af4407e19b089961e562b949965d663/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L236) | `Covered` |
 | 直接恢复来源在现代 Git 及 Linux 实际 Git 2.34.1 下正确解析，包括关联工作树；拒绝链式引用，即使最终对象和已确认参数匹配，拒绝异常 loose ref，候选引用删除、改写或读取验证失败保持旧来源，旧 Git 不可执行的历史属性恢复仍保留预览与来源资格 | [公开恢复链式拒绝与正常恢复](https://github.com/ora-space/desktop/blob/6ded9aadbd49dd1b16df1b22a0207f4d815a7637/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/old_git.rs#L38)、[共享 Git 目录与链式引用](https://github.com/ora-space/desktop/blob/6ded9aadbd49dd1b16df1b22a0207f4d815a7637/crates/gitlancer/tests/checkpoint.rs#L39)、[旧 Git 异常 loose ref](https://github.com/ora-space/desktop/blob/6ded9aadbd49dd1b16df1b22a0207f4d815a7637/crates/gitlancer/tests/checkpoint.rs#L104)、[候选失败保持旧来源](https://github.com/ora-space/desktop/blob/6ded9aadbd49dd1b16df1b22a0207f4d815a7637/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L635)、[历史属性恢复](https://github.com/ora-space/desktop/blob/6ded9aadbd49dd1b16df1b22a0207f4d815a7637/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/old_git.rs#L147) | `Covered` |
+| Linux 真实 Git 2.34.1 显式恢复会变更属性的历史来源时，在创建 `pre-restore` 快照前返回升级诊断，且不写入工作树 | [历史属性恢复](https://github.com/ora-space/desktop/blob/6ded9aadbd49dd1b16df1b22a0207f4d815a7637/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity/old_git.rs#L147) 验证升级错误及原状态保持，尚未直接验证快照未创建 | `Partial` |
 
-决策依据：D2、不变量 4–6。
+决策依据：D1、D2、不变量 4–6。
 
 ## Repeated Path Writes Revalidate The Last Observed State
 
