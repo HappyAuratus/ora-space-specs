@@ -12,7 +12,7 @@
 
 ### 必须成立
 
-原错误码、reason 及类型化 params 保持原语义，生成 checkpoint 后的失败附带本次 `preRollbackCheckpoint` oid。该 oid 标识实际生成的回滚前 Git 快照，保证范围为 Git checkpoint 可表示的文件内容。初次 checkpoint 尚未校验逐字节保真；无续跑数据库提交及节点派发。Keep、回滚前拒绝及 checkpoint 创建失败时字段为空。成功响应仍符合既有契约。
+原错误码、reason 及类型化 params 保持原语义，生成 checkpoint 后的失败附带本次 `preRollbackCheckpoint` oid。该 oid 标识实际生成的回滚前 Git 快照，保证范围为 Git checkpoint 可表示的文件内容。历史来源的初次 checkpoint 未校验逐字节保真，新来源遵循[回滚前原始字节保真核心用例](pre-rollback-checkpoint-byte-fidelity.md)；无续跑数据库提交及节点派发。Keep、回滚前拒绝及 checkpoint 创建失败时字段为空。成功响应仍符合既有契约。
 
 ### 禁止结果
 
@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | 同/换快照实际续跑、依据变化或脚本复核拒绝、原错误和 oid、无提交派发 | [公开续跑两种 pin 拒绝、不同 checkpoint](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L397)；[同/换快照提交拒绝精确 oid、运行/节点行/派发计数保持](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L656)；[脚本旧确认拒绝在回滚前](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L18)。脚本确认本身在 checkpoint 前，未直接覆盖 checkpoint 后专门的脚本确认失败；精确无派发计数由事务级测试提供，公开入口组合未逐项断言。 | Partial |
 | 部分回滚、并发删除、事务失败原码及确切 checkpoint | [实际同快照部分 Git 回滚失败及原运行保持](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L107)；[公开并发删除](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/script_confirmation_tests/recovery.rs#L615)；[两种 pin 并发删除事务级证据](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/snapshot_switch_tests.rs#L769)。尚缺换快照公开入口的部分 Git 写失败与独立数据库提交故障注入。 | Partial |
-| Keep、回滚前拒绝、checkpoint 创建失败无 oid；成功响应保持 | [Keep 返回 None、Git refs 不变](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/rollback_tests.rs#L449)；[归档两种回滚拒绝参数为空](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1642)；[预回滚脚本确认与成功响应](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L164)；[回滚前依赖拒绝](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/operations/precheck_tests.rs#L690)。pre-rollback 创建故障的公开错误字段及零写入组合仍缺直接注入（pre-restore ref lock 是另一阶段）。 | Partial |
+| Keep、回滚前拒绝、checkpoint 创建失败无 oid；成功响应保持 | [Keep 返回 None、Git refs 不变](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/rollback_tests.rs#L449)；[归档两种回滚拒绝参数为空](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1642)；[预回滚脚本确认与成功响应](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L164)；[回滚前依赖拒绝](https://github.com/ora-space/desktop/blob/4d34c93f1a7b6a8e30f0d787046750f79a169550/crates/backend/src/workflow/run/operations/precheck_tests.rs#L690)。[候选创建及发布失败的公开错误与零写入](https://github.com/ora-space/desktop/blob/7aca71212b1f55deb442c831aec3ee5330d02032/crates/backend/src/workflow/run/script_confirmation_tests/backup_fidelity.rs#L572)。 | Covered |
 
 ### 决策依据
 
