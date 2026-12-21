@@ -221,6 +221,7 @@
 - 阻塞态下取消整次运行时，`cancel_run` 同事务将阻塞中的自动节点 `Pending` 行置为 `Cancelled` 并保留 `blockedOutcome.fileChanges` 到 `payload.file_changes`；整图取消提交时撤销固定节点集合的 token，事务失败保留 token，响应读取失败仍执行清理，已取消节点不可迟到注册或回报。
 - 当前 `Failed` 或 `Cancelled` 的阻塞行回滚规划在共享工作区存在检查点之后执行或同一毫秒完成的非控制兄弟节点、或存在历史重叠的其他运行时，拒绝危险的按节点回滚和整工作区检查点回滚；软删除其他运行的记录也不能绕过门禁。
 - 当前参与回滚的失败或取消行含阻塞 Agent 判定时，恢复单元内部多个候选的规范化同路径若使用不同 checkpoint，且无法从严格非重叠执行区间确定先后，共用回滚规划拒绝按节点回滚，保留工作区内容、运行与节点记录、候选链及派发记录。不同路径、相同 checkpoint 标识或可证明先后的检查点不触发此门禁。
+- 整体检查点回滚适用于普通和阻塞失败或取消节点。所选快照必须与各候选具有相同 checkpoint 标识、相同 Git tree，或具备严格先于候选开始的时间证据；已开始但无 checkpoint 的候选也要求该时间证据。重试链以首个尝试界定快照时间。无法证明时，预览和实际续跑均拒绝，即使提交旧有效确认也不得修改文件、Git refs/index、运行或节点记录、不得派发；不同路径同样适用整体模式门禁。
 
 ### 禁止结果
 
@@ -243,7 +244,11 @@
 | 当前阻塞候选同路径、不同检查点、同毫秒逆序捕获时，预览禁用按节点回滚，共享回滚准备逻辑拒绝且工作区内容、节点及运行记录不变；不同路径对照正常恢复文件 | [overlapping_blocked_checkpoints_refuse_ambiguous_node_file_rollback](https://github.com/ora-space/desktop/blob/b6eacb12f4bd5cd0523f990e7ad9ca67c3cd7078/crates/backend/src/workflow/run/retry_rollback_tests.rs#L177)（真实 Git/SQLite、逆序捕获、重启结算，经 `apply_rollback` 验证拒绝及不同路径恢复） | `Covered` |
 | 同毫秒逆序或开始时间不同但执行区间仍重叠、路径重叠时，生产续跑入口拒绝按节点回滚请求并且不派发 | [独立公开入口复验（含完整诊断源码和命令）](https://github.com/ora-space/circus/issues/2265#issuecomment-7904839386)（Desktop 主线 `e8ad0ea9abf2459c115c78c4d93ceacbb60d1b0e` 真实 Git/SQLite 3/3，`preview_resume` / `resume_from_failure` 以 `workflow_run_not_resumable` 拒绝，工作区 bytes、运行及节点记录、refs/index 均不变；不同路径对照恢复。派发断言观测的是准备数据所用 `RecordingExecutor`，公开 Backend 的实际派发计数尚无直接观察；独立诊断尚未进入主线持续回归测试） | `Partial` |
 | 重叠候选使用相同 checkpoint 标识或可由严格非重叠执行区间证明先后时，该排序门禁允许；同内容不同标识且先后不明时保守拒绝 | 尚无这些独立边界的直接行为断言 | `Missing` |
-| 多个恢复候选的检查点无法证明先后时，整体检查点回滚不得选中较晚快照而恢复出中间版本 | 已知实现边界，尚无正确拒绝的回归证据 | `Missing` |
+| 多个恢复候选的不同检查点无法证明先后时，整体检查点回滚不得恢复中间版本；同毫秒逆序、开始时间不同但区间重叠以及不同路径均拒绝 | [unordered_parallel_checkpoints_refuse_public_whole_rollback](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/whole_checkpoint_order_tests.rs#L39)、[共享准备层拒绝与不同路径按节点回滚对照](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L177)、[整体回滚禁用原因 UI](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L262)（真实 Git/SQLite，公开预览和携带旧有效确认的续跑拒绝，bytes、refs/index、运行及节点不变；不同路径仍可按节点回滚） | `Covered` |
+| 整体检查点回滚拒绝发生在调度前，实际 Backend 不派发恢复执行 | [公开续跑旧确认拒绝](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/whole_checkpoint_order_tests.rs#L39)（状态与文件不变；源码中 [prepare_rollback](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/rollback/prepared.rs#L163) 在 [schedule_resumed_run](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/rollback.rs#L631) 前拒绝，但真实 Backend executor 的派发计数尚未直接观测） | `Partial` |
+| 整体检查点回滚允许相同标识、不同标识同 Git tree 或可严格证明最早的快照；后续重试与候选重叠时可用首尝试结束时间证明先后 | [相同标识与严格先后](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L299)、[不同标识同 tree（普通及阻塞取消）](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L373)、[首尝试结束时间](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L476)（真实 Git/SQLite，经规划及 `apply_rollback` 恢复原版本） | `Covered` |
+| 已开始但缺失 checkpoint 的候选无法证明顺序时，整体模式拒绝且保留现状 | [whole_checkpoint_refuses_unordered_started_candidate_without_checkpoint](https://github.com/ora-space/desktop/blob/d45a69339fa3838ae495a4b03ba348fe7354b3ba/crates/backend/src/workflow/run/retry_rollback_tests.rs#L434)（实际规划与共享应用逻辑拒绝，文件仍为最终内容） | `Covered` |
+| 不写工作区的控制节点无 checkpoint 的并行失败本身不应阻止可安全排序的整体回滚 | [维护者复审复现](https://github.com/ora-space/desktop/pull/1060#pullrequestreview-6437408371)；现行门禁保守拒绝，尚无正确放行的持续回归证据 | `Missing` |
 
 ### 决策依据
 
