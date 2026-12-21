@@ -16,7 +16,8 @@ Agent 长任务的冻结配置及会话隔离见[静默策略决策](../../../..
 [交互式节点产出物声明](../../../../decisions/desktop/core/workflow/20261023-interactive-deliverable-contract.md)。
 
 自动重试后的交付窗口与后继调度见[最终尝试产出决策](../../../../decisions/desktop/core/workflow/20261118-interactive-retry-output.md)。
-自动 Agent 节点的自然语言判定阻塞、独立宿主 MCP 工具、复用停靠与原语重试见[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)。
+自动 Agent 节点的自然语言判定阻塞、独立宿主 MCP 工具、复用停靠与原语重试见[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)；
+交互式 Agent 节点的任务判定阻塞、可组合宿主能力与产出物过期复核见[交互式 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261221-interactive-agent-task-verdict-blocking.md)。
 工作流删除的活跃门禁、历史终态运行只读归档与孤儿快照同事务回收见[Desktop 工作流删除与历史运行解耦决策](../../../../decisions/desktop/core/workflow/20261217-workflow-delete-read-only-run-archive.md)。
 
 ## 阅读与维护规则
@@ -58,6 +59,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [failure-resume-script-confirmation.md](failure-resume-script-confirmation.md) | 续跑确认与依赖预检共用派发范围，回滚后正文、旧确认拒绝及实际派发字节边界 |
 | [script-node-editor-dry-run.md](script-node-editor-dry-run.md) | 编辑态单节点 Mock 试跑无持久化、来源安全边界与临时工作目录、注册前取消与进程树清理、原始键校验与非破坏性 Schema 同步、过期结果防同步 |
 | [agent-task-verdict-blocking.md](agent-task-verdict-blocking.md) | 自动 Agent 节点 `failureBlock` 校验与递增版本门禁、仅运行期宿主判定工具与 token 封存、Fail-Closed 阻塞状态机、回滚链文件变更汇总与原语重试、`force` 放行与 `Pending` 交互隔离、重启/局部调试与阻塞通知投影 |
+| [interactive-agent-task-verdict-blocking.md](interactive-agent-task-verdict-blocking.md) | 交互式 Agent 节点 `failureBlock` 校验与 v7 版本次序、三成员可组合宿主能力集合与隔离端点、判定三态与截断/无信号边界、首轮 `confirmInitialTurn` + `force` 放行、产出物绑定与过期复核、`parkKind` 与判定优先通知投影 |
 | [debug-script-configuration.md](debug-script-configuration.md) | 运行内脚本配置白名单补丁与规范化回放、重算范围全组合确认、有效修订门禁与入口字节副本、恢复/重启基线一致性、独立降级闸门拦截与放行后旧版重启 |
 | [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md) | 工作流删除门禁（含普通取消）、终态运行只读归档与 `workflow_run_workflow_deleted` 拒绝、共享快照保留与孤儿快照同事务回收、脚本确认与删除的提交顺序、带回滚恢复双重检查、侧栏与详情展示、[旧客户端降级边界](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support) |
 | [shared-worktree-admission.md](shared-worktree-admission.md) | 实际工作树身份、执行共享与恢复独占、文件确认、其他写入口、停稳证据和原子降级 |

@@ -447,7 +447,7 @@ _Avoid_: execution status, failure reason, Task Verdict
 
 ### Task Verdict（节点任务判定）
 
-工作流中开启 `failureBlock` 的自动 Agent 节点在回合内通过宿主 MCP 工具（`ora_report_task_verdict`）提交的结构化业务达标判定（`passed` / `failed` / 缺失时记为 `missing`），附带失败原因与未满足条件列表。它由工作流引擎在结算时消费，决定节点正常推进或进入 `Pending` 阻塞态等待人工重试/放行；不同于 `Scheduled Run Verdict`（后者用于定时运行收尾哨兵，不驱动工作流阻塞）。
+工作流中开启 `failureBlock` 的自动 Agent 节点与（`completionSignal: agent` 的）交互式 Agent 节点在回合内通过宿主 MCP 工具（`ora_report_task_verdict`）提交的结构化业务达标判定（`passed` / `failed` / 缺失时记为 `missing`），附带失败原因与未满足条件列表。它由工作流引擎在结算时消费：自动节点据其决定正常推进或进入 `Pending` 阻塞态等待人工重试/放行；交互式节点只在存在有效完成信号时消费，判定失败或缺失成为完成门禁 blocker，阻止普通完成与自动接受，节点留在 `Pending` 等待用户继续会话或 `force` 放行。交互式判定还绑定本轮 `turnKey`、助手输出摘要与 `completion.files` 声明文件的内容摘要，完成时复核不一致或不可复核即判定过期（`task_verdict_expired`）。不同于 `Scheduled Run Verdict`（后者用于定时运行收尾哨兵，不驱动工作流阻塞）。
 _Avoid_: Scheduled Run Verdict, execution status, failure reason
 
 ### Scheduled Run Artifact（定时运行产物）
