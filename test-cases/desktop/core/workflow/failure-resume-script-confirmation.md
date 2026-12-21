@@ -27,7 +27,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 保留成功上游的缺失入口不阻断续跑；仍可能派发的缺失入口拒绝 | [keep_resume_ignores_missing_retained_upstream_entry](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests/resume.rs#L201) | Covered |
-| 复合区域、待重放 foreach、未派发分支使用统一范围，换快照采用新修订基线 | [snapshot_switch_resume_preserves_unconfirmed_changed_inline_prefix](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1145)（快照切换保留前缀）；[续跑依赖预检范围核心用例](resume-dependency-preflight-scope.md) 的恢复计划投影；尚缺回滚确认与待重放 foreach、未派发分支的组合直接证据 | Partial |
+| 复合区域、待重放 foreach、未派发分支使用统一范围，换快照采用新修订基线 | [snapshot_switch_resume_preserves_unconfirmed_changed_inline_prefix](https://github.com/ora-space/desktop/blob/1a79ce68f495b8f0278576f4a9ee71f12b9e0b7a/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1145)（快照切换保留前缀）；[续跑依赖预检范围核心用例](resume-dependency-preflight.md) 的恢复计划投影；尚缺回滚确认与待重放 foreach、未派发分支的组合直接证据 | Partial |
 
 ### 决策依据
 
@@ -75,7 +75,7 @@
 
 ### 必须成立
 
-准入拒绝旧确认时不写预回滚引用、不改工作区、不切换快照或调度。事务核对实际派发集合不得扩大到未经确认的范围，过时时数据库保持提交前状态，已有预回滚检查点保留，工作区可能已回滚。错误响应及用户显式恢复由独立检查点恢复能力承接。派发继续校验实际入口字节，并使用同次读取的私有副本执行。
+准入拒绝旧确认时不写预回滚引用、不改工作区、不切换快照或调度。事务核对实际派发集合不得扩大到未经确认的范围，过时时数据库保持提交前状态，已有预回滚检查点保留，工作区可能已回滚。回滚前检查点按来源契约生效后的错误响应附带本次检查点，用户显式恢复遵循[回滚前文件恢复点的核心用例](resume-rejected-checkpoint-recovery.md)。派发继续校验实际入口字节，并使用同次读取的私有副本执行。
 
 ### 禁止结果
 

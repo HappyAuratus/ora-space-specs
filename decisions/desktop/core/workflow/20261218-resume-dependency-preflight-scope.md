@@ -32,7 +32,7 @@ Desktop 从失败或取消状态续跑时，依据目标冻结图和引擎的恢
 
 ### D2：维持拒绝时的原状态
 
-检查在 worktree 回滚、快照切换和新派发之前执行。缺失时复用现有错误码和节点身份，原运行状态、快照及 worktree 均保持不变。提交事务核对与快照切换续跑 D2 一致的规划依据，提交时实际可能派发集合与预检集合完全一致。若依据或范围变化，回滚前后均拒绝本次提交，不得启动调度。公开错误码为 `workflow_snapshot_incompatible_with_resume`，其 `params.reason` 为 `snapshot_resume_changed`。既有工作区回滚发生在数据库提交前，事务拒绝时的文件恢复沿用快照切换续跑的 checkpoint 协议。当前拒绝响应不附带 checkpoint。派发时的最终检查覆盖预检后环境变化。外部脚本确认由[脚本确认的恢复规则](20261218-failure-resume-script-confirmation.md)另行约束。
+检查在 worktree 回滚、快照切换和新派发之前执行。缺失时复用现有错误码和节点身份，原运行状态、快照及 worktree 均保持不变。提交事务核对与快照切换续跑 D2 一致的规划依据，提交时实际可能派发集合与预检集合完全一致。若依据或范围变化，回滚前后均拒绝本次提交，不得启动调度。公开错误码为 `workflow_snapshot_incompatible_with_resume`，其 `params.reason` 为 `snapshot_resume_changed`。既有工作区回滚发生在数据库提交前，事务拒绝时的文件恢复沿用快照切换续跑的 checkpoint 协议。回滚前 checkpoint 按来源契约生效后，拒绝响应附带本次恢复点，见[续跑失败时提供回滚前文件恢复点](20261218-resume-rejected-checkpoint-recovery.md) D1。派发时的最终检查覆盖预检后环境变化。外部脚本确认由[脚本确认的恢复规则](20261218-failure-resume-script-confirmation.md)另行约束。
 
 ## 不变量
 
