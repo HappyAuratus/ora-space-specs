@@ -1,5 +1,5 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 脚本迟到停稳证据解除对应运行的普通取消门禁
