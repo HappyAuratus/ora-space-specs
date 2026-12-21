@@ -121,7 +121,7 @@ marketplace 安装。
 
 ### 必须成立
 
-- 清扫缓存中的历史残留 `*.orax`，包括旧布局写在缓存根下的文件，并保护其他在途安装正在使用的归档。
+- 同一 profile 无其他在途安装时清扫缓存中的历史残留 `*.orax`，包括旧布局写在缓存根下的文件；在途安装正在使用的归档须保留。
 - 成功与失败都删除本次下载的 `.orax`。
 - 失败时 best-effort 删除空的 `<namespace>/<name>/` 父目录；非空目录保持不动。
 - 清理只匹配 `*.orax`：`registry_index.json` 与下载中的 `.tmp` 文件不受影响。
@@ -142,7 +142,7 @@ marketplace 安装。
 | 清扫不触碰派生索引与下载中的临时文件 | `ora_plugin_manager::install::tests::sweeps_leftover_archives_without_touching_the_registry_index` | `Covered` |
 | 清扫不会删除其他在途安装已下载且仍在使用的归档 | `ora_plugin_manager::install::tests::disjoint_releases_install_concurrently` | `Covered` |
 | 失败路径删除缓存文件并移除空父目录 | `ora_plugin_manager::install::tests::{rejects_a_release_without_an_in_package_manifest,rejects_packages_that_contradict_the_listing_identity}` | `Covered` |
-| 成功后缓存只剩派生索引 | `ora_plugin_manager::install::tests::installs_local_release_end_to_end` | `Covered` |
+| 单次安装成功后删除本次归档，并移除已清空的缓存命名空间目录 | `ora_plugin_manager::install::tests::installs_local_release_end_to_end` | `Covered` |
 | 失败不影响已安装版本与其他成员 | `ora_backend::plugin::operations::install_tests::missing_artifact_aborts_install_without_creating_directory` | `Covered` |
 
 ### 决策依据
