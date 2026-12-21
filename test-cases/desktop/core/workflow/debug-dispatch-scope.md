@@ -8,15 +8,15 @@
 
 ### 前置状态与触发
 
-在运行中切换过快照，历史执行节点新增尚未冻结的 Skill。对 Condition、foreach 成员和 Loop 成员分别进行真实局部调试预览及确认，并配置外部脚本。构造缺失新依赖、旧预览、过时读集及已受理请求的恢复场景。
+构造可调试的当前快照根级 Condition、foreach 成员和 Loop 成员，完成真实局部调试预览及确认。快照切换场景中，在历史执行节点配置尚未冻结的 Skill，待调试目标须在当前快照下有可调试的执行记录。换快照前执行且被保留的 Condition 不能作为预览目标。另构造内联脚本缺失确认或解释器、旧预览、过时读集及已受理请求的恢复场景。
 
 ### 必须成立
 
 - 已预测改道时，明确废弃旧分支的缺失 Skill 或脚本确认不阻断新分支；新分支和可达交汇节点仍需要确认。
-- 无预测时保守覆盖完整下游；重建 Loop、foreach 后续项（包括目标前的成员）及保留 owner 的 foreach/while 待重放位置均检查缺失依赖。
+- 无预测时保守覆盖完整下游；重建 Loop、foreach 后续项与 while 后续轮（均包括目标前的成员）及保留 owner 的 foreach/while 待重放位置均检查缺失依赖。
 - Skill 与脚本确认使用同一份持久规划。有效脚本配置按实际位置和修订断点枚举。
 - 确认拒绝无新操作及修订；已解析精确 Skill 与修订原子保存。集合外意外派发的启用但未冻结 Skill 在执行前拒绝。
-- 待确认旧预览缺少集合返回 StalePreview。已受理操作按原凭据幂等回读和恢复。
+- 待确认旧预览缺少集合返回 StalePreview。父工作流存在时，已受理操作按原凭据幂等回读和恢复。父工作流删除后，调试预览、脚本材料查询与提交均拒绝，归档拒绝优先于提交幂等回读，历史查询可读。
 
 ### 禁止结果
 
@@ -26,12 +26,13 @@
 
 | 义务 | 主线证据或缺口 | 状态 |
 | --- | --- | --- |
-| 真实调试确认验证已知改道的旧分支缺 Skill 允许，新分支及交汇节点缺失拒绝；无预测时旧分支缺失也拒绝 | 待实现确认入口测试 | Missing |
-| foreach 后续项、重建 Loop、foreach 与 while 待重放成员缺 Skill 均在认领前拒绝 | 待实现复合范围确认测试 | Missing |
-| 真实脚本预览和确认跳过确定废弃分支，继续检查共同集合内的全部有效配置 | 待实现脚本确认入口测试 | Missing |
-| 调试预览的解释器预检跳过确定废弃分支及同一脚本节点已结算且保留的轮/项；共同集合内仍可能派发的位置缺少其有效配置所需的解释器时，预检拒绝 | 待实现解释器预检范围测试 | Missing |
-| 持久集合与读集复核，缺字段的旧预览返回 StalePreview，已受理操作仍可幂等回读及恢复 | 待实现预览兼容和恢复测试 | Missing |
-| 精确冻结与生效修订原子保存，失败回滚；集合外意外派发未冻结 Skill 时拒绝且不按同名解析 | [现有原子冻结及回滚](https://github.com/ora-space/desktop/blob/5302f3e530d60e7a7d8ee7bf9050a15bc7945380/crates/db/src/workflow_debug/tests.rs#L1537)，尚缺新范围实际入口及集合外派发证据 | Partial |
+| 真实调试确认验证已知改道的旧分支缺 Skill 允许，新分支及交汇节点缺失拒绝；无预测时旧分支缺失也拒绝 | [已知改道与两类交汇](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests/reroute.rs#L8)、[未知条件缺 Skill 拒绝](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests/reroute.rs#L167)、[历史生产者变更后保留两路](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests/reroute.rs#L232) | Covered |
+| foreach 后续项、while 后续轮目标前成员、重建 Loop、foreach 与 while 待重放成员缺 Skill 均在认领前拒绝 | [foreach 后续项前缀](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests/foreach/boundaries.rs#L396)、[Loop 重建](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests.rs#L641)、[停靠 foreach 待重放](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests/foreach/boundaries/recovery.rs#L62)、[停靠 while 待重放](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests/recovery_races.rs#L372)。while 后续轮目标前成员缺 Skill 的独立真实入口证据仍缺。 | Partial |
+| 真实脚本预览和确认跳过确定废弃分支，继续检查共同集合内的全部有效配置 | [真实范围确认与失效回读](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L319)、[真实配置编辑及重试](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L727)、[复合位置断点枚举](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/db/src/workflow_debug/script_scope.rs#L723)。复合实际位置的额外直接入口证据仍缺。 | Partial |
+| 调试预览的解释器预检跳过确定废弃分支及同一脚本节点已结算且保留的轮/项；共同集合内仍可能派发的位置缺少其有效配置所需的解释器时，预检拒绝 | [确定废弃分支跳过、可能分支缺解释器拒绝](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L483)、[确认阶段再次核对解释器](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L415)。同节点已结算且保留轮/项的实际入口证据仍缺；实际 foreach 项数上界的独立修复和真实回归由 [#2174](https://github.com/ora-space/circus/issues/2174) 承接。 | Partial |
+| 持久集合与读集复核，缺字段的旧预览返回 StalePreview，已受理操作仍可幂等回读及恢复 | [旧预览拒绝与旧受理幂等](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/db/src/workflow_debug/tests.rs#L246)、[变更读集拒绝且无副作用](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests.rs#L1133)、[真实运行重启恢复](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests/lifecycle.rs#L643) | Covered |
+| 精确冻结与生效修订原子保存，失败回滚；集合外意外派发未冻结 Skill 时拒绝且不按同名解析 | [确认入口精确身份](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/debug_tests.rs#L1237)、[修订事务失败回滚与精确冻结](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/db/src/workflow_debug/tests.rs#L1580)、[最终派发门禁拒绝集合外未冻结 Skill](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/executor.rs#L1047) | Covered |
+| 父工作流归档后预览、脚本材料查询及提交拒绝，归档拒绝优先于幂等回读，归档历史仍可读取 | [真实归档交叉回归](https://github.com/ora-space/desktop/blob/7ad62c6780ab4e852ca3d0e641ae9a253d75e38d/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L520)、[只读归档入口验证](https://github.com/ora-space/desktop/blob/36cd2e7b50d976ae0d5032129938e842e88b1b50/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1654)。归档后的原请求幂等重试仍缺直接入口证据。 | Partial |
 
 ### 决策依据
 
