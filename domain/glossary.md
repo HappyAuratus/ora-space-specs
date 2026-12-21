@@ -410,6 +410,14 @@ Node 用临时 index、`write-tree`、`commit-tree` 为剩余未提交改动创�
 Cloud 为一次交付执行签发的、针对固定对象键和限定时长的预签名上传请求。它是短期持有者凭据，不属于执行
 输入，任何一方都不持久化。
 
+## Workflow
+
+### 交接说明（Node Handoff）
+
+工作流 Agent 节点可选开启（`agentConfig.handoff: true`，要求 `agentConfig.schemaVersion >= 6`）的节点间决策交接内容：由本次尝试可见的宿主 MCP 工具 `ora_submit_node_handoff` 提交 `decisions`、`verified`、`deadEnds`、`assumptions` 四个字段，作为 `{node}.handoff` 变量（`string`；规范文本不超过 1500 字符时内联，1500–10000 字符时完整文本落盘到 Desktop 托管运行数据区并只留路径指针，超过 10000 字符被拒绝）供下游显式引用或重试注入。它只取最终生效尝试封存的提交，不从最终回复或 `.output` 解析，也不改变完成门禁；它不是完成信号（`Completion Signal`）、任务判定（`Task Verdict`）或会话摘要，且与桌面云连接登录的 `Handoff Code`（交接码，即授权码）无关。
+
+_Avoid_: Handoff Code（交接码）, 最终回复, 会话摘要
+
 ## Scheduled Task
 
 ### Scheduled Task（定时任务）

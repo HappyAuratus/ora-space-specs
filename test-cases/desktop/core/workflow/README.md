@@ -63,6 +63,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [shared-worktree-admission.md](shared-worktree-admission.md) | 实际工作树身份、执行共享与恢复独占、文件确认、其他写入口、停稳证据和原子降级 |
 | [late-script-stop-cancel-fence.md](late-script-stop-cancel-fence.md) | 普通取消代次、实际脚本停稳证据、两道准入门禁独立及迟到解除 |
 | [debug-dispatch-scope.md](debug-dispatch-scope.md) | 局部调试共用可能派发范围、旧分支改道、复合重放、精确 Skill 原子冻结、旧预览兼容 |
+| [node-context-handoff.md](node-context-handoff.md) | 交接说明配置与严格版本门禁、宿主工具与能力持久化/降级迁移、最终尝试与阻塞强制放行封存、独立落盘与孤儿清理、直接前驱客观事实（重试链/并行观测/节点类型边界）、出处外壳转义与随机 nonce 定界、重试注入预算、U1 观察口径与界面提示 |
 
 根决策“后果与后续边界”中的预留项（并行迭代、嵌套循环、Code 沙箱、远程子工作流细节）
 不登记核心用例：它们尚未构成系统承诺，待各自后续 ADR 批准后随其义务登记。节点级错误策略的
