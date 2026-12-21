@@ -243,6 +243,7 @@
 | 当前阻塞候选同路径、不同检查点、同毫秒逆序捕获时，预览禁用按节点回滚，共享回滚准备逻辑拒绝且工作区内容、节点及运行记录不变；不同路径对照正常恢复文件 | [overlapping_blocked_checkpoints_refuse_ambiguous_node_file_rollback](https://github.com/ora-space/desktop/blob/b6eacb12f4bd5cd0523f990e7ad9ca67c3cd7078/crates/backend/src/workflow/run/retry_rollback_tests.rs#L177)（真实 Git/SQLite、逆序捕获、重启结算，经 `apply_rollback` 验证拒绝及不同路径恢复） | `Covered` |
 | 同毫秒逆序或开始时间不同但执行区间仍重叠、路径重叠时，生产续跑入口拒绝按节点回滚请求并且不派发 | [独立公开入口复验（含完整诊断源码和命令）](https://github.com/ora-space/circus/issues/2265#issuecomment-7904839386)（Desktop 主线 `e8ad0ea9abf2459c115c78c4d93ceacbb60d1b0e` 真实 Git/SQLite 3/3，`preview_resume` / `resume_from_failure` 以 `workflow_run_not_resumable` 拒绝，工作区 bytes、运行及节点记录、refs/index 均不变；不同路径对照恢复。派发断言观测的是准备数据所用 `RecordingExecutor`，公开 Backend 的实际派发计数尚无直接观察；独立诊断尚未进入主线持续回归测试） | `Partial` |
 | 重叠候选使用相同 checkpoint 标识或可由严格非重叠执行区间证明先后时，该排序门禁允许；同内容不同标识且先后不明时保守拒绝 | 尚无这些独立边界的直接行为断言 | `Missing` |
+| 多个恢复候选的检查点无法证明先后时，整体检查点回滚不得选中较晚快照而恢复出中间版本 | 已知实现边界，尚无正确拒绝的回归证据 | `Missing` |
 
 ### 决策依据
 
