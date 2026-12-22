@@ -92,7 +92,7 @@
 | --- | --- | --- |
 | `stdout` 含调试日志时，`ORA_OUTPUT_FILE` 结构化输出仍正常解析并写入变量池 | `crates/backend/src/workflow/run/script/tests.rs::javascript_inline_separates_stdout_from_structured_json_and_reads_workspace_file`；`crates/backend/src/workflow/run/script_engine_tests.rs::engine_end_to_end_executes_script_node_and_persists_variables_to_db` | Covered |
 | 声明业务输出但仅打印 JSON 到 `stdout`、未写 `ORA_OUTPUT_FILE` 时按 `ScriptOutputSchemaMismatch` 失败 | `crates/backend/src/workflow/run/script/tests.rs::workspace_file_strictly_requires_ora_output_file_and_rejects_stdout_json_fallback` | Covered |
-| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | [command_scripts_succeed_without_declared_outputs_or_output_file](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script/tests.rs#L348)（四种命令型脚本，未声明输出且不写文件） | Covered |
+| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | [command_scripts_succeed_without_declared_outputs_or_output_file](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script/tests.rs#L348)（两种命令型运行时（Bash、PowerShell），未声明输出且不写文件） | Covered |
 | 返回值违反声明类型/必填项时按 `ScriptOutputSchemaMismatch` 失败；Windows 中文 UTF-8 正常往返 | `crates/application/src/workflow_run/engine/script_tests.rs::script_output_schema_validates_all_supported_workflow_variable_types`；`crates/backend/src/workflow/run/script/tests.rs::read_structured_output_strips_utf8_bom_and_enforces_size_limit`、`powershell_default_template_with_utf8_encoding_succeeds_on_windows` | Covered |
 
 ### 决策依据
@@ -107,7 +107,7 @@
 
 ### 前置状态与触发
 
-工作流包含至少一个 `script` 节点，且来源为外部导入（市场插件或本地文件导入）或缺少可信来源记录；通过正式运行（含恢复/重启）或运行内局部调试重算触发执行。Desktop 定时任务当前只有 Prompt 目标，工作流定时扩展已由 [#1895](https://github.com/ora-space/circus/issues/1895) 取消。
+工作流包含至少一个 `script` 节点，且来源为外部导入（市场插件或本地文件导入）或缺少可信来源记录；通过正式运行（含恢复/重启）或运行内局部调试重算触发执行。Desktop 定时任务当前只有 Prompt 目标。今后以工作流为目标的自动触发入口同样受确认门禁约束。
 
 ### 必须成立
 
@@ -125,7 +125,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 确认弹窗展示内联脚本正文、文件脚本的路径和正文，以及参数、输入绑定、重试策略等执行配置。用户显式确认后提交所展示的节点指纹 | [展示内容、核对指纹并确认继续](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/packages/app-shell/src/features/workflow-run/script-confirmation-dialog.test.tsx#L34)、[文件缺失时禁用确认](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/packages/app-shell/src/features/workflow-run/script-confirmation-dialog.test.tsx#L158) | Covered |
-| 外部导入（市场/文件）或来源缺失的含 `script` 工作流，在正式运行与运行内局部调试重算入口均须有效确认 | [`engine_dispatch_gate_blocks_all_non_local_origins_without_invoking_executor`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L213)、[`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1432)、[`dispatch_gate_blocks_retry_loop_and_composite_paths_when_origin_is_non_local`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1530)、[`run_level_origin_refusal_records_script_origin_blocked_detail_and_settles_scopes`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1649)、[`debug_commit_enforces_script_confirmation_under_run_gate_and_replays_after_invalidation`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L323)、[`debug_confirm_checks_effective_configuration_under_run_gate`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/debug_tests.rs#L908)（覆盖预检、运行内局部调试持锁确认与幂等重放、引擎派发统一门禁；[#1895](https://github.com/ora-space/circus/issues/1895) 已取消 Desktop 定时工作流扩展，当前 [ScheduledTask 契约](https://github.com/ora-space/desktop/blob/ec13c791fcd1d03cb32fba9c5ecb08e5050bb046/crates/contracts/src/scheduled_task.rs#L92) 仅以 Prompt 为目标） | Covered |
+| 外部导入（市场/文件）或来源缺失的含 `script` 工作流，在正式运行与运行内局部调试重算入口均须有效确认 | [`engine_dispatch_gate_blocks_all_non_local_origins_without_invoking_executor`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L213)、[`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1432)、[`dispatch_gate_blocks_retry_loop_and_composite_paths_when_origin_is_non_local`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1530)、[`run_level_origin_refusal_records_script_origin_blocked_detail_and_settles_scopes`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1649)、[`debug_commit_enforces_script_confirmation_under_run_gate_and_replays_after_invalidation`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L323)、[`debug_confirm_checks_effective_configuration_under_run_gate`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/debug_tests.rs#L908)（覆盖预检、运行内局部调试持锁确认与幂等重放、引擎派发统一门禁；当前 [ScheduledTask 契约](https://github.com/ora-space/desktop/blob/ec13c791fcd1d03cb32fba9c5ecb08e5050bb046/crates/contracts/src/scheduled_task.rs#L92) 仅以 Prompt 为目标） | Covered |
 | 运行取消栅栏生效期间，同键同凭据重放仍返回已受理的调试操作，新请求被拒绝且不新增调试操作 | [`debug_commit_replays_accepted_operation_during_cancel_teardown_while_blocking_new_claims`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L401) | Covered |
 | 外部导入工作流经发布新快照或复制得到的副本仍继承外部来源并被门禁拦截 | `crates/backend/src/workflow/run/script_engine_tests.rs::workflow_origin_is_written_on_create_import_and_inherited_by_copy_and_publish`、`origin_combine_migration_backfill_and_package_marketplace_imports_fail_closed` | Covered |
 | 外部导入工作流不含 `script` 节点或具备可信本地来源的本地新建工作流正常通过门禁 | [`external_imported_workflows_without_script_nodes_pass_gate_without_confirmation`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L951)；[`engine_end_to_end_executes_script_node_and_persists_variables_to_db`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L106) | Covered |
@@ -310,17 +310,38 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 [脚本运行节点决策 D4、D5][decision] 及不变量 5、7；[运行内局部调试 D5.5][debug]。
 
-## 四种解释器真实执行验收
+## Real Interpreter Execution Preserves Script And Host Lifecycle Contracts
 
-Windows Desktop/Tauri 实际界面验收见 [运行记录](https://github.com/ora-space/circus/issues/2332#issuecomment-7934183194)。四种运行时各进行 Mock，外部导入图包含八个脚本位置（各语言 inline 和 workspaceFile），先取消确认，再确认执行；修改失败脚本文件后从失败处续跑要求新字节的确认；最终从头重新运行，十个节点全部成功，结果中的八个值逐项匹配。Windows 11 使用 Python 3.13.14、Node.js 24.15.0、Git Bash 5.3.9、PowerShell 7.6.9。另在仅有 Windows PowerShell 5.1 的 PATH 下完成 UTF-8 BOM 与真实工作流测试，在 WSL Ubuntu 26.04 上复验 Python 3.14.4、Node.js 24.22.0、Bash 5.3.9 和脚本恢复场景。[平台复验记录](https://github.com/ora-space/circus/issues/2332#issuecomment-7934790815)。
+### 风险
+
+解释器查找、输入输出适配或宿主进程树管理发生偏差时，脚本可能无法运行、产生错误的下游数据，或取消后继续执行。
+
+### 前置状态与触发
+
+本机安装四种受支持的解释器，工作流分别使用内联与工作区文件脚本，触发试跑和正式运行、失败、超时及取消。
+
+### 必须成立
+
+- 四种解释器均能消费结构化输入并将业务输出传递至下游，外部脚本仍须经过有效确认。
+- 失败、超时和取消的实际运行状态准确，宿主 reaper 能管理每个进程树。
+- Windows Bash 解析使用本机解释器，独立 Job 能同时登记并清理各自的后代。
+
+### 禁止结果
+
+未经确认执行外部脚本、不同语言的输出或失败分类失真、取消后遗留进程树，或 Windows 将 WSL 启动器当作本机 Bash。
+
+### 验证义务与证据
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| 四种运行时分别执行 inline 和 workspaceFile，Mock、真实输入输出、外部确认和下游输出 | [Python、JavaScript、Bash、PowerShell 真实工作流](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L161)；[桌面实际验收](https://github.com/ora-space/circus/issues/2332#issuecomment-7934183194) | Covered |
-| 四种运行时实际失败、超时、取消，使用正式宿主 reaper 验证结果 | [四语言生命周期](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L14)（显式宿主测试及默认测试均已执行，并纳入 [Linux/Windows PR CI](https://github.com/HappyAuratus/desktop/blob/c9fb440f0a20e5a3e2daca62d6d86a6ec061ddbb/.github/workflows/pr-tests.yml#L194)） | Covered |
+| 四种运行时分别执行 inline 和 workspaceFile，Mock、真实输入输出、外部确认和下游输出 | [Python、JavaScript、Bash、PowerShell 真实工作流](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L161) | Covered |
+| 四种运行时实际失败、超时、取消，使用正式宿主 reaper 验证结果 | [四语言生命周期](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L14)（显式宿主验收要求四种解释器均可用，纳入 [Linux/Windows PR CI](https://github.com/HappyAuratus/desktop/blob/c9fb440f0a20e5a3e2daca62d6d86a6ec061ddbb/.github/workflows/pr-tests.yml#L194)） | Covered |
 | Windows Git Bash 解析排除 WSL 启动器；宿主 reaper 可同时登记不同 Job 层次的子进程并清理已退出 leader 的剩余后代 | [Windows Bash](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script/tests.rs#L39)；[独立 Job 与剩余后代](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/apps/ora-reaper/tests/reaper.rs#L51) | Covered |
 
-以上新增验收证据固定到 [Desktop PR #1080](https://github.com/ora-space/desktop/pull/1080) 的候选提交。[最终 Desktop PR CI](https://github.com/ora-space/desktop/actions/runs/50956483603)（提交 900ef80bd）所有检查均通过，包含 Linux 和 Windows 完整 Rust 测试及真实宿主四语言验收。产品 PR 合并后应核对并更新对应 upstream 提交链接。
+### 决策依据
+
+[脚本运行节点决策 D1、D3][decision] 及不变量 5。
+
 [decision]: ../../../../decisions/desktop/core/workflow/20261208-script-execution-node.md
 [root]: ../../../../decisions/desktop/core/workflow/0-node-runtime-orchestration.md
 [debug]: ../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md
