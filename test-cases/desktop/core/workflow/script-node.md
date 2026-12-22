@@ -320,7 +320,7 @@ Windows Desktop/Tauri 实际界面验收见 [运行记录](https://github.com/or
 | 四种运行时实际失败、超时、取消，使用正式宿主 reaper 验证结果 | [四语言生命周期](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L14)（显式宿主测试及默认测试均已执行，并纳入 [Linux/Windows PR CI](https://github.com/HappyAuratus/desktop/blob/c9fb440f0a20e5a3e2daca62d6d86a6ec061ddbb/.github/workflows/pr-tests.yml#L194)） | Covered |
 | Windows Git Bash 解析排除 WSL 启动器；宿主 reaper 可同时登记不同 Job 层次的子进程并清理已退出 leader 的剩余后代 | [Windows Bash](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/script/tests.rs#L39)；[独立 Job 与剩余后代](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/apps/ora-reaper/tests/reaper.rs#L51) | Covered |
 
-以上新增验收证据固定到 [Desktop PR #1080](https://github.com/ora-space/desktop/pull/1080) 的候选提交。产品 PR 合并后应核对并更新对应 upstream 提交链接。
+以上新增验收证据固定到 [Desktop PR #1080](https://github.com/ora-space/desktop/pull/1080) 的候选提交。[最终 Desktop PR CI](https://github.com/ora-space/desktop/actions/runs/50956483603)（提交 900ef80bd）所有检查均通过，包含 Linux 和 Windows 完整 Rust 测试及真实宿主四语言验收。产品 PR 合并后应核对并更新对应 upstream 提交链接。
 [decision]: ../../../../decisions/desktop/core/workflow/20261208-script-execution-node.md
 [root]: ../../../../decisions/desktop/core/workflow/0-node-runtime-orchestration.md
 [debug]: ../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md
