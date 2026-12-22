@@ -1,6 +1,6 @@
 # CodeAgent 会话隔离与恢复
 
-各用例依据 [CodeAgent 会话隔离 ADR](../../../decisions/node/agent-runtime/20261221-codeagent-session-isolation.md)。证据指向插件测试，单实例测试不证明多进程隔离。
+各用例依据 [CodeAgent 会话隔离 ADR](../../../decisions/node/agent-runtime/20261221-codeagent-session-isolation.md)。证据区分真机验收、进程替身和单实例测试。独占模式下的结果只适用于启用该模式的构建。
 
 ## Late Requests Cannot Disrupt Another Session
 
@@ -13,7 +13,8 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Missing | 正式包双 CLI 对齐代理入口、故障、ACP 动作与两轮上游记录，再互换角色 |
+| Covered | [Windows 独占验收包 4ed9699 双 CLI 对照](https://github.com/ora-space/circus/issues/2292)。互换角色，分别允许和禁止降级。取消方 CLI 自发的辅助请求在对方私有请求在途时收到 504，对方当前轮及下一轮均命中模拟私有上游并正常结束，无取消、切换或重发。允许组仅核对本地降级决定，不证明 W3 调用成功 |
+| Partial | [双路由回归](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L233) 用进程替身区分甲迟到的 504 和乙自身的 504，未覆盖真机双向矩阵 |
 
 ## Private Failures Still Stop The Affected Turn
 
@@ -27,7 +28,8 @@
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
 | Partial | 单次 504 与工具防重放分别见 [504](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/84e5e7d8104ac9710124733f1213469b67696f76/tests/model-router_test.ts#L1420)、[工具](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/84e5e7d8104ac9710124733f1213469b67696f76/tests/model-router_test.ts#L1608)，仅覆盖单路由行为 |
-| Missing | 双进程真机计时、断流与授权矩阵，核对甲无恢复动作 |
+| Partial | [双 CLI 禁止降级对照](https://github.com/ora-space/circus/issues/2292) 对受保护方自身注入单次 504，两个方向都观察到取消。探针观察耗时不等同于取消写出和上游中止的分段计时 |
+| Missing | 双进程逐类故障核对两处 30 秒时限、断流及授权后的切换与重发，核对另一会话无恢复动作 |
 
 ## Recovery Uses Only Live Candidates At Ingress
 
@@ -54,7 +56,8 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Missing | 双进程跨轮核对实际模型、计数和刷新前后时序 |
+| Partial | [两套独立路由与模拟 CLI](https://github.com/ora-space/circus/issues/2292#issuecomment-7907612987) 验证仅故障方本地降级，服务端切至 company 并主动刷新后两方均选公司模型 |
+| Missing | 真实双进程跨轮核对实际模型、计数和刷新前后时序 |
 
 ## Session Reload Reuses The Live Generation
 
@@ -67,7 +70,8 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Missing | 检查能力声明、方法拒绝、进程身份及加载顺序 |
+| Partial | [桌面入口与进程替身](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/desktop-sessions_test.ts#L185) 验证拒绝 fork、同会话加载不额外创建进程，以及列表结果 |
+| Missing | 真机核对能力声明、并发加载时的进程身份、协商及替换顺序 |
 
 ## Child Failure Cannot Redirect Replies
 
@@ -80,7 +84,8 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Missing | 注入双向 ID 冲突和子进程退出，分别验证恢复成功与失败 |
+| Partial | 进程替身覆盖[权限请求 ID 相同](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L86)及[崩溃后拒绝旧回复、另一会话正常完成](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L107) |
+| Missing | 真机双向 ID 冲突与子进程退出组合，分别验证恢复成功与失败时的身份及投递顺序 |
 
 ## Session Slots Are Released Only After Exit
 
@@ -93,6 +98,7 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
+| Partial | 进程替身验证[退出超时保留名额、创建失败归还名额](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L151)及[重开时并发关闭共享清理结果](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/desktop-sessions_test.ts#L481) |
 | Missing | 实测启动峰值、稳态与并发上限，核对退出、名额及平台清理 |
 
 ## Session History Survives Directory Isolation
@@ -106,7 +112,8 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Missing | 文件系统故障注入、跨用户与真实 CLI 重新加载 |
+| Partial | 临时目录验证[按会话导入且保留原件](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L90)、[拒绝错误身份后不发布映射](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L121)和[中断删除后续清理](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L249) |
+| Missing | 真实旧记录的账号归属、迁移中崩溃及跨用户隔离，核对真实 CLI 重载 |
 
 ## Credentials Belong To One Process Generation
 
@@ -119,7 +126,8 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Missing | 并发续期、旧令牌重放、共用端口时的分流验证 |
+| Partial | 本地夹具验证[配置目录分离、旧 bearer 撤销](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L56)及[旧续期结果不回滚新凭据](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L267) |
+| Missing | 真实 W3 并发续期、凭据选择与旧令牌重放，若共用端口还需验证分流 |
 
 ## Usage Accounting Survives Process Replacement
 
