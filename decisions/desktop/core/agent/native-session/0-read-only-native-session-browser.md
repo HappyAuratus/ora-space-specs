@@ -6,6 +6,8 @@ status: implemented
 
 > 历史决策：D5 中「沿用会话域已有的每份历史 8 MiB 读取上限」已由[长历史流式绑定投影](../session/20261211-streaming-binding-history-projection.md)（`implemented`）修改：归属投影改用流式逐行投影（1 MiB 单行缓冲、8 MiB 匹配绑定记录总量、1 GiB 异常文件保护上限，超长行以常量内存语法校验后才跳过）及进程内 `(path, len, mtime)` 只读缓存，单个超过 8 MiB 对话正文的历史不再触发全局失败关闭。D1–D4、D6 与其余失败关闭规则不变。
 
+> 历史决策：D3 中「每次读取各取私有快照，连接释放即清理」与 D6 中「单个 JSONL 文件的转录读取字节数 64 MiB，取文件末尾窗口」的限制（含 Claude Code 与 CodeAgentCLI 主文件和子代理文件各自独立套用 64 MiB 尾窗的规则）拟由[有界转录预算、缓存与快照复用](20261216-transcript-budget-cache-and-snapshot-reuse.md)（`approved`，待实现）修改：保留单文件 64 MiB 尾窗，并为 Claude Code 与 CodeAgentCLI 的多文件会话新增 128 MiB 会话总预算（主文件优先，子代理按源文件 mtime 从新到旧保留、只丢弃更旧文件）；新增 JSONL 转录缓存（Claude Code、CodeAgentCLI、Pi Agent；128 MiB 源字节上限、LRU、30 秒空闲 + 120 秒绝对上限主动过期）；OpenCode 非空 WAL 快照改为按含 DB/WAL 修改时间的完整指纹在同一进程内短期复用（256 MiB / 4 份上限、15 秒空闲 + 60 秒绝对上限主动过期，快照位于当前用户应用缓存目录下的 Ora 专属子树且目录与文件仅当前用户可读），在指纹失效、淘汰、过期、正常退出时删除并在下次启动清扫非正常退出残留。本后续 ADR 实现前，原 D3/D6 承诺继续有效；其余 D1–D6 承诺不变。
+
 Desktop 在不修改外部文件、不启动外部 Agent 进程、不收编为 Ora 会话的前提下，直接只读扫描本机已安装的
 AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对话阅读与「复制原 Agent CLI 继续会话命令」能力。
 支持已在真机完成只读扫描验证的 `claude_code`、`opencode`、`pi`、`codeagentcli` 四个 harness；

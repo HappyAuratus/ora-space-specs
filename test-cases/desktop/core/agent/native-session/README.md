@@ -1,11 +1,15 @@
 # Native Session 核心测试用例
 
 本目录镜像 native-session 决策领域；[只读本地原生会话浏览器根决策](../../../../../decisions/desktop/core/agent/native-session/0-read-only-native-session-browser.md)
-（`implemented`）的验证义务见 [read-only-native-session-browser.md](read-only-native-session-browser.md)。
+（`implemented`）的验证义务见 [read-only-native-session-browser.md](read-only-native-session-browser.md)；
+[有界转录预算、缓存与快照复用决策](../../../../../decisions/desktop/core/agent/native-session/20261216-transcript-budget-cache-and-snapshot-reuse.md)
+（`approved`，尚未实现）的验证义务见 [transcript-budget-cache-and-snapshot-reuse.md](transcript-budget-cache-and-snapshot-reuse.md)，
+其中被该决策修改的 D3/D6 义务已同步到 read-only 用例并标 `Missing`。
 
 | 用例文件 | 风险面 |
 | --- | --- |
 | [read-only-native-session-browser.md](read-only-native-session-browser.md) | 只读与零副作用、harness 故障隔离、CodeAgentCLI 真机记录形态解析、Ora 自建会话识别（含真插件 id 前提核验、未核验映射整 harness 失败关闭）与续聊保护、不完整/未知归属投影失败关闭、资源硬上限与列表扫描预算降级、外部图片零请求、恢复命令 Shell 安全、WAL 快照隔离 |
+| [transcript-budget-cache-and-snapshot-reuse.md](transcript-budget-cache-and-snapshot-reuse.md) | 多文件转录 128 MiB 会话总预算与 mtime 取舍、截断标记与代际、JSONL 转录缓存 128 MiB 上限 / LRU / 主动过期与命中一致性（含 CodeAgentCLI 旁车标签）、OpenCode 快照指纹复用与失效、快照上限 / 过期 / 退出与启动清扫、快照根与文件仅当前用户可访问 |
 
 实现由 [desktop#895](https://github.com/ora-space/desktop/pull/895) 交付（合并提交 `f2e660d3`），证据固定在该提交；
 CodeAgentCLI 纳入由 [desktop#941](https://github.com/ora-space/desktop/pull/941) 交付（合并提交 `5ebe9f7d1ec9c836f0218181f759ee0c0a7a434e`），相关证据固定在该提交；
@@ -13,7 +17,8 @@ CodeAgentCLI 纳入由 [desktop#941](https://github.com/ora-space/desktop/pull/9
 
 ## 证据状态汇总
 
-16 个核心用例、26 项验证义务：20 项 `Covered`、6 项 `Partial`。
+22 个核心用例、53 项验证义务：20 项 `Covered`、6 项 `Partial`、27 项 `Missing`。
+`Missing` 来自尚未实现的[有界转录预算、缓存与快照复用决策](../../../../../decisions/desktop/core/agent/native-session/20261216-transcript-budget-cache-and-snapshot-reuse.md)（`approved`）核心用例 26 项，以及 read-only 用例中按该决策新增的「快照隔离、复用与清理」义务 1 项；实现落地后回填直接证据。
 `Partial` 的缺口见各证据栏说明（只读义务的显式观测范围、harness 四状态组合与未知 harness、worktree 终端会话对照、恢复命令入口的进程启动观测、CodeAgentCLI 大输出外溢预览原样渲染无专门测试、CodeAgentCLI 转录并发追加超预算时截断标记仍取自打开时大小）。
 原 `Missing` 义务「适配器改写 id 且没有经核验的映射时，该 harness 一律拒绝恢复命令」已由 CodeAgentCLI 整 harness 失败关闭
 及其后端/e2e 断言覆盖（desktop#941，合并提交 `5ebe9f7d1ec9c836f0218181f759ee0c0a7a434e`，见用例「Binding ids equal native store ids for every registered harness」）。
