@@ -40,7 +40,7 @@ status: approved
 | 执行位置 | 可操作的权威事实 | 必须保持的身份 |
 | --- | --- | --- |
 | 根级 | live run、root scope、无 iteration、当前有效节点行 | run、root scope、nodeId |
-| foreach | live 根 scope、当前 Running owner、合法区域成员、有效 iteration 为当前未结算且无有效未处理 Failed 成员的项、同项当前有效节点行 | owner 尝试、root scope、项索引与既有 item/index、nodeId |
+| foreach | live 根 scope、当前 Running owner、合法区域成员、有效 iteration 为当前未结算项、同项当前有效节点行。建立或保留停靠、人工重试及 force 还要求同项无有效未处理 Failed 成员。已在途的 Running 尝试仍按位置校验与 D3 结算 | owner 尝试、root scope、项索引与既有 item/index、nodeId |
 | while | live run、当前 Running owner 的活动 round scope 等于该行 scope、状态 Running、无 exit 意图、同轮当前有效节点行 | owner 尝试、scopeId、roundIndex、nodeId |
 
 按既有调试重放与修订规则确定有效位置，不能仅按 nodeId、最高历史轮次或数组当前长度猜测。被调试撤回、换快照淘汰、已经结算、旧 scope、旧 owner、非活动分支或无法证明归属的尝试不可操作。foreach 认领应使用持久当前项事实和账本；已开始的越界项遵循共同派发范围 ADR 的既有规则，不能因数组缩短而把它归给别的项。while 检查实际活动 scope，不以相同 roundIndex 替代 scopeId。
