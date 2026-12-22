@@ -1,15 +1,15 @@
 # 更新安装前的工作影响及延后提醒核心用例
 
-依据[Desktop 更新安装确认展示本机工作影响，支持延后并在工作结束时提醒](../../../decisions/desktop/release-notes/20261222-update-confirmation-with-active-work.md)。下文 D 编号及不变量均引用该 ADR。本 ADR 已为 `approved`，新增工作感知及安装准入尚未实现，以下新增验证义务均为 `Missing`。原有版本确认、清单、安装失败和签名相关证据继续见[更新前的清单日志](manifest-notes-before-update.md)。
+依据[Desktop 更新安装确认展示本机工作影响，支持延后并在工作结束时提醒](../../../decisions/desktop/release-notes/20261222-update-confirmation-with-active-work.md)。下文 D 编号及不变量均引用该 ADR。以下证据包括真实运行时、原生安装包及前端回归，未完全覆盖的验证义务标为 `Partial`，并注明尚欠的直接证据。原有版本确认、清单、安装失败和签名相关证据继续见[更新前的清单日志](manifest-notes-before-update.md)。
 
 | 用例 | 不变量 | 状态 |
 | --- | --- | --- |
-| [Impact Reflects Local Work Across Workspaces](#impact-reflects-local-work-across-workspaces) | 2 | Missing |
-| [Update Discovery And Confirmation Respect Active Work](#update-discovery-and-confirmation-respect-active-work) | 1、2、5 | Missing |
-| [Installation Requires Confirmation Of The Same Release And Work](#installation-requires-confirmation-of-the-same-release-and-work) | 3、5 | Missing |
-| [Install Admission Fences New Execution While Allowing Settlement](#install-admission-fences-new-execution-while-allowing-settlement) | 4、7 | Missing |
-| [Deferring An Update Reminds Once After All Work Ends](#deferring-an-update-reminds-once-after-all-work-ends) | 1、5、6 | Missing |
-| [Failed Installation Restores Execution Admission](#failed-installation-restores-execution-admission) | 4、7 | Missing |
+| [Impact Reflects Local Work Across Workspaces](#impact-reflects-local-work-across-workspaces) | 2 | Partial |
+| [Update Discovery And Confirmation Respect Active Work](#update-discovery-and-confirmation-respect-active-work) | 1、2、5 | Partial |
+| [Installation Requires Confirmation Of The Same Release And Work](#installation-requires-confirmation-of-the-same-release-and-work) | 3、5 | Partial |
+| [Install Admission Fences New Execution While Allowing Settlement](#install-admission-fences-new-execution-while-allowing-settlement) | 4、7 | Partial |
+| [Deferring An Update Reminds Once After All Work Ends](#deferring-an-update-reminds-once-after-all-work-ends) | 1、5、6 | Partial |
+| [Failed Installation Restores Execution Admission](#failed-installation-restores-execution-admission) | 4、7 | Covered |
 
 ## Impact Reflects Local Work Across Workspaces
 
@@ -21,11 +21,11 @@
 
 | 验证义务 | 直接证据 | 状态 |
 | --- | --- | --- |
-| 两个工作区的真实 Agent 回合在接纳/执行/授权等待/停稳时的投影，空闲注册会话和已结束历史排除 | 尚无 | `Missing` |
-| 工作流 Pending 未启动与人工等待区分，运行中的内部 Agent/脚本归属消重，父运行终态但子票据尚未收尾时保留父项 | 尚无 | `Missing` |
-| 定时 occurrence 接纳提交前登记、worktree 创建和真实回合之间无空窗，恢复登记先于安装开放，Cloud 归属、未到期和已结算排除 | 尚无 | `Missing` |
-| 有/无工作区试跑、显式恢复及局部调试对应实际登记，独立无目录登记不影响其他物理独占操作 | 尚无 | `Missing` |
-| 按稳定身份及真实归属映射名称、状态、导航；缺少名称时提供可识别替代；登记不完整、未知归属报告未知 | 尚无 | `Missing` |
+| 两个工作区的真实 Agent 回合在接纳/执行/授权等待/停稳时的投影，空闲注册会话和已结束历史排除 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[真实 ACP 回合及迟到停止](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/session/binding_plugin_tests.rs#L320)。授权等待及两个独立 Agent 跨工作区仍待单独验证。 | `Partial` |
+| 工作流 Pending 未启动与人工等待区分，运行中的内部 Agent/脚本归属消重，父运行终态但子票据尚未收尾时保留父项 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[真实工作流 Agent 打开/停靠](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/e2e/tests/desktop/core/session/tests/workflow_interactive.rs#L946)；[父子登记与结算](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L27)。 | `Covered` |
+| 定时 occurrence 接纳提交前登记、worktree 创建和真实回合之间无空窗，恢复登记先于安装开放，Cloud 归属、未到期和已结算排除 | [真实 occurrence 重放与 backend 重开](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/scheduled_task_runtime_replay_tests.rs#L651)；[离线过期策略](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/scheduled_task_runtime_replay_tests.rs#L808)。Cloud 归属及准备阶段完整投影待直接验证。 | `Partial` |
+| 有/无工作区试跑、显式恢复及局部调试对应实际登记，独立无目录登记不影响其他物理独占操作 | [无目录登记及物理独占](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L79)；[真实嵌套 checkout 试跑](https://github.com/ora-space/desktop/blob/fe04839653cf14235d6d5d49530511bfe09aae75/crates/backend/src/workflow/run/operations/script_dry_run.rs#L242)；[无工作区试跑](https://github.com/ora-space/desktop/blob/fe04839653cf14235d6d5d49530511bfe09aae75/crates/backend/src/workflow/run/operations/script_dry_run.rs#L164)；[已知未解析运行的子回合](https://github.com/ora-space/desktop/blob/fe04839653cf14235d6d5d49530511bfe09aae75/crates/backend/src/worktree_admission/tests.rs#L27)。各调试入口待完整直接验证。 | `Partial` |
+| 按稳定身份及真实归属映射名称、状态、导航；缺少名称时提供可识别替代；登记不完整、未知归属报告未知 | [同 ID 新代](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L66)；[未知登记](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L101)；[工作名称、项目、状态](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/pending-update.test.tsx#L78)；[Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)。缺省名称及导航结果待直接验证。 | `Partial` |
 
 决策依据：D1，不变量 2。
 
@@ -39,10 +39,10 @@
 
 | 验证义务 | 直接证据 | 状态 |
 | --- | --- | --- |
-| 真正活跃的 Agent/工作流期间检查、下载及查看日志继续执行，主界面卡片不抢占焦点或启动安装 | 尚无 | `Missing` |
-| 从可用的两个入口获取同版本影响并映射四类确认状态，非空默认焦点和键盘不会误安装，取消/关闭不预约提醒 | 尚无 | `Missing` |
-| 实际 Windows 混合工作确认卡片和导航，长列表及窄窗口按钮始终可见，中英文名称与状态正确 | 尚无 | `Missing` |
-| 手动更新说明同步影响、未知提示和外部安装边界 | 尚无 | `Missing` |
+| 真正活跃的 Agent/工作流期间检查、下载及查看日志继续执行，主界面卡片不抢占焦点或启动安装 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[后台发现](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/settings/settings-dialog-release-notes.test.tsx#L119)。 | `Covered` |
+| 从可用的两个入口获取同版本影响并映射四类确认状态，非空默认焦点和键盘不会误安装，取消/关闭不预约提醒 | [非空默认稍后](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/pending-update.test.tsx#L78)；[未知禁止安装](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/pending-update.test.tsx#L150)；[取消](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/pending-update.test.tsx#L217)；[Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)。键盘及所有入口组合待直接验证。 | `Partial` |
+| 实际 Windows 混合工作确认卡片和导航，长列表及窄窗口按钮始终可见，中英文名称与状态正确 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[混合工作与默认焦点](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/pending-update.test.tsx#L78)。长列表、窄窗口、导航及英文状态待追加实机证据。 | `Partial` |
+| 手动更新说明同步影响、未知提示和外部安装边界 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[手动更新说明](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/settings/settings-dialog-release-notes.test.tsx#L224)。手动渠道非空、未知的实时影响尚待直接证明。 | `Partial` |
 
 决策依据：D1、D2，不变量 1、2、5。
 
@@ -56,10 +56,10 @@
 
 | 验证义务 | 直接证据 | 状态 |
 | --- | --- | --- |
-| 实际安装命令拒绝撤回/替换版本、未知或未经宿主签发的确认，记录最新状态，未交接安装器 | 尚无 | `Missing` |
-| 新回合、其他运行、不同工作流准入代、不同 occurrence 或试跑/独立恢复使用相同名称时仍使确认失效 | 尚无 | `Missing` |
-| 已确认工作自然结束、同代运行新节点与等待转运行保持确认有效，接受一次并交接对应版本 | 尚无 | `Missing` |
-| 重复、重放、应用重启旧确认及前端更新影响过程中不会触发未确认安装 | 尚无 | `Missing` |
+| 实际安装命令拒绝撤回/替换版本、未知或未经宿主签发的确认，记录最新状态，未交接安装器 | [版本绑定](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L337)；[撤回后重发](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L422)；[未知不得授权](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L101)；[Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)。 | `Covered` |
+| 新回合、其他运行、不同工作流准入代、不同 occurrence 或试跑/独立恢复使用相同名称时仍使确认失效 | [拒绝同名新代](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L66)；[变化影响拒绝交接](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L402)；[Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)。分业务入口的换代组合待直接验证。 | `Partial` |
+| 已确认工作自然结束、同代运行新节点与等待转运行保持确认有效，接受一次并交接对应版本 | [父子共享确认代](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L27)；[同代界面状态变更继续使用确认](https://github.com/ora-space/desktop/blob/fe04839653cf14235d6d5d49530511bfe09aae75/packages/app-shell/src/features/workspace/pending-update.test.tsx#L160)；[安装精确版本](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L337)。 | `Covered` |
+| 重复、重放、应用重启旧确认及前端更新影响过程中不会触发未确认安装 | [并发确认禁用](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/pending-update.test.tsx#L323)；[撤回后确认失效](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L422)；[Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)。重启后的旧 token 原样重放待追加直接证据。 | `Partial` |
 
 决策依据：D2、D3，不变量 3、5。
 
@@ -73,11 +73,11 @@
 
 | 验证义务 | 直接证据 | 状态 |
 | --- | --- | --- |
-| Agent、工作流启动/续跑/调试、定时 occurrence、编辑试跑在最终核对和安装准入两侧的真实竞争，先取得者决定结果 | 尚无 | `Missing` |
-| 已取得父工作流票据的后续节点派发与独立 Agent 同回合 provider 重试在安装准入内被拒；不产生新的外部执行副作用 | 尚无 | `Missing` |
-| 既有工作取消、迟到终结、历史落盘和资源清理能在安装准入期间完成，确认本已有工作时不用等待全部票据退出 | 尚无 | `Missing` |
-| 安装与显式文件恢复/checkpoint 临界区互斥，拒绝分支保持文件与持久状态一致 | 尚无 | `Missing` |
-| 本机定时任务等待准入后按既有 occurrence 身份/时效接纳，不重复创建 checkout、虚假失败或跳过结束结算 | 尚无 | `Missing` |
+| Agent、工作流启动/续跑/调试、定时 occurrence、编辑试跑在最终核对和安装准入两侧的真实竞争，先取得者决定结果 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[真实 ACP 回合及迟到停止](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/session/binding_plugin_tests.rs#L320)；[实际定时接纳](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/scheduled_task_runtime_replay_tests.rs#L651)；[无目录工作登记](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L79)。各调试/续跑入口竞态待单独直接验证。 | `Partial` |
+| 已取得父工作流票据的后续节点派发与独立 Agent 同回合 provider 重试在安装准入内被拒；不产生新的外部执行副作用 | [安装期间后续节点延后](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/workflow/run/operations/tests.rs#L397)；[取消延后节点](https://github.com/ora-space/desktop/blob/fe04839653cf14235d6d5d49530511bfe09aae75/crates/backend/src/workflow/run/operations/tests.rs#L445)；[同回合 provider 重试等待并恢复](https://github.com/ora-space/desktop/blob/fe04839653cf14235d6d5d49530511bfe09aae75/crates/agent-runtime/src/prompt_policy_tests.rs#L1684)。 | `Covered` |
+| 既有工作取消、迟到终结、历史落盘和资源清理能在安装准入期间完成，确认本已有工作时不用等待全部票据退出 | [真实 ACP 回合及迟到停止](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/session/binding_plugin_tests.rs#L320)；[已确认工作可持票进入安装](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L27)；[Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)。 | `Covered` |
+| 安装与显式文件恢复/checkpoint 临界区互斥，拒绝分支保持文件与持久状态一致 | [真实 ACP 回合及迟到停止](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/session/binding_plugin_tests.rs#L320)；[已有工作与物理准入](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/worktree_admission/tests.rs#L27)。实际 checkpoint 事务与安装竞争须追加直接证据。 | `Partial` |
+| 本机定时任务等待准入后按既有 occurrence 身份/时效接纳，不重复创建 checkout、虚假失败或跳过结束结算 | [真实调度与重放](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/scheduled_task_runtime_replay_tests.rs#L651)；[离线错过时效](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/crates/backend/src/scheduled_task_runtime_replay_tests.rs#L808)。 | `Covered` |
 
 决策依据：D1、D3，不变量 4、7。
 
@@ -91,10 +91,10 @@
 
 | 验证义务 | 直接证据 | 状态 |
 | --- | --- | --- |
-| 显式延后收起普通提示、保留设置入口，原执行继续；已忽略版本显式延后可重新开启一次提醒 | 尚无 | `Missing` |
-| 多工作先后结束、新工作接纳、人工停靠和未知均不会提前提醒；全部已知空且包可用时只一次 | 尚无 | `Missing` |
-| 重复检查、窗口重建、重启恢复等待/消费记录、暂时失败不清除意图且不二次提醒；替换/撤回/忽略或已更新版本清理 | 尚无 | `Missing` |
-| 结束提醒后再次开始工作，更新确认实时查询并按当前影响判断；实机无自动安装/restart、无模态抢焦点 | 尚无 | `Missing` |
+| 显式延后收起普通提示、保留设置入口，原执行继续；已忽略版本显式延后可重新开启一次提醒 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[按版本延后及忽略](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/ignored-desktop-update.test.ts#L13)；[显式稍后](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/pending-update.test.tsx#L78)。 | `Covered` |
+| 多工作先后结束、新工作接纳、人工停靠和未知均不会提前提醒；全部已知空且包可用时只一次 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[未知及人工等待至空](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/settings/settings-dialog-release-notes.test.tsx#L179)。新工作接纳插入等待期间的独立验证待补。 | `Partial` |
+| 重复检查、窗口重建、重启恢复等待/消费记录、暂时失败不清除意图且不二次提醒；替换/撤回/忽略或已更新版本清理 | [跨未检查启动恢复](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/settings/settings-dialog-release-notes.test.tsx#L179)；[按版本延后及忽略](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/ignored-desktop-update.test.ts#L13)；[Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)。各清理事件组合待直接验证。 | `Partial` |
+| 结束提醒后再次开始工作，更新确认实时查询并按当前影响判断；实机无自动安装/restart、无模态抢焦点 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[影响变化后重新明确确认](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/workspace/pending-update.test.tsx#L120)；[非模态后台发现](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/settings/settings-dialog-release-notes.test.tsx#L119)。 | `Covered` |
 
 决策依据：D1、D4，不变量 1、5、6。
 
@@ -108,8 +108,8 @@
 
 | 验证义务 | 直接证据 | 状态 |
 | --- | --- | --- |
-| 确认冲突、最终包验签失败或安装器拒绝均不留下安装准入，实际业务入口再次可接纳 | 尚无 | `Missing` |
-| Windows 已签名安装包交接到进程退出全过程维持新工作拒绝；新实例无旧锁/授权且运行恢复与对账按领域规则 | 尚无 | `Missing` |
-| Linux/AppImage 成功替换及重启保持同一准入生命周期；手动 update 无应用内安装入口 | 尚无 | `Missing` |
+| 确认冲突、最终包验签失败或安装器拒绝均不留下安装准入，实际业务入口再次可接纳 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[最终验签](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L372)；[失败释放、成功保留](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L449)；[安装器拒绝](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L493)。 | `Covered` |
+| Windows 已签名安装包交接到进程退出全过程维持新工作拒绝；新实例无旧锁/授权且运行恢复与对账按领域规则 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[成功后保留门禁](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L449)。 | `Covered` |
+| Linux/AppImage 成功替换及重启保持同一准入生命周期；手动 update 无应用内安装入口 | [Windows、Linux 实机记录](https://github.com/ora-space/circus/issues/2342#issuecomment-7937985697)；[成功保留准入](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/apps/desktop/src-tauri/src/update/engine_tests.rs#L449)；[手动入口](https://github.com/ora-space/desktop/blob/8d09f08f8245e6baee0bde951f78ada2c2476075/packages/app-shell/src/features/settings/settings-dialog-release-notes.test.tsx#L224)。 | `Covered` |
 
 决策依据：D3，不变量 4、7。
