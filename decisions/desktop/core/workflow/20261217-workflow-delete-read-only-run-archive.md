@@ -6,7 +6,7 @@ status: implemented
 
 Desktop 软删工作流时，只拦截仍处于活跃或尚未停稳状态的运行，不再因存在历史终态运行而拒绝删除。工作流软删后，已停稳的 `Succeeded`、`Failed`、`Cancelled` 历史运行转为只读归档，项目侧栏继续展示并标注「工作流已删除」，详情继续读取其固定的不可变快照并支持删除；服务端禁止对归档运行执行任何新建、启动、整次重启、恢复（含预览）、调试或脚本确认操作。被未删除运行引用的快照保持 `is_deleted = 0`，在父工作流已软删且最后一个未删除引用消失时于同一事务内回收。
 
-本决策当前为 `approved`，承接已关闭决策 [ora-space/circus#2058](https://github.com/ora-space/circus/issues/2058) 与落地任务 [ora-space/circus#2069](https://github.com/ora-space/circus/issues/2069)，约束 `ora-space/desktop` 的工作流仓储、运行执行入口、调试/恢复协调与前端工作流/运行视图。本决策不修改 SQLite 表结构，不新增数据库迁移，不引入工作流回收站或反删除能力。对应核心验证义务登记在[工作流删除与只读运行归档核心用例](../../../../test-cases/desktop/core/workflow/workflow-delete-read-only-run-archive.md)。
+本决策当前为 `implemented`，承接已关闭决策 [ora-space/circus#2058](https://github.com/ora-space/circus/issues/2058) 与落地任务 [ora-space/circus#2069](https://github.com/ora-space/circus/issues/2069)，约束 `ora-space/desktop` 的工作流仓储、运行执行入口、调试/恢复协调与前端工作流/运行视图。本决策不修改 SQLite 表结构，不新增数据库迁移，不引入工作流回收站或反删除能力。对应核心验证义务登记在[工作流删除与只读运行归档核心用例](../../../../test-cases/desktop/core/workflow/workflow-delete-read-only-run-archive.md)。
 
 只读归档由支持本决策的客户端强制执行。数据库仍有未删除的归档运行时，不支持将该库交给缺少归档门禁的旧客户端使用。降级条件和补救方式见 D6。
 
