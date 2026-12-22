@@ -111,3 +111,47 @@ sink 收到晚到/重复回报。
 ### 决策依据
 
 同上决策 D2 与既有 `WorkflowRunCallback` 串行化契约。
+
+## Agent Startup Must Not Admit A Prompt After Cancellation
+
+### 风险
+
+Agent 尚在等待监管者就绪或等待 `session/new` 返回时，工作流可能被取消、调试重算或 Loop break
+终止。旧尝试若在终态提交后才绑定会话并发送 prompt，会在用户已经离开的运行中继续调用外部模型或修改文件。
+
+### 前置状态
+
+- Agent 节点被实际调度，尚未将拥有首个 prompt 的会话发布到节点行。
+- 可分别阻塞 provider 建会话、关闭会话及退出响应。
+
+### 触发
+
+在该节点启动时取消整个 run、调试确认替换节点，或从 Loop 中退出。另需覆盖 Loop break 先提交、
+整次取消后提交，以及关闭响应迟到或被拒绝的情况。
+
+### 必须成立
+
+- 首个 owning prompt 的绑定与取消共用同一 per-run 串行门；取消先提交时不得出现 `session/prompt`。
+- 已交付的建会话请求仍由原 driver 负责清理；关闭确认或原进程退出是停稳证据。
+- 未确认隔离时保留相应的恢复门禁，迟到的原代次证据可以解除门禁。
+- 节点自身的启动失败及时报告原始失败原因。
+
+### 禁止结果
+
+- 取消提交后仍向 provider 发出首个 prompt。
+- 把删除本地未发布会话或其他代次退出当作原会话停稳。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据测试 | 状态 |
+|---|---|---|
+| 普通取消与调试确认在建会话未完成时阻止旧 prompt | [真实 ACP 调试与取消组合](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs) | Covered |
+| Loop break 与整次取消重叠，共用实际启动回执 | 同上 `loop_break_stops_a_member_during_session_new`、`whole_run_cancel_inherits_loop_break_startup_fence` | Covered |
+| 关闭晚到、超时或拒绝时等待原代次确认，且模型配置失败及时报告 | 同上 `late_provider_close_releases_the_original_cancel_fence`、`cancelled_startup_waits_for_exit_after_provider_rejects_cleanup`、`cancelled_startup_waits_for_exit_after_provider_close_timeout`、`setup_failure_is_reported_even_while_provider_cleanup_remains_unconfirmed` | Covered |
+| 节点自身启动失败后，从头重跑和失败恢复仍等待原代次隔离结果 | 失败报告直接证据已有，失败后的恢复门禁需补充直接证据。 | Partial |
+
+### 决策依据
+
+[节点运行时编排决策](../../../../decisions/desktop/core/workflow/0-node-runtime-orchestration.md) D2、
+[从所选执行开始调试](../../../../decisions/desktop/core/workflow/20261124-debug-from-selected-execution.md) D5、
+[迟到停止取消门禁](../../../../decisions/desktop/core/workflow/20261221-late-script-stop-cancel-fence.md)。
