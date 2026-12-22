@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: approved
 ---
 
 # 循环内自动 Agent 任务判定阻塞：复用节点停靠与重试，按执行位置恢复和结算
 
 将自动 Agent 的 `failureBlock` 开放给 Desktop 外层 foreach（Iteration）和 while（Loop）的区域成员。三种执行位置共享同一个宿主判定工具、候选产出、等待状态、人工重试及强制放行契约。人工操作与恢复必须证明当前尝试仍属于活跃的项或轮；容器继续由各自既有运行时结算，保持 foreach 账本及 while 独立轮次变量池的语义。
 
-本 ADR 为提案。涉及 `ora-application` 图校验、执行位置和重试派发，`ora-db` 节点停靠/替换/完成与作用域结算，`ora-backend` 启动清理、失败历史、宿主能力、文件恢复准入和通知，以及 contracts、workflow-runtime、workflow-mock、app-shell 运行投影与编辑器。无需引入新的节点状态、判定协议或容器账本；现有字段足以表达执行位置和候选产出，若需要改变持久约束，应在定稿及实现中明确。带区域内 `failureBlock` 的图需要递增 Agent 配置版本，历史运行与旧图无需批量迁移。
+本 ADR 已批准，产品实现待按以下契约落地。涉及 `ora-application` 图校验、执行位置和重试派发，`ora-db` 节点停靠/替换/完成与作用域结算，`ora-backend` 启动清理、失败历史、宿主能力、文件恢复准入和通知，以及 contracts、workflow-runtime、workflow-mock、app-shell 运行投影与编辑器。无需引入新的节点状态、判定协议或容器账本；现有字段足以表达执行位置和候选产出，若需要改变持久约束，应在定稿及实现中明确。带区域内 `failureBlock` 的图需要递增 Agent 配置版本，历史运行与旧图无需批量迁移。
 
 范围为外层 foreach/while 内自动 Agent。交互式区域成员由后续交互式区域 ADR 承接；嵌套容器、并行迭代、Cloud 对等、独立 judge 与已结算项的自动重跑不在本 ADR 内。
 
@@ -19,6 +19,7 @@ status: proposed
 | [while 轮次作用域](20261013-while-loop-with-durable-round-scopes.md) D2–D6 | 修改并继承 | 合法阻塞且无被中断的普通执行的活动轮可跨重启保留；轮次结算、早退及普通中断恢复规则继续生效。 |
 | [节点级失败路由](20261208-node-failure-routing.md) D1–D3 | 继承，明确范围 | 语义未达标/缺判定不触发 failBranch 或容器错误策略；真正的执行期失败沿既有策略。 |
 | [自动节点任务判定](20261216-agent-task-verdict-blocking.md) D1–D6 | 扩展，并修改 D5 | 同形配置、工具、快照、Pending、人工重试、force 及通知扩展到当前活跃区域位置。根级结算不变；合法稳定等待跨重启时仍走普通调度波，恢复不依赖该等待的已就绪工作。 |
+| [交互式节点完成](20261021-interactive-node-completion.md) D8 | 继承并补充 | 根级合法交互等待跨重启保留，普通调度波可继续派发其他已就绪工作；完成门禁、回合绑定及普通执行中断边界不变。 |
 | [交互式任务判定](20261221-interactive-agent-task-verdict-blocking.md) D1–D5 | 继承，明确边界 | 区域内自动节点独立于交互式完成信号；区域交互扩展留给后续 ADR。 |
 | [局部调试](20261124-debug-from-selected-execution.md)、[共同派发范围](20261219-debug-dispatch-scope.md)、[只读归档](20261217-workflow-delete-read-only-run-archive.md) | 继承并明确 | 使用既有修订、作用域历史、停稳栅栏及依赖预检；阻塞重试不得修改图、代替调试或在归档后写入。 |
 | [节点间交接说明](20261221-node-context-handoff.md) D2–D5 | 继承 | 当前尝试判定与交接独立封存，候选交接随成功或 force 提交；失败尝试仅作为同位置的历史注入。 |
@@ -130,6 +131,6 @@ while：阻塞保持父 Loop Running、当前活动 round scope Running 及隔�
 1. 先建立可复用的位置事实解析、事务 guard 与作用域历史，补齐根级回归并验证 foreach/while 正常完成、替换与归属。新图门禁与实际能力一起发布。
 2. 验证容器投影、结算、重试、合法 force、通知和优先级；补齐所有终态的候选证据保全，在失败及早退竞争中保证只结算一次。
 3. 将启动恢复和 reconcile 收敛到同一稳定等待事实；覆盖普通中断、脚本重试、调试重放、退出清理与等待并存，验证崩溃点与重复启动。
-4. 补齐真实 Desktop 编辑/运行、历史、调试与回滚端到端证据，核对旧图/不支持版本拒绝。批准后建立正式核心用例；实现验收后按实际证据回填。
+4. 补齐真实 Desktop 编辑/运行、历史、调试与回滚端到端证据，核对旧图/不支持版本拒绝。[核心用例](../../../../test-cases/desktop/core/workflow/scoped-agent-task-verdict-blocking.md) 已登记验证义务；实现验收后按实际证据回填。
 
 模型自评与外部副作用仍有原 ADR 的风险；新范围增加了位置关联和重复结算风险。本 ADR 不改变判定模型能力，因此独立 judge、交互式区域、跨轮任意重跑及并行/嵌套容器继续保留为后续契约。
