@@ -6,7 +6,7 @@ status: implemented
 
 > 历史决策：D5 中「沿用会话域已有的每份历史 8 MiB 读取上限」已由[长历史流式绑定投影](../session/20261211-streaming-binding-history-projection.md)（`implemented`）修改：归属投影改用流式逐行投影（1 MiB 单行缓冲、8 MiB 匹配绑定记录总量、1 GiB 异常文件保护上限，超长行以常量内存语法校验后才跳过）及进程内 `(path, len, mtime)` 只读缓存，单个超过 8 MiB 对话正文的历史不再触发全局失败关闭。D1–D4、D6 与其余失败关闭规则不变。
 
-> 历史决策：D3 中「每次读取各取私有快照，连接释放即清理」与 D6 中「单个 JSONL 文件的转录读取字节数 64 MiB，取文件末尾窗口」的限制（含 Claude Code 与 CodeAgentCLI 主文件和子代理文件各自独立套用 64 MiB 尾窗的规则）拟由[有界转录预算、缓存与快照复用](20261216-transcript-budget-cache-and-snapshot-reuse.md)（`approved`，待实现）修改：保留单文件 64 MiB 尾窗，并为 Claude Code 与 CodeAgentCLI 的多文件会话新增 128 MiB 会话总预算（主文件优先，子代理按源文件 mtime 从新到旧保留、只丢弃更旧文件）；新增 JSONL 转录缓存（Claude Code、CodeAgentCLI、Pi Agent；128 MiB 源字节上限、LRU、30 秒空闲 + 120 秒绝对上限主动过期）；OpenCode 非空 WAL 快照改为按含 DB/WAL 修改时间的完整指纹在同一进程内短期复用（256 MiB / 4 份上限、15 秒空闲 + 60 秒绝对上限主动过期，快照位于当前用户应用缓存目录下的 Ora 专属子树且目录与文件仅当前用户可读），在指纹失效、淘汰、过期、正常退出时删除并在下次启动清扫非正常退出残留。本后续 ADR 实现前，原 D3/D6 承诺继续有效；其余 D1–D6 承诺不变。
+> 历史决策：D3 中「每次读取各取私有快照，连接释放即清理」与 D6 中「单个 JSONL 文件的转录读取字节数 64 MiB，取文件末尾窗口」的限制（含 Claude Code 与 CodeAgentCLI 主文件和子代理文件各自独立套用 64 MiB 尾窗的规则）已由[有界转录预算、缓存与快照复用](20261216-transcript-budget-cache-and-snapshot-reuse.md)（`implemented`）修改：保留单文件 64 MiB 尾窗，并为 Claude Code 与 CodeAgentCLI 的多文件会话新增 128 MiB 会话总预算（主文件优先，子代理按源文件 mtime 从新到旧保留、只丢弃更旧文件）；新增 JSONL 转录缓存（Claude Code、CodeAgentCLI、Pi Agent；128 MiB 源字节上限、LRU、30 秒空闲 + 120 秒绝对上限主动过期）；OpenCode 非空 WAL 快照改为按含 DB/WAL 修改时间的完整指纹在同一进程内短期复用（256 MiB / 4 份上限、15 秒空闲 + 60 秒绝对上限主动过期，快照位于当前用户应用缓存目录下的 Ora 专属子树且目录与文件仅当前用户可读），在指纹失效、淘汰、过期、正常退出时删除并在下次启动清扫非正常退出残留。其余 D1–D6 承诺不变。
 
 Desktop 在不修改外部文件、不启动外部 Agent 进程、不收编为 Ora 会话的前提下，直接只读扫描本机已安装的
 AI 编程 Agent 原生存储目录，提供统一的会话列表、格式化对话阅读与「复制原 Agent CLI 继续会话命令」能力。
@@ -286,7 +286,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 | 资源 | 上限 | 超限降级 |
 |---|---|---|
 | 单 harness 列表条数 | 2000 条，按最近活动倒序保留最新 | 丢弃更旧条目；描述符 `truncationReason: "session_cap"`，`sessionCount` 为实际返回条数；同一次查询同时耗尽扫描预算时只上报 `scan_budget`（扫描预算优先于条数上限）；界面点名受影响的 Agent 并指引用原 Agent CLI 查看更早会话，不承诺在 Ora 内搜索能找回被丢弃条目 |
-| 单个 JSONL 文件的转录读取字节数 | 64 MiB；打开时已超限则取文件末尾窗口，从窗口内第一个完整行起读 | 按打开窗口时计算的剩余预算封顶。打开时超限会省略窗口之前的记录并报告 `truncated: true`；读取中耗尽预算时，超出预算的末端记录也不会返回。Claude Code 与 Pi 的转录在读取中途增长越过预算时保守报告 `truncated: true`；CodeAgentCLI 的转录截断标记取自打开时的文件大小，读取途中增长越过余量时可能省略记录却仍返回 `truncated: false`（已知边界，见核心用例）。界面提示转录仅包含部分历史。Pi 根据实际读到的树确定活跃叶子 id。CodeAgentCLI 的主文件与每个子代理文件各自独立套用 64 MiB 尾窗，超限子代理只丢自己的旧条目，不丢弃主文件或兄弟子代理。 |
+| 单个 JSONL 文件的转录读取字节数 | 64 MiB；打开时已超限则取文件末尾窗口，从窗口内第一个完整行起读 | 按打开窗口时计算的剩余预算封顶。打开时超限会省略窗口之前的记录并报告 `truncated: true`；读取中耗尽预算时，超出预算的末端记录也不会返回。Claude Code 与 Pi 的转录在读取中途增长越过预算时保守报告 `truncated: true`；CodeAgentCLI 的转录截断标记取自打开时的文件大小，读取途中增长越过余量时可能省略记录却仍返回 `truncated: false`（已知边界，见核心用例）。界面提示转录仅包含部分历史。Pi 根据实际读到的树确定活跃叶子 id。在单文件 64 MiB 尾窗基础上，Claude Code 与 CodeAgentCLI 的多文件会话另受[有界转录预算、缓存与快照复用](20261216-transcript-budget-cache-and-snapshot-reuse.md) D1 的 128 MiB 会话总预算约束：主文件固定优先（至多 64 MiB），子代理按源文件 mtime 从新到旧纳入，预算耗尽只整份丢弃更旧的子代理并标 `truncated: true`，mtime 最新的超大子代理只截尾部窗口。 |
 | SQLite 快照复制大小 | 主库 + WAL 合计 256 MiB | 不复制、不打开原库；该 harness 列表状态 `read_failed`，转录读取报同类错误；其余 harness 不受影响 |
 | 单页转录条数 | 500 条（默认 200） | 请求超过上限直接拒绝（invalid request） |
 | 单个 JSONL 会话文件的列表元数据扫描 | 8 MiB，取文件头、尾各 4 MiB 窗口（均从完整行边界起读）；尾窗起点恰在行首时不跳过该行，尾窗丢弃的前导碎片计入该文件预算 | 标题、首条输入取头窗口，最近活动时间取尾窗口。Claude Code 的创建时间取头窗口，读不到时保持未知；`cwd` 取扫描遇到的第一个非空值，头窗没有时回退到尾窗。Claude Code 的窗口化文件以文件名作 id，`cwd` 未读到则为空；窗口内未解析到完整 JSON 对象，或只读到带字符串 `type` 的 bookkeeping 记录时，保留兜底行；读到完整对象、没有会话信号且没有字符串 `type` 时，按非会话文件跳过。Pi 从已扫描记录中取首个时间戳作为创建时间，头窗没有时可取自尾窗；`cwd` 和权威 id 分别取头窗会话头中的首个非空值，缺少可用头部 id 时沿用文件名推导的 id。CodeAgentCLI 的标题、首条输入（含无标记 user 文本与 `last-prompt` 回退）只取头窗口，尾窗不命名行；`cwd` 与 Claude Code 一样取扫描遇到的第一个非空值，头窗没有时回退到尾窗；预算内完整扫描从每一行取身份（不设固定行数截断）；窗口化文件即使两窗都缺 `cwd` 与创建时间也保留行（文件名 id、`statsTruncated: true`），跨窗口用量只从到达 EOF 的尾窗累计，头窗与预算停扫只登记消息 id 不收集用量。窗口化文件标 `statsTruncated: true`；`cwd` 为空时拒绝生成恢复命令，并在拒绝理由中区分「截断导致目录未知」与「记录确实没有工作目录」，两者都失败关闭；完整扫描的精确性在同一遍读取里由读取器的停止原因（到达 EOF 与预算耗尽）判定，预算恰好用完也保守按下界处理（`statsTruncated: true` 并丢弃临时用量），不做预算外探针读取，8 MiB 文件的摘要读取不超过 8 MiB；尾窗起始碎片的跳过限定在窗口与预算内（所有 JSONL harness 适用），碎片跳过耗尽整个窗口仍未遇到换行即视为 EOF；跨窗口的消息计数与用量只记为下界，契约显式标记（如 `statsTruncated: true`），界面显示「至少」；不得为列表整文件流式读完 |
@@ -373,7 +373,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
    （越界或格式化失败退回原串）且排序为全序、存储根内符号链接与目录联接点跳过、SQLite URI 百分号编码（含 UNC）、
    Pi 身份以会话头 id 为权威、POSIX cwd 保留首尾空格并拒绝 bidi
    控制字符、Claude Code 的 `generation` 从读取前 stamps 推导（Pi 与 OpenCode 的代际构成见 D4）。转录读取总量与缓存、OpenCode 快照复用与清理时机（原第 4、6
-   项）改动 D3/D6 承诺，由 circus#1930 先走后续 ADR 再实现；其余测试与身份解析缺口已由 circus#1939 交付
+   项）改动 D3/D6 承诺，已由[有界转录预算、缓存与快照复用](20261216-transcript-budget-cache-and-snapshot-reuse.md)（`implemented`）承接；其余测试与身份解析缺口已由 circus#1939 交付
    （desktop#1039，合并提交 `d3089569`）：首个 `cwd` 固定、Claude 转录混排时间戳顺序、窗口内无完整记录时保留
    兜底行与截断未知的 `created_at`、恢复拒绝区分截断未知 `cwd` 与真实空 `cwd`、Pi 头部最小解析与无 id 头继续
    查找、Pi 摘要反序列化失败行保留树链接、无 WAL `immutable=1` 钉住、真实 Windows 目录联接点夹具、只读义务显式

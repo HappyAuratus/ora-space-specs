@@ -3,8 +3,8 @@
 本目录镜像 native-session 决策领域；[只读本地原生会话浏览器根决策](../../../../../decisions/desktop/core/agent/native-session/0-read-only-native-session-browser.md)
 （`implemented`）的验证义务见 [read-only-native-session-browser.md](read-only-native-session-browser.md)；
 [有界转录预算、缓存与快照复用决策](../../../../../decisions/desktop/core/agent/native-session/20261216-transcript-budget-cache-and-snapshot-reuse.md)
-（`approved`，尚未实现）的验证义务见 [transcript-budget-cache-and-snapshot-reuse.md](transcript-budget-cache-and-snapshot-reuse.md)，
-其中被该决策修改的 D3/D6 义务已同步到 read-only 用例并标 `Missing`。
+（`implemented`）的验证义务见 [transcript-budget-cache-and-snapshot-reuse.md](transcript-budget-cache-and-snapshot-reuse.md)，
+其中被该决策修改的 D3/D6 义务已同步到 read-only 用例并回填直接证据。
 
 | 用例文件 | 风险面 |
 | --- | --- |
@@ -17,9 +17,9 @@ CodeAgentCLI 纳入由 [desktop#941](https://github.com/ora-space/desktop/pull/9
 
 ## 证据状态汇总
 
-22 个核心用例、53 项验证义务：20 项 `Covered`、6 项 `Partial`、27 项 `Missing`。
-`Missing` 来自尚未实现的[有界转录预算、缓存与快照复用决策](../../../../../decisions/desktop/core/agent/native-session/20261216-transcript-budget-cache-and-snapshot-reuse.md)（`approved`）核心用例 26 项，以及 read-only 用例中按该决策新增的「快照隔离、复用与清理」义务 1 项；实现落地后回填直接证据。
-`Partial` 的缺口见各证据栏说明（只读义务的显式观测范围、harness 四状态组合与未知 harness、worktree 终端会话对照、恢复命令入口的进程启动观测、CodeAgentCLI 大输出外溢预览原样渲染无专门测试、CodeAgentCLI 转录并发追加超预算时截断标记仍取自打开时大小）。
+22 个核心用例、54 项验证义务：45 项 `Covered`、9 项 `Partial`、0 项 `Missing`。
+[有界转录预算、缓存与快照复用决策](../../../../../decisions/desktop/core/agent/native-session/20261216-transcript-budget-cache-and-snapshot-reuse.md)（`implemented`）核心用例的 26 项义务已回填直接证据（23 项 `Covered`、3 项 `Partial`：启动清扫失败路径、生命周期与正常退出两行的 Desktop 宿主退出接线），read-only 用例中按该决策新增或拆分的「快照隔离、复用与清理」和「拒绝结果不写入缓存」义务均已回填直接证据并标 `Covered`。
+`Partial` 的缺口见各证据栏说明（只读义务的显式观测范围、harness 四状态组合与未知 harness、worktree 终端会话对照、恢复命令入口的进程启动观测、CodeAgentCLI 大输出外溢预览原样渲染无专门测试、CodeAgentCLI 转录并发追加超预算时截断标记仍取自打开时大小、启动清扫失败时的告警与启动后读取行为无直接测试、Desktop `RunEvent::Exit` → `NativeSessions::shutdown` 的宿主退出接线无直接测试）。
 原 `Missing` 义务「适配器改写 id 且没有经核验的映射时，该 harness 一律拒绝恢复命令」已由 CodeAgentCLI 整 harness 失败关闭
 及其后端/e2e 断言覆盖（desktop#941，合并提交 `5ebe9f7d1ec9c836f0218181f759ee0c0a7a434e`，见用例「Binding ids equal native store ids for every registered harness」）。
 CodeAgentCLI 对应的官方插件 `official/ora-space.codeagent`（0.7.1）的 ACP id ↔ 存储 id 核验与映射登记待 circus#1967；
