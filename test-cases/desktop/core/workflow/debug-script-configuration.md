@@ -65,9 +65,9 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 容器内多修订断点叠加（如第 3 项改正文、第 4 项已有超时修订）时，预览与确认枚举全部组合（第 3 项与第 4 项起各自有效配置），并排除保留前缀与独立分支 | [断点枚举][preview-scope]验证两个配置、适用区间及范围排除；[v3 容器候选测试][container-confirmation]验证两种断点配置均须提交确认、等价指纹合并。 | Covered |
-| 启用 `failBranch` 的节点重跑时，正常下游与失败下游中的脚本配置均进入预览、解释器探测与确认范围 | [失败分支候选回归][fail-branch-preview]验证两个下游均出现于候选确认、失败下游运行时探测及遗漏任一确认时拒绝。正常下游与重跑目标共用运行时，仍缺独立验证正常下游解释器探测的证据。 | Partial |
+| 启用 `failBranch` 的节点重跑时，正常下游与失败下游中的脚本配置均进入预览、解释器探测与确认范围 | [失败分支候选回归](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L7) 验证两个下游均出现于候选确认、正常下游 Bash 与失败下游 Python 的独立解释器探测，以及遗漏任一确认时拒绝。 | Covered |
 | 外部或来源未知工作流按 `(node_id, fingerprint)` 去重展示并持久化 `(workflow_id, node_id, fingerprint)`，展示与指纹共用同一份入口字节，文件或候选变更后要求重新展示 | [v3 容器候选测试][container-confirmation]验证真实断点去重、持久键、实际入口内容及材料变化后拒绝旧指纹；[文件字节确认][workspace-bytes]验证展示内容和字节指纹；[确认材料刷新][refresh-confirmation]验证前端重新展示。 | Covered |
-| 预览阶段探测修改后的运行时解释器；表单修改、切换位置或迟到响应不会覆盖当前预览与确认状态 | [运行时变更预览][preview-runtime]验证编辑后探测；[候选运行时确认复查][commit-runtime]验证认领前候选解释器缺失的专用错误、无新增历史；[选择变化][selection-changed]及[迟到响应][late-confirmation]验证切换位置、预览标识或回滚模式后的旧材料失效。同一位置修改表单后旧预览与确认失效仍缺直接证据。 | Partial |
+| 预览阶段探测修改后的运行时解释器；表单修改、切换位置或迟到响应不会覆盖当前预览与确认状态 | [运行时变更预览][preview-runtime]、[候选运行时确认复查][commit-runtime]、[选择变化][selection-changed]、[迟到响应][late-confirmation]；[同一位置再次修改配置](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/packages/app-shell/src/features/workflow-run/run-debug-edit.test.tsx#L596) 验证旧确认失效并重新预览与确认。 | Covered |
 
 ### 决策依据
 
@@ -134,7 +134,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 普通失败恢复（含续跑容器与重建容器）的确认材料、解释器探测与 run 级门禁均按恢复计划的有效修订取数，并跳过已保留结果 | [终态整次重启测试][restart-confirmation]验证失败恢复跳过已结算前缀；[容器重启与剩余范围][restart-container]验证继续容器的剩余有效配置；[v3 容器候选及恢复测试][container-confirmation]分别验证普通恢复重建容器及独立失败后继续原容器的确认、解释器探测、实际派发与保留结果；[快照切换恢复][snapshot-switch]验证修订确认与实际恢复。 | Covered |
-| 整次运行重启按新根与顶层修订取数，重建容器使用入口配置且不继承旧容器成员修订 | [容器重启与剩余范围][restart-container]验证仓储重启后新根的顶层和成员入口配置，并保留旧容器历史尝试配置；后端整次重启实际容器派发的直接证据仍待补。 | Partial |
+| 整次运行重启按新根与顶层修订取数，重建容器使用入口配置且不继承旧容器成员修订 | [容器重启与剩余范围][restart-container]；[实际容器整次重启](https://github.com/HappyAuratus/desktop/blob/9de83bcd19db5f47d341d2ebe3b1d89f6dcef83d/crates/backend/src/workflow/run/operations/debug_script_container_tests.rs#L8) 验证三个新成员均按入口代码产生 1，历史成员代码仍产生 9。 | Covered |
 | 恢复时切换发布快照按新快照与恢复计划取数，旧脚本补丁留在历史基线 | [快照切换恢复][snapshot-switch]验证新快照确认材料、未确认拒绝、实际新快照执行及原脚本补丁与历史尝试未改变；[终态整次重启测试][restart-confirmation]验证切换时排除已结算前缀。 | Covered |
 | 历史行为（失败续跑外部脚本确认落地前）：含工作区回滚的普通失败恢复若回滚后脚本入口变为未确认指纹，派发门禁拒绝执行且已回滚的工作区保持原状、节点与 run 再次失败 | [#1897 生效前的直接回滚派发验证][legacy-rollback]覆盖 `checkpoint` 与 `node_files`：先确认当前内容再实际恢复旧且未确认的文件，派发门禁拒绝，节点和 run 再次失败，工作区保留已回滚字节。#1897 的新准入边界见其[核心用例][rollback-successor]。 | Covered |
 
