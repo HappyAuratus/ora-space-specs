@@ -92,7 +92,7 @@
 | --- | --- | --- |
 | `stdout` 含调试日志时，`ORA_OUTPUT_FILE` 结构化输出仍正常解析并写入变量池 | `crates/backend/src/workflow/run/script/tests.rs::javascript_inline_separates_stdout_from_structured_json_and_reads_workspace_file`；`crates/backend/src/workflow/run/script_engine_tests.rs::engine_end_to_end_executes_script_node_and_persists_variables_to_db` | Covered |
 | 声明业务输出但仅打印 JSON 到 `stdout`、未写 `ORA_OUTPUT_FILE` 时按 `ScriptOutputSchemaMismatch` 失败 | `crates/backend/src/workflow/run/script/tests.rs::workspace_file_strictly_requires_ora_output_file_and_rejects_stdout_json_fallback` | Covered |
-| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | `crates/backend/src/workflow/run/script/tests.rs::workspace_file_execution_and_nonzero_exit_classification`（仅覆盖声明了业务输出且写入 `ORA_OUTPUT_FILE` 的命令型脚本执行；尚缺未声明业务输出、退出码 0 且不写 `ORA_OUTPUT_FILE` 时直接成功的专用测试） | Partial |
+| 未声明业务输出的命令型脚本以退出码 0 结束且不写 `ORA_OUTPUT_FILE` 时正常成功 | [command_scripts_succeed_without_declared_outputs_or_output_file](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script/tests.rs#L348)（两种命令型运行时（Bash、PowerShell），未声明输出且不写文件） | Covered |
 | 返回值违反声明类型/必填项时按 `ScriptOutputSchemaMismatch` 失败；Windows 中文 UTF-8 正常往返 | `crates/application/src/workflow_run/engine/script_tests.rs::script_output_schema_validates_all_supported_workflow_variable_types`；`crates/backend/src/workflow/run/script/tests.rs::read_structured_output_strips_utf8_bom_and_enforces_size_limit`、`powershell_default_template_with_utf8_encoding_succeeds_on_windows` | Covered |
 
 ### 决策依据
@@ -107,7 +107,7 @@
 
 ### 前置状态与触发
 
-工作流包含至少一个 `script` 节点，且来源为外部导入（市场插件或本地文件导入）或缺少可信来源记录；通过正式运行（含恢复/重启）、运行内局部调试重算或定时任务任一入口触发执行。
+工作流包含至少一个 `script` 节点，且来源为外部导入（市场插件或本地文件导入）或缺少可信来源记录；通过正式运行（含恢复/重启）或运行内局部调试重算触发执行。Desktop 定时任务当前只有 Prompt 目标。今后以工作流为目标的自动触发入口同样受确认门禁约束。
 
 ### 必须成立
 
@@ -125,7 +125,7 @@
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
 | 确认弹窗展示内联脚本正文、文件脚本的路径和正文，以及参数、输入绑定、重试策略等执行配置。用户显式确认后提交所展示的节点指纹 | [展示内容、核对指纹并确认继续](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/packages/app-shell/src/features/workflow-run/script-confirmation-dialog.test.tsx#L34)、[文件缺失时禁用确认](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/packages/app-shell/src/features/workflow-run/script-confirmation-dialog.test.tsx#L158) | Covered |
-| 外部导入（市场/文件）或来源缺失的含 `script` 工作流，在正式运行、运行内局部调试重算与定时任务入口均须有效确认 | [`engine_dispatch_gate_blocks_all_non_local_origins_without_invoking_executor`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L213)、[`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1432)、[`dispatch_gate_blocks_retry_loop_and_composite_paths_when_origin_is_non_local`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1530)、[`run_level_origin_refusal_records_script_origin_blocked_detail_and_settles_scopes`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1649)、[`debug_commit_enforces_script_confirmation_under_run_gate_and_replays_after_invalidation`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L323)、[`debug_confirm_checks_effective_configuration_under_run_gate`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/debug_tests.rs#L908)（覆盖预检、运行内局部调试持锁确认与幂等重放、引擎派发统一门禁；尚缺定时任务触发器端到端专用用例） | Partial |
+| 外部导入（市场/文件）或来源缺失的含 `script` 工作流，在正式运行与运行内局部调试重算入口均须有效确认 | [`engine_dispatch_gate_blocks_all_non_local_origins_without_invoking_executor`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L213)、[`precheck_blocks_non_local_script_workflow_and_allows_missing_workspace_file_hint`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1432)、[`dispatch_gate_blocks_retry_loop_and_composite_paths_when_origin_is_non_local`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1530)、[`run_level_origin_refusal_records_script_origin_blocked_detail_and_settles_scopes`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L1649)、[`debug_commit_enforces_script_confirmation_under_run_gate_and_replays_after_invalidation`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L323)、[`debug_confirm_checks_effective_configuration_under_run_gate`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/debug_tests.rs#L908)（覆盖预检、运行内局部调试持锁确认与幂等重放、引擎派发统一门禁；当前 [ScheduledTask 契约](https://github.com/ora-space/desktop/blob/ec13c791fcd1d03cb32fba9c5ecb08e5050bb046/crates/contracts/src/scheduled_task.rs#L92) 仅以 Prompt 为目标） | Covered |
 | 运行取消栅栏生效期间，同键同凭据重放仍返回已受理的调试操作，新请求被拒绝且不新增调试操作 | [`debug_commit_replays_accepted_operation_during_cancel_teardown_while_blocking_new_claims`](https://github.com/ora-space/desktop/blob/4be71a72fc17102dae7b56043b3555f4461a8d62/crates/backend/src/workflow/run/operations/debug_script_confirmation_tests.rs#L401) | Covered |
 | 外部导入工作流经发布新快照或复制得到的副本仍继承外部来源并被门禁拦截 | `crates/backend/src/workflow/run/script_engine_tests.rs::workflow_origin_is_written_on_create_import_and_inherited_by_copy_and_publish`、`origin_combine_migration_backfill_and_package_marketplace_imports_fail_closed` | Covered |
 | 外部导入工作流不含 `script` 节点或具备可信本地来源的本地新建工作流正常通过门禁 | [`external_imported_workflows_without_script_nodes_pass_gate_without_confirmation`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L951)；[`engine_end_to_end_executes_script_node_and_persists_variables_to_db`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_engine_tests.rs#L106) | Covered |
@@ -142,7 +142,7 @@
 
 ### 前置状态与触发
 
-用户通过本地文件导入一份包含 `script` 节点的工作流，随后重启 Desktop 进程，再通过正式运行、定时任务或运行内局部调试入口尝试执行该工作流。
+用户通过本地文件导入一份包含 `script` 节点的工作流，随后重启 Desktop 进程，再通过正式运行或运行内局部调试入口尝试执行该工作流。
 
 ### 必须成立
 
@@ -194,10 +194,10 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 | 确认记录绑定实际待执行的脚本内容与执行配置；内容或配置未变化时按已确认处理 | [`external_and_unknown_script_workflows_confirm_persist_across_restart_and_execute`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L145)、[`workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L632) | Covered |
 | 校验通过的文件快照私有副本保持校验字节，即使原工作区入口在校验后被改写 | [快照后写盘改写再执行](https://github.com/ora-space/desktop/blob/281884bc32757fc7ce055f727a860bbd9ecb545f/crates/backend/src/workflow/run/script/tests.rs#L1179) | Covered |
 | JavaScript 私有副本的显式 CommonJS 或 ESM 模式由原入口包作用域决定，独立于临时父包 | [两种模式真实执行](https://github.com/ora-space/desktop/blob/281884bc32757fc7ce055f727a860bbd9ecb545f/crates/backend/src/workflow/run/script/tests.rs#L1179)、[临时父包冲突](https://github.com/ora-space/desktop/blob/281884bc32757fc7ce055f727a860bbd9ecb545f/crates/backend/src/workflow/run/script/tests.rs#L1226) | Covered |
-| 候选包清单只读取普通文件，超过上限拒绝，无写端 FIFO 不阻塞，尝试取消或超时不能被清单读取阻塞 | [大小上限](https://github.com/ora-space/desktop/blob/281884bc32757fc7ce055f727a860bbd9ecb545f/crates/utils/src/fs/regular_file.rs#L39)、[FIFO 拒绝](https://github.com/ora-space/desktop/blob/281884bc32757fc7ce055f727a860bbd9ecb545f/crates/utils/src/fs/regular_file.rs#L49)（清单读取期间取消与超时的独立端到端证据待补） | Partial |
+| 候选包清单只读取普通文件，超过上限拒绝，无写端 FIFO 不阻塞，尝试取消或超时不能被清单读取阻塞 | [大小上限](https://github.com/ora-space/desktop/blob/281884bc32757fc7ce055f727a860bbd9ecb545f/crates/utils/src/fs/regular_file.rs#L39)、[FIFO 拒绝](https://github.com/ora-space/desktop/blob/281884bc32757fc7ce055f727a860bbd9ecb545f/crates/utils/src/fs/regular_file.rs#L49)；[清单读取等待期间的真实脚本 attempt](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script/tests.rs#L1303) 确定性占用阻塞线程，验证取消与超时及时返回且脚本未启动。 | Covered |
 | 已确认的 foreach 成员入口在上游改写后派发被拒，成员记录 ScriptOriginBlocked，整次运行 Failed，改写字节未执行 | [真实派发拒绝](https://github.com/ora-space/desktop/blob/281884bc32757fc7ce055f727a860bbd9ecb545f/crates/backend/src/workflow/run/script_confirmation_tests.rs#L2041) | Covered |
 | 确认指纹包含 `env`，其他配置相同时仅修改自定义环境变量也会改变指纹 | [仅改自定义环境变量会改变指纹](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1003) | Covered |
-| 删除工作流后，其已保存的脚本确认记录一并清理；父工作流已软删的归档运行拒绝新的脚本确认写入与执行（返回 `workflow_run_workflow_deleted`，详见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)） | [删除工作流时级联清理确认记录](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1179)（删除级联清理已覆盖；归档运行拒绝确认待补） | Partial |
+| 删除工作流后，其已保存的脚本确认记录一并清理；父工作流已软删的归档运行拒绝新的脚本确认写入与执行（返回 `workflow_run_workflow_deleted`，详见 [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md)） | [删除工作流时级联清理、归档拒绝确认与执行](https://github.com/ora-space/desktop/blob/ec13c791fcd1d03cb32fba9c5ecb08e5050bb046/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1745)：真实成功运行归档后，确认记录被清理，仓储拒绝迟到写入，公开预览、确认、启动、重启、续跑及调试均返回已删除错误且归档详情不变。 | Covered |
 | 脚本内容或执行配置发生变化后，旧确认失效且未重新确认前拒绝执行 | [`confirmation_invalidates_on_any_code_or_config_mutation_and_does_not_leak_to_copies`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L256)、[`workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L632) | Covered |
 | 无法完整预览的外部文件脚本无法确认与执行 | [`workspace_file_confirmation_binds_file_bytes_and_invalidates_on_disk_edit`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L632)、[`non_utf8_workspace_file_is_rejected_at_preview_confirm_start_and_dispatch`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1361) | Covered |
 | 非 `local`（含 `unknown`）节点声明任意自定义 `env` 时，预览、确认、启动和派发均返回 `script_invalid_config`；错误指明节点和全部键名 | [`non_local_custom_env_is_rejected_at_preview_confirm_start_and_dispatch`](https://github.com/ora-space/desktop/blob/8086805aaf8f2497f5726d0a53bbefa555cba134/crates/backend/src/workflow/run/script_confirmation_tests.rs#L1030) | Covered |
@@ -302,13 +302,45 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
-| `stopping` 栅栏内的旧脚本尝试遇重启时由调试协调器接管，普通启动清理不结算其轮/项；无法证明后代退出时转 `stop_failed` 并保持栅栏关闭 | `crates/backend/src/workflow/run/script_engine_tests.rs::real_executor_debug_commit_stops_running_script_and_keeps_fence_on_unconfirmed_stop`（覆盖运行内停稳与 `stop_failed` 栅栏保持；尚缺 `stopping` 栅栏内叠加 Desktop 进程重启的 `script` 专用恢复用例） | Partial |
-| 调试续办与重启恢复绝不自动重跑栅栏内旧脚本尝试或新修订下已认领并中断的脚本尝试 | `crates/backend/src/workflow/run/script_engine_tests.rs::restart_sweep_fails_in_flight_script_without_retry_but_resumes_scheduled_script_retry`（覆盖普通重启不自动重跑；尚缺调试新修订已认领后叠加重启的 `script` 专用用例） | Partial |
-| 旧修订停稳并提交新修订后、新修订下尚未认领前遇重启，若 run 仍可调度且满足外部导入门禁，新修订首次派发不受旧修订认领记录阻塞 | —（通用 D5.5 机制由调试协调器承接，尚缺 `script` 节点专用重启续派回归用例） | Missing |
+| `stopping` 栅栏内的旧脚本尝试遇重启时由调试协调器接管，普通启动清理不结算其轮/项；无法证明后代退出时转 `stop_failed` 并保持栅栏关闭 | `crates/backend/src/workflow/run/script_engine_tests.rs::real_executor_debug_commit_stops_running_script_and_keeps_fence_on_unconfirmed_stop`；[实际脚本认领后的独立后端重启](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L1036) 验证持久 stopping 栅栏转 StopFailed、旧脚本行仍受保护、拒绝重启，真实脚本见证仅一次。 | Covered |
+| 调试续办与重启恢复绝不自动重跑栅栏内旧脚本尝试或新修订下已认领并中断的脚本尝试 | `crates/backend/src/workflow/run/script_engine_tests.rs::restart_sweep_fails_in_flight_script_without_retry_but_resumes_scheduled_script_retry`；[实际脚本认领后的独立后端重启](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L1036) 验证已认领新修订遇重启结算 interrupted_by_restart，旧 attempt 与新 attempt 均不重复派发。 | Covered |
+| 旧修订停稳并提交新修订后、新修订下尚未认领前遇重启，若 run 仍可调度且满足外部导入门禁，新修订首次派发不受旧修订认领记录阻塞 | [applied_script_edit_at_boot_uses_effective_revision_gate](https://github.com/ora-space/desktop/blob/ec13c791fcd1d03cb32fba9c5ecb08e5050bb046/crates/backend/src/workflow/run/operations/debug_script_scope_tests.rs#L726)：先完成旧修订真实脚本尝试，并持久化已生效、待派发的新修订；启动独立 Backend 进程，保留确认时执行新脚本并得到新输出，移除确认时运行失败且无新输出。 | Covered |
 
 ### 决策依据
 
 [脚本运行节点决策 D4、D5][decision] 及不变量 5、7；[运行内局部调试 D5.5][debug]。
+
+## Real Interpreter Execution Preserves Script And Host Lifecycle Contracts
+
+### 风险
+
+解释器查找、输入输出适配或宿主进程树管理发生偏差时，脚本可能无法运行、产生错误的下游数据，或取消后继续执行。
+
+### 前置状态与触发
+
+本机安装四种受支持的解释器，工作流分别使用内联与工作区文件脚本，触发试跑和正式运行、失败、超时及取消。
+
+### 必须成立
+
+- 四种解释器均能消费结构化输入并将业务输出传递至下游，外部脚本仍须经过有效确认。
+- 失败、超时和取消的实际运行状态准确，宿主 reaper 能管理每个进程树。
+- Windows Bash 解析排除 WSL 启动器。宿主 reaper 可同时登记位于不同 Job 层次的进程，并在退出时终止这些进程。已退出 leader 的剩余后代也由 reaper 在退出时回收。
+
+### 禁止结果
+
+未经确认执行外部脚本、不同语言的输出或失败分类失真、取消后遗留进程树，或 Windows 将 WSL 启动器当作本机 Bash。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性直接证据 | 状态 |
+| --- | --- | --- |
+| 四种运行时分别执行 inline 和 workspaceFile，Mock、真实输入输出、外部确认和下游输出 | [Python、JavaScript、Bash、PowerShell 真实工作流](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L174) | Covered |
+| 四种运行时实际失败、超时、取消，使用正式宿主 reaper 验证结果 | [四语言生命周期](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L14)（显式宿主验收要求四种解释器均可用，纳入 [Linux/Windows PR CI](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/.github/workflows/pr-tests.yml#L194)） | Covered |
+| Windows Git Bash 解析排除 WSL 启动器；reaper 可登记不同 Job 层次的进程，并在退出时终止已登记进程；已退出 leader 的剩余后代由 reaper 在退出时回收 | [Windows Bash](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script/tests.rs#L39)；[独立 Job 登记](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/apps/ora-reaper/tests/reaper.rs#L51)、[已退出 leader 的剩余后代](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/apps/ora-reaper/tests/reaper.rs#L78) | Covered |
+
+### 决策依据
+
+[脚本运行节点决策 D1、D3][decision] 及不变量 5。
 
 [decision]: ../../../../decisions/desktop/core/workflow/20261208-script-execution-node.md
 [root]: ../../../../decisions/desktop/core/workflow/0-node-runtime-orchestration.md
