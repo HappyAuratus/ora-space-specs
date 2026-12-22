@@ -6,7 +6,7 @@ status: implemented
 
 包目录或 `SKILL.md` 因 I/O 无法判定时，Catalog 行的 availability 改为新的 `Unknown`；`Unavailable` 收窄为“已确认缺失或失效”。`unknown` 行不进入恢复流程，本地 Skill 的同名新建、导入、更新在写操作入口报错，用户显式删除不受限。本 ADR 修改 [Skill 插件：以静态多 Skill 包动态提供 Catalog Skill](0-static-skill-package.md) 的 D6，并决定 [Skill 按存储路径以会话清单交给 Agent](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md) 留下的“包目录不可读的细粒度区分”。
 
-实现是 desktop#932（运行 ora-space/circus#1631，parent ora-space/circus#1533），核心用例的代表性证据固定于该 PR 的 head 提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)。涉及 desktop 的 Skill 存储端口、Catalog 可用性契约 `SkillAvailability`、技能列表与设置页、启动对账、会话 Skill 清单。本 ADR 不承担迁移义务：没有数据库 schema 或磁盘布局变化。最终实现与本文一致，没有偏离；仍缺直接测试的验证义务由 ora-space/circus#1934 承接。
+实现是 desktop#932（运行 ora-space/circus#1631，parent ora-space/circus#1533），核心用例的代表性证据固定于各链接提交（实现提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)；直接测试补齐已随 [desktop#1100](https://github.com/ora-space/desktop/pull/1100) 合并到 desktop `main`，合并提交 [`34da7ee8`](https://github.com/ora-space/desktop/commit/34da7ee8b3841568086423dd3139fe0d1c41fdb0)）。涉及 desktop 的 Skill 存储端口、Catalog 可用性契约 `SkillAvailability`、技能列表与设置页、启动对账、会话 Skill 清单。本 ADR 不承担迁移义务：没有数据库 schema 或磁盘布局变化。最终实现与本文一致，没有偏离。
 
 ## 背景
 
@@ -41,7 +41,7 @@ status: implemented
 
 为什么这样选：下游的破坏性或恢复性动作（宣告移除、删除目录、重新上传、同名覆盖）只有在包确实不可用时才成立。把“读不了”单独成一个值，让这些动作只在确定时执行；读不了时保留现状并把判断交还给用户（重试读取）。
 
-兼容边界：`SkillAvailability` 是 desktop 内部契约，新增 `Unknown` 值，不改已有两个值的含义。只比较 `available` / `unavailable` 的消费方不会出错，但会把 `unknown` 当成“不可用”，失去“读不了”的信息；这类消费方由 ora-space/circus#1920 跟踪。
+兼容边界：`SkillAvailability` 是 desktop 内部契约，新增 `Unknown` 值，不改已有两个值的含义。消费方必须按三值处理，`unknown` 表示读取失败，不能折叠成“不可用”；工作流编辑器与导入提示按“读取失败”展示。
 
 ### D2：`unknown` 行不进入恢复流程，同名写操作在入口报错，显式删除不受限
 
@@ -101,15 +101,13 @@ status: implemented
 
 - 本 ADR 的不可读保护只适用于存储端口报告读取错误的情况。Windows 上断开的网络盘若在 metadata 阶段返回 `NotFound`，仍按 `Unavailable` 处理，不受 `Unknown` 的写入与会话清单保护，已告知路径仍可能被宣告移除。存储根本身的可达性检查由 ora-space/circus#1923 跟踪。
 - 导入的拒绝发生在预检：预检时可读、用户随后明确确认覆盖的包会照确认结果替换，确认阶段不重新读取 manifest（`skill_import/commit.rs` 的 `overwrite_existing` 只复查数据库冲突快照）。本 ADR 不改这一行为。
-- Linux/macOS 上，包目录的位置被普通文件占住时按 D3 读成 `unavailable`。删除这一行会把文件移进事务备份，`finish_delete` 的 best-effort 清理和下次启动的 `cleanup_reserved_transactions` 都对它调用 `remove_dir_all`，失败后整个启动失败。这个问题早于本 ADR（main 的 `is_file()` 同样把这种情况当缺失），由 ora-space/circus#1928 跟踪。
-- 仍按二值处理 `availability` 的消费方（工作流编辑器、导入提示）会把 `unknown` 显示成“不可用”，由 ora-space/circus#1920 跟踪。
 - 导入预检里一个不可读的同名包会让整批候选失败，由 ora-space/circus#1921 跟踪。
 - 启动对账删除未入库目录失败时仍会中止并留下删了一半的目录，早于本 ADR，由 ora-space/circus#1922 跟踪。
 
 ## 落地顺序
 
-1. **ADR 评审**：本 ADR 标为 `approved`，并在 `test-cases/desktop/plugin/category/skill/` 补核心用例（与本 ADR 同一次变更），已随 ora-space/specs#419 合并。
-2. **desktop 实现**：desktop#932 在本 ADR 的 specs PR 合并后合并，head 固定在 `7627b2d2`。
-3. **落地同步**：把本 ADR 改为 `implemented`，按最终实现同步正文，回填核心用例证据（含 `test-cases/desktop/core/agent/session/skill/catalog-delivery.md` 中包目录不可读一行），并处理 specs#419 第 2 轮评审留下的 P2-4、P2-5 措辞修正；由 ora-space/circus#1933 承接。
+1. **ADR 评审**：把本 ADR 标为 `approved`，并在 `test-cases/desktop/plugin/category/skill/` 补核心用例（与本 ADR 同一次变更）。
+2. **desktop 实现**：按本 ADR 实现 Skill 存储端口、Catalog 可用性契约、技能列表与设置页、启动对账与会话 Skill 清单。
+3. **落地同步**：把本 ADR 改为 `implemented`，按最终实现同步正文，并回填核心用例证据（含 `test-cases/desktop/core/agent/session/skill/catalog-delivery.md` 中包目录不可读一行）。
 
 保持不变的行为：包布局、manifest 规则、Catalog 身份、插件生命周期同步、`unavailable` 行的恢复路径。改变的行为：读不了的包不再被当作缺失。
