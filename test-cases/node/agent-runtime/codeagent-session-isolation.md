@@ -13,7 +13,7 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Covered | [Windows 独占验收包 4ed9699 双 CLI 对照](https://github.com/ora-space/circus/issues/2285#issuecomment-7935733994)。互换角色，分别允许和禁止降级。取消方 CLI 自发的辅助请求在对方私有请求在途时收到 504，对方当前轮及下一轮均命中模拟私有上游并正常结束，未观察到取消、断流、切换或重发。允许组仅核对本地降级决定，不证明 W3 调用成功 |
+| Covered | [Windows 独占验收包 4ed9699 双 CLI 对照](https://github.com/ora-space/circus/issues/2285#issuecomment-7935733994)及[源码对应 a47a029 的独占构建复验](https://github.com/ora-space/circus/issues/2285#issuecomment-7941451654)。互换角色，分别允许和禁止降级。取消方 CLI 自发的辅助请求在对方私有请求在途时收到 504，对方当前轮及下一轮均命中模拟私有上游并正常结束，未观察到取消、断流、切换或重发。允许组仅核对本地降级决定，不证明 W3 调用成功 |
 | Missing | 默认发行包启用独占模式后，用该包在真机复验双向迟到 504，分别允许和禁止降级，核对另一会话两轮均命中私有上游且无取消、断流、切换或重发 |
 | Partial | [双路由回归](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L233) 用进程替身区分甲迟到的 504 和乙自身的 504，未覆盖真机双向矩阵 |
 
@@ -114,7 +114,8 @@
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
 | Partial | 临时目录验证[按会话导入且保留原件](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L90)、[拒绝错误身份后不发布映射](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L121)和[中断删除后续清理](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L249) |
-| Missing | 真实旧记录的账号归属、迁移中崩溃及跨用户隔离，核对真实 CLI 重载 |
+| Partial | [Windows 真机首次导入](https://github.com/ora-space/circus/issues/2285#issuecomment-7941451654) 中，CLI 在临时目录新建的记录首行有会话 ID 和工作区，缺少顶层账号，后续也没有三项同时匹配的记录。插件明确拒绝导入，未启动导入进程，原件不变。[归属拒绝用例](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/a47a029cf172b1691bb085d9cf8172568349c8e0/tests/desktop-sessions_test.ts#L318-L373) 另覆盖同名回落身份、错误工作区和记录冲突 |
+| Missing | 可信原账号证据齐备的真实存量记录成功迁移与 CLI 重载，含附件、迁移中崩溃及跨用户隔离 |
 
 ## Credentials Belong To One Process Generation
 
@@ -128,6 +129,7 @@
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
 | Partial | 本地夹具验证[配置目录分离、旧 bearer 撤销](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L56)及[旧续期结果不回滚新凭据](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L267) |
+| Partial | [Windows 真机与模拟凭据](https://github.com/ora-space/circus/issues/2285#issuecomment-7941451654) 验证独占 CLI 从 A 换至 B 再换至 C，个人账号保持 A 或跟进至 B 时，后续进程配置与策略请求身份均符合预期，个人文件不被插件改写。另见[连续换号回归](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/a47a029cf172b1691bb085d9cf8172568349c8e0/tests/desktop-sessions_test.ts#L836-L934) |
 | Missing | 真实 W3 并发续期、凭据选择与旧令牌重放，若共用端口还需验证分流 |
 
 ## Usage Accounting Survives Process Replacement
