@@ -13,7 +13,8 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Covered | [Windows 独占验收包 4ed9699 双 CLI 对照](https://github.com/ora-space/circus/issues/2292)。互换角色，分别允许和禁止降级。取消方 CLI 自发的辅助请求在对方私有请求在途时收到 504，对方当前轮及下一轮均命中模拟私有上游并正常结束，无取消、切换或重发。允许组仅核对本地降级决定，不证明 W3 调用成功 |
+| Covered | [Windows 独占验收包 4ed9699 双 CLI 对照](https://github.com/ora-space/circus/issues/2285#issuecomment-7935733994)。互换角色，分别允许和禁止降级。取消方 CLI 自发的辅助请求在对方私有请求在途时收到 504，对方当前轮及下一轮均命中模拟私有上游并正常结束，未观察到取消、断流、切换或重发。允许组仅核对本地降级决定，不证明 W3 调用成功 |
+| Missing | 默认发行包启用独占模式后，用该包在真机复验双向迟到 504，分别允许和禁止降级，核对另一会话两轮均命中私有上游且无取消、断流、切换或重发 |
 | Partial | [双路由回归](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L233) 用进程替身区分甲迟到的 504 和乙自身的 504，未覆盖真机双向矩阵 |
 
 ## Private Failures Still Stop The Affected Turn
@@ -28,7 +29,7 @@
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
 | Partial | 单次 504 与工具防重放分别见 [504](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/84e5e7d8104ac9710124733f1213469b67696f76/tests/model-router_test.ts#L1420)、[工具](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/84e5e7d8104ac9710124733f1213469b67696f76/tests/model-router_test.ts#L1608)，仅覆盖单路由行为 |
-| Partial | [双 CLI 禁止降级对照](https://github.com/ora-space/circus/issues/2292) 对受保护方自身注入单次 504，两个方向都观察到取消。探针观察耗时不等同于取消写出和上游中止的分段计时 |
+| Partial | [双 CLI 禁止降级对照](https://github.com/ora-space/circus/issues/2285#issuecomment-7935733994) 对受保护方自身注入单次 504，两个方向都观察到取消。探针观察耗时不等同于取消写出和上游中止的分段计时 |
 | Missing | 双进程逐类故障核对两处 30 秒时限、断流及授权后的切换与重发，核对另一会话无恢复动作 |
 
 ## Recovery Uses Only Live Candidates At Ingress
@@ -98,7 +99,7 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Partial | 进程替身验证[退出超时保留名额、创建失败归还名额](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L151)及[重开时并发关闭共享清理结果](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/desktop-sessions_test.ts#L481) |
+| Partial | 进程替身验证[退出超时保留名额](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L151)、[创建失败归还名额](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-processes_test.ts#L171)及[重开时并发关闭共享清理结果](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/desktop-sessions_test.ts#L503-L515) |
 | Missing | 实测启动峰值、稳态与并发上限，核对退出、名额及平台清理 |
 
 ## Session History Survives Directory Isolation
