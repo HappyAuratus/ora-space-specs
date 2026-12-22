@@ -39,8 +39,11 @@ status: proposed
 2. **配置版本门禁 `agentConfig.schemaVersion: 9`**
    - 在当前最高支持版本 `8`（循环内自动 Agent `failureBlock`）之上单调递增引入 **`schemaVersion: 9`**，作为 `8` 的超集；解析支持范围扩展为 `3..=9`。
    - 根级自动 `failureBlock`（`>= 5`）、根级交互 `failureBlock`（`>= 7`）、容器内自动 `failureBlock`（`>= 8`）的既有门槛保持不变。
-   - 容器内 `interactive: true` + `failureBlock` **必须**为 `schemaVersion >= 9`；容器内 `foreach` 的 `interactive: true` **建议**同样要求 `schemaVersion >= 9`（同时旧版 `v8` 引擎本就拒绝 `foreach` 区域内 `interactive: true`）。
-   - **待评审确认（历史 `while` 兼容策略）**：编辑器、mock、导入导出新建或保存任意容器内 `interactive: true` 节点时一律升至 `schemaVersion: 9`（确保新版保存的图在旧版 Desktop 上按版本门禁显式拒绝，不会静默退化到旧版无完整恢复保障的路径）。对于历史已存在的 `while` + `interactive: true`（无 `failureBlock`、`schemaVersion` 在 `3..=8`）图，拟定**方案 A**：解析期允许读取并按本 ADR 的完整运行/恢复规则执行（编辑保存时升至 `9`），避免无故破坏既有草稿或冻结快照；替代**方案 B**：一律在解析期要求 `>= 9`。评审时请确认采用方案 A 还是 B。
+   - 编辑器、mock 与导入导出在 `foreach` 或 `while` 内开启 `interactive: true`（无论是否启用 `failureBlock`）时一律序列化为 `schemaVersion: 9`（关闭相关能力后按既有最低能力版本规则回退），确保新版保存的图在旧版 `v8` 客户端上按版本门禁显式拒绝，不静默退化。
+   - **解析期门禁**：
+     - `foreach` + `interactive: true`（无论是否启用 `failureBlock`）：**一律要求 `schemaVersion >= 9`**。旧版图校验本就禁止 `foreach` 内出现 `interactive: true`，不存在合法的历史 `v3..=8` 图；统一要求 `>= 9` 使新能力具备单调版本标识，确保 Desktop、mock、transfer 与外部消费方一致 fail-closed。
+     - `while` + `interactive: true` + `failureBlock`：**要求 `schemaVersion >= 9`** 且显式 `completionSignal: "agent"`。
+     - `while` + `interactive: true`（无 `failureBlock`）：**历史 `schemaVersion: 3..=8` 图在解析期继续兼容**，升级后直接运行在本 ADR 的完整执行位置守卫与跨重启恢复契约下（避免破坏升级前已保存的合法 `while` 交互图），编辑保存时自动升至 `9`。
 
 3. **持久化能力与旧端降级**
    - 现有 `sessions.host_capabilities` 已支持 `{workflow_completion, workflow_handoff, workflow_task_verdict}` 全部 8 个子集（规范编码无空格、逗号分隔、空集 `'none'`），**本决策无需新增数据库 schema 迁移或新增宿主能力枚举值**。
@@ -147,6 +150,8 @@ status: proposed
 | 为 `foreach`/`while` 各自建立专用会话与完成协议 | 可针对单类容器微调 | 三套门禁、token、取消与恢复逻辑易漂移，验证矩阵倍增 | 放弃 |
 | 交互等待时暂停整张工作流 | 模型简单，但无关分支无故停滞 | 破坏既有 DAG 并发与已完成前缀保留承诺 | 放弃 |
 | 同期引入并行 `foreach` 或批量确认 | 多项人工审阅吞吐更高 | 涉及多活项调度与批量原子确认事务，需独立 UX 与账本决策 | 后置 |
+| 解析期拒绝历史 `while` `v3..=8` 交互图 | 版本规则字面更短 | 破坏升级前本可解析的 `while` 交互草稿/冻结图，却不增加新版或旧版安全性 | 放弃 |
+| 允许 `foreach` `v3..=8` 无 `failureBlock` 交互图 | 无实际历史兼容收益 | 削弱新能力单调版本门禁，增加 mock/transfer/外部消费方分叉风险 | 放弃 |
 
 ## 验收义务草案与落地顺序
 
