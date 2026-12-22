@@ -115,7 +115,8 @@
 | --- | --- |
 | Partial | 临时目录验证[按会话导入且保留原件](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L90)、[拒绝错误身份后不发布映射](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L121)和[中断删除后续清理](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/ce35f1754adfe1964ab35c50e611c79d82b18f07/tests/session-storage_test.ts#L249) |
 | Partial | [Windows 真机首次导入](https://github.com/ora-space/circus/issues/2285#issuecomment-7941451654) 中，CLI 在临时目录新建的记录首行有会话 ID 和工作区，缺少顶层账号，后续也没有三项同时匹配的记录。插件明确拒绝导入，未启动导入进程，原件不变。[归属拒绝用例](https://github.com/ora-space/codeagent-agent-ora-plugin/blob/a47a029cf172b1691bb085d9cf8172568349c8e0/tests/desktop-sessions_test.ts#L318-L373) 另覆盖同名回落身份、错误工作区和记录冲突 |
-| Missing | 可信原账号证据齐备的真实存量记录成功迁移与 CLI 重载，含附件、迁移中崩溃及跨用户隔离 |
+| Missing | 可信原账号证据齐备的真实存量记录在同账号下成功迁移并由 CLI 重载，另验证附件保留与迁移中崩溃后的恢复 |
+| Missing | 真实存量记录的可信原账号与当前登录账号不一致时，拒绝导入、保留原件且不发布映射 |
 
 ## Credentials Belong To One Process Generation
 
