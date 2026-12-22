@@ -83,8 +83,8 @@
 | 启动发现会把 Plugin Skill 写入共享 Catalog，并公开 Plugin source | `ora_backend::bootstrap::tests::opens_with_plugin_skills_written_to_the_existing_database_schema` | `Covered` |
 | repository round trip 保留 Plugin origin/package root，移除插件时撤销 Catalog 投影 | `ora_db::repository_tests::plugin_skill_projection_round_trips_and_is_removed_with_its_plugin` | `Covered` |
 | Plugin Skill 从 package 读取正文并拒绝用户 mutation | `ora_application::skill::tests::plugin_skills_load_from_their_package_and_reject_user_mutations` | `Covered` |
-| 安装、更新、本地 import 和卸载 API 的完整端到端路径都同步 Catalog | 当前有实现路径和分层测试，但没有覆盖四条入口的直接端到端测试 | `Partial` |
-| 外部删除或损坏不会被误报为受控卸载 | 当前实现明确不做全量 stale projection sweep，尚无固定该限制的直接测试 | `Missing` |
+| 安装、更新、本地 import 和卸载 API 的完整端到端路径都同步 Catalog | [skill_uninstall_before_cancel_recovers_then_archives](https://github.com/ora-space/desktop/blob/18c0d14d5c0df4d0a91088609094188ab960834f/e2e/tests/desktop/core/session/tests/workflow_asset_lifecycle.rs#L320) 覆盖 Catalog ID 保持、来源卸载后移除及同名本地 Skill 保留；市场安装和更新仍缺同层直接断言 | `Partial` |
+| 外部删除或损坏不会被误报为受控卸载 | [unavailable_plugin_skill_uninstalls_during_workflow_cancel](https://github.com/ora-space/desktop/blob/18c0d14d5c0df4d0a91088609094188ab960834f/e2e/tests/desktop/core/session/tests/workflow_asset_lifecycle.rs#L338) 直接证明删除 `SKILL.md` 后仍保留不可用目录项，只有显式来源卸载才移除；其他损坏和无法读取边界仍需分别验证 | `Partial` |
 
 ### 决策依据
 
