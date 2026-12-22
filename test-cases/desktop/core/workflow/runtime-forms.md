@@ -145,10 +145,11 @@ Agent 尚在等待监管者就绪或等待 `session/new` 返回时，工作流�
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 普通取消与调试确认在建会话未完成时阻止旧 prompt | [真实 ACP 调试与取消组合](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs) | Covered |
-| Loop break 与整次取消重叠，共用实际启动回执 | 同上 `loop_break_stops_a_member_during_session_new`、`whole_run_cancel_inherits_loop_break_startup_fence` | Covered |
-| 关闭晚到、超时或拒绝时等待原代次确认，且模型配置失败及时报告 | 同上 `late_provider_close_releases_the_original_cancel_fence`、`cancelled_startup_waits_for_exit_after_provider_rejects_cleanup`、`cancelled_startup_waits_for_exit_after_provider_close_timeout`、`setup_failure_is_reported_even_while_provider_cleanup_remains_unconfirmed` | Covered |
-| 节点自身启动失败后，从头重跑和失败恢复仍等待原代次隔离结果 | 失败报告直接证据已有，失败后的恢复门禁需补充直接证据。 | Partial |
+| 普通取消与调试确认在建会话未完成时阻止旧 prompt | [late_provider_close_releases_the_original_cancel_fence](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L13)、[editing_a_worker_during_session_new_waits_for_isolation](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L356) | Covered |
+| Loop break 与整次取消重叠，共用实际启动回执 | [loop_break_stops_a_member_during_session_new](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L454)、[whole_run_cancel_inherits_loop_break_startup_fence](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L460) | Covered |
+| 关闭晚到、超时或拒绝时等待原代次确认 | [late_provider_close_releases_the_original_cancel_fence](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L13)、[cancelled_startup_waits_for_exit_after_provider_rejects_cleanup](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L136)、[cancelled_startup_waits_for_exit_after_provider_close_timeout](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L148) | Covered |
+| 节点自身启动失败及时报告原始原因 | [setup_failure_is_reported_even_while_provider_cleanup_remains_unconfirmed](https://github.com/ora-space/desktop/blob/5deef0fb2d676f355bdea94e6c3ff8aae0e8325c/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L94) 断言模型配置失败后，run 和节点在 provider 停止前进入 `Failed`，且未发送 prompt；原始失败原因尚缺直接断言 | Partial |
+| 节点自身启动失败后，从头重跑和失败恢复仍等待原代次隔离结果 | 上述用例未调用失败后的重启或恢复入口 | Missing |
 
 ### 决策依据
 
