@@ -32,26 +32,26 @@ status: proposed
    - `foreach` 与 `while` 外层区域成员均允许配置 `interactive: true`：
      - 未启用 `failureBlock` 时，允许 `completionSignal: "agent"` 与既有默认/显式 `completionSignal: "end_turn"`，完成契约分别沿用外层 `agent` 与 `end_turn` 策略。
      - 启用 `failureBlock: { criteria }`（去首尾空白后 1–4000 字符、拒绝未知字段）时，**必须**显式配置 `completionSignal: "agent"`；`end_turn` 或缺省均拒绝。
-     - `autoAcceptAgentCompletion: true` 仅在 `interactive: true && completionSignal: "agent"` 时合法，行为同 D3。
+     - `autoAcceptAgentCompletion: true` 仅在 `interactive: true && completionSignal: "agent"` 下生效（行为同 D3）。这是编辑器与新写入的归一化约束；解析期保留现行布尔类型校验，兼容非交互或 `end_turn` 下携带该字段的历史图（缺省或 `3..=8`），运行时按既有策略视为不适用。
      - `handoff: true` 与 `completion.files` 可与上述配置正交组合。
    - 编辑器在 `foreach`/`while` 区域内取消对 `interactive` 的禁用，并允许开启 `failureBlock`；在 `end_turn` 节点开启 `failureBlock` 时自动切为 `"agent"` 并显式提示，关闭 `failureBlock` 只移除该字段、保留 `"agent"`。界面同时提示串行人工介入成本以及 `failureBlock`/完成信号依赖宿主 HTTP MCP 能力。
 
 2. **配置版本门禁 `agentConfig.schemaVersion: 9`**
-   - 在当前最高支持版本 `8`（循环内自动 Agent `failureBlock`）之上单调递增引入 **`schemaVersion: 9`**，作为 `8` 的超集；解析支持范围扩展为 `3..=9`。
+   - 在当前最高支持版本 `8`（循环内自动 Agent `failureBlock`）之上单调递增引入 **`schemaVersion: 9`**，作为 `8` 的超集；解析支持范围扩展为缺省或 `3..=9`（缺省沿用既有不设版本门槛的旧形态，具体能力仍受下述门槛约束）。
    - 根级自动 `failureBlock`（`>= 5`）、根级交互 `failureBlock`（`>= 7`）、容器内自动 `failureBlock`（`>= 8`）的既有门槛保持不变。
    - 编辑器、mock 与导入导出在 `foreach` 或 `while` 内开启 `interactive: true`（无论是否启用 `failureBlock`）时一律序列化为 `schemaVersion: 9`（关闭相关能力后按既有最低能力版本规则回退），确保新版保存的图在旧版 `v8` 客户端上按版本门禁显式拒绝，不静默退化。
    - **解析期门禁**：
-     - `foreach` + `interactive: true`（无论是否启用 `failureBlock`）：**一律要求 `schemaVersion >= 9`**。旧版图校验本就禁止 `foreach` 内出现 `interactive: true`，不存在合法的历史 `v3..=8` 图；统一要求 `>= 9` 使新能力具备单调版本标识，确保 Desktop、mock、transfer 与外部消费方一致 fail-closed。
-     - `while` + `interactive: true` + `failureBlock`：**要求 `schemaVersion >= 9`** 且显式 `completionSignal: "agent"`。
-     - `while` + `interactive: true`（无 `failureBlock`）：**历史 `schemaVersion: 3..=8` 图在解析期继续兼容**，升级后直接运行在本 ADR 的完整执行位置守卫与跨重启恢复契约下（避免破坏升级前已保存的合法 `while` 交互图），编辑保存时自动升至 `9`。
+     - `foreach` + `interactive: true`（无论是否启用 `failureBlock`）：**一律要求 `schemaVersion >= 9`**（缺省版本或 `3..=8` 一律拒绝，实现按缺省视作 `< 9` 处理）。旧版图校验本就禁止 `foreach` 内出现 `interactive: true`，不存在合法的历史（缺省或 `3..=8`）图；统一要求 `>= 9` 使新能力具备单调版本标识，确保 Desktop、mock、transfer 与外部消费方一致 fail-closed。
+     - `while` + `interactive: true` + `failureBlock`：**要求 `schemaVersion >= 9`**（缺省或 `3..=8` 拒绝）且显式 `completionSignal: "agent"`。
+     - `while` + `interactive: true`（无 `failureBlock`）：**历史图（缺省或 `schemaVersion: 3..=8`）在解析期继续兼容**，升级后直接运行在本 ADR 的完整执行位置守卫与跨重启恢复契约下（避免破坏升级前已保存的合法 `while` 交互图），编辑保存时自动升至 `9`。
 
 3. **持久化能力与旧端降级**
    - 现有 `sessions.host_capabilities` 已支持 `{workflow_completion, workflow_handoff, workflow_task_verdict}` 全部 8 个子集（规范编码无空格、逗号分隔、空集 `'none'`），**本决策无需新增数据库 schema 迁移或新增宿主能力枚举值**。
    - 降级与旧客户端边界：
      - 旧版 Desktop（最高支持 `v8`）拒绝所有 `schemaVersion: 9` 图，不允许剥离字段执行；
-     - `foreach` 含 `interactive: true` 在旧版无论版本均被图校验拒绝；
+     - `foreach` 含 `interactive: true` 在旧版无论版本（含缺省）均被图校验拒绝；
      - 旧版 Desktop 打开磁盘上已停靠的新版 `v9` 运行时，启动清理因冻结图无法解析且存在 `Pending`/`Running` 行而走 `InvalidPending`/`FailRun` 失败关闭路径，保全候选与文件证据；
-     - 历史 `while` `v3..=8` 交互式节点在旧版启动清理中不被 `loops_only_waiting` 识别为稳定等待，仍按 `interrupted_by_restart` 失败关闭。
+     - 历史 `while`（缺省或 `3..=8`）交互式节点在旧版启动清理中不被 `loops_only_waiting` 识别为稳定等待，仍按 `interrupted_by_restart` 失败关闭。
    - 不迁移历史运行记录，不追溯修改升级前已冻结的图。
 
 ### D2：共享活动执行位置准入与一份会话身份
@@ -61,7 +61,7 @@ status: proposed
      - **共享层 `active_execution_position`**：在 `effective_graph`（优先读取该尝试已生效的局部调试修订图，否则读取冻结图）与当前持久事实之上，验证：
        1. `workflow_runs` 为 `Running`、工作流未删除（只读归档拒绝写入）；
        2. 根级：处于 root scope、`iteration IS NULL`、无容器 owner；
-       3. `foreach`：处于 root scope、`parent_loop_node_run_id IS NULL`、节点为合法区域成员、`iteration IS NOT NULL` 且等于该区域尚未入账的当前 `MAX(iteration)`、存在匹配该尝试调试代次（`container_attempt`）的 `Running` owner；**建立/保留停靠、继续发送、停止回合、完成确认与 `force` 还要求同项无有效未处理 `Failed` 成员**（已在途 `Running` 兄弟仍按既有规则自然排空结算）；
+       3. `foreach`：处于 root scope、`parent_loop_node_run_id IS NULL`、节点为合法区域成员、`iteration IS NOT NULL` 且等于该区域尚未入账的当前 `MAX(iteration)`、存在匹配该尝试调试代次（`container_attempt`）的 `Running` owner；**推进类动作（建立/保留停靠、继续发送、完成确认与 `force`）还要求同项无有效未处理 `Failed` 成员**（已在途 `Running` 兄弟仍按既有规则自然排空结算）；**「停止当前回合」不要求同项无未处理 `Failed`**，仅复核运行未结束且仍是同一有效尝试（`nodeRunId`/`attemptId`、调试栅栏），停止后的回合结束仍按 D3.1 失效补偿结算为 `Cancelled` 并保全证据，避免注定丢弃的在途交互 Agent 继续写入共享工作树；
        4. `while`：存在 `parent_loop_node_run_id`、`iteration IS NULL`、节点属于对应 Loop body、`scope.status == Running`、`state.exit` 为空、根作用域下对应父 Loop 行处于 `Running`。
      - **语义层**：
        - 自动任务阻塞准入（沿用既有语义）：`!interactive && failure_block_criteria.is_some()` + `BlockedTaskVerdict` + `BlockedTaskOutcome` + `active_execution_position`；
@@ -86,20 +86,20 @@ status: proposed
    - 复用 `/mcp/{token}`（`ora_complete_workflow_step`）、`/mcp/verdict/{token}`（`ora_report_task_verdict`）、`/mcp/handoff/{token}`（`ora_submit_node_handoff`）三个独立端点；每次物理发送签发绑定 `(nodeRunId, attemptId)` 的独立 per-attempt token，互不通用；重发/续修先撤销旧 token 再签发新 token；park 原子封存本回合 `turnKey`、`outputDigest`、`declaredFiles` 完整内容摘要并撤销全部内存 token。
    - 启用 `failureBlock` 时，仅正常 `EndTurn`、非 provisional、无 `TurnUnknown` 且携带匹配 `turnKey` 的显式完成信号时消费本回合判定；无信号或异常回合不消费判定，也不生成 `task_verdict_missing`（继续按 `agent_signal_pending` 或回合异常 blocker 停靠并清空上一回合判定摘要）。
    - `task_verdict_failed`、`task_verdict_missing`、`task_verdict_expired`（`outputDigest` 或 `completion.files` 观察不一致/不可读/不完整时 fail-closed）阻断普通完成与自动接受。`confirmInitialTurn` 与信号确认仅消除各自 blocker，不消除任何判定 blocker。
-   - `autoAcceptAgentCompletion` 走同一完成认领与 `active_execution_position` 复核；若被门禁拒绝，保持 `Pending` 并发布一次 `AttentionRequired` 提醒。
+   - `autoAcceptAgentCompletion` 走同一完成认领与 `active_execution_position` 复核。若完成门禁拒绝，且该行仍处于同一次 `Pending` 停靠且 `active_execution_position` 仍有效，则保持等待并发布一次 `AttentionRequired` 提醒（沿用既有 `publish_deferred_attention` 复核）；若该停靠已被取消、替换或位置已失效，则沿用已提交状态，不发布该提醒。
    - 显式 `force` 需要二次确认，审计完整记录实际覆盖的 blockers、信号归属与首轮组合；**交互 `force` 沿用外层交互契约，允许 `structured_invalid` 时保留 raw output、不写 `structured_output` 并合法推进 scoped 下游**（自动节点 `force` 仍要求候选满足输出契约）。
    - 迟到/非法/旧 token 的宿主工具调用返回 `stale_attempt` / `not_awaiting`，不能覆盖新回合判定或复活已停止作用域；不支持 HTTP MCP 的 Agent 保持既有无信号等待语义。
 
 3. **容器结算、同项失败与 `while` `loopExit` 竞争**
    - `foreach`：
      - 保持串行迭代、已完成项前缀、同项前驱与原 `item`/`index`；`Pending` 交互等待不写入失败账本、不被 `errorStrategy: continue` 吸收为失败项、不提前向后继或收集器提交输出。
-     - 当当前项内任意兄弟发生未处理 `Failed` 时，同事务撤销该项内**全部** `Pending` 交互节点（无论是否启用 `failureBlock`）并置为 `Cancelled`、保全 `file_changes` 与只读会话历史、撤销内存完成信号与判定 token；已在途 `Running` 兄弟自然排空后按 `fail`/`continue` 一次记账。
+     - 当当前项内任意兄弟发生未处理 `Failed` 时，同事务撤销该项内**全部** `Pending` 交互节点（无论是否启用 `failureBlock`）并置为 `Cancelled`、保全 `file_changes` 与只读会话历史；事务提交后撤销受影响尝试的完成信号、判定与 `handoff` 内存 token（迟到调用以已提交的持久行状态为准）；已在途 `Running` 兄弟自然排空（期间仍允许用户按 D2.1 停止该在途回合）后按 `fail`/`continue` 一次记账。
      - 交互节点合法完成或 `force` 后，输出先封存至所属位置，随后由普通 `foreach` advance 推进同项后继，全项必要节点结算后才记账、收集输出并进入下一项。
    - `while`：
      - 交互等待保持活动 round scope 变量池不变；只有本轮必要节点合法完成后才计算同时 `feedback`、`until`、上限（`fail`/`succeed`）与 `outputs`，禁止重复创建下一轮或旧轮值污染新轮。
-     - `loopExit` 提交时，同事务原子取消同轮内全部 `status IN (0, 1)`（含 `Pending` 交互等待与 `Running` 兄弟）并保全候选文件证据，同时撤销这些行的交互完成信号、判定 token 与在途会话回合驱动；独立可达的 `loopExit` 与致命兄弟失败优先收口。
+     - `loopExit` 提交时，在同一事务内持久化退出意图、冻结退出输出、取消同轮内全部 `status IN (0, 1)`（含 `Pending` 交互等待与 `Running` 兄弟）并保全候选文件证据。退出意图事务一经提交，这些尝试的完成信号、判定与 `handoff` token 即失去提交资格（内存 token 在事务提交后撤销，迟到调用以已提交的持久行状态为准）；随后按既有异步清理流程停稳在途会话与回合驱动，收到清理成功回执后才发布冻结的退出输出，清理失败则失败关闭、重启继续重放未完成清理。独立可达的 `loopExit` 与致命兄弟失败优先收口。
    - 并发与幂等：
-     - 同一项/轮允许多个独立交互兄弟分别以各自 `nodeRunId` 等待与完成，与自动兄弟共享调度波；外层独立就绪分支继续执行。
+     - 同一项/轮中已同时派发的多个独立交互兄弟可分别以各自 `nodeRunId` 等待与完成；外层独立就绪分支继续执行。容器内沿用既有调度波次边界：`foreach` 存在在途 `Running`/`Pending` 成员时保持现行 `plan_advance` 等待下一次 advance（不新派发同项其他就绪节点，已在途兄弟自然排空）；`while` 同轮可继续派发无依赖的独立就绪节点与可达 `loopExit`。
      - 完成认领、继续发送、取消、早退、调试停稳、重复点击均经既有 per-run gate / 事务按已提交事实裁决，最多一方成功；另一方按陈旧尝试拒绝，账本与轮次切换恰好一次。
 
 ### D4：跨进程重启恢复、不可恢复处理与调试/接管
@@ -112,8 +112,8 @@ status: proposed
      3. `session_id IS NOT NULL`，且对应 `sessions` 记录存在、未删除并归属当前工作流节点（若需 `failureBlock`/`handoff`，能力列仍匹配）；
      4. `payload.completion` 快照存在且结构可解析。
    - `loops_only_waiting` 扩展为：活动 `while` 轮中只要存在上述稳定等待（自动 `BlockedTaskVerdict`、合法容器交互等待、或已调度脚本重试定时器），且**不存在**任何其他实际执行中的 `Running` 兄弟，即保留该 Loop owner 与活动轮次。
-   - 内存中的完成信号 token 与判定 token 均不跨进程恢复；重启后保留原项/轮身份、已结算前驱、会话历史、已封存快照及 `declaredFiles` 绑定。用户读取历史与再次发送时开启新物理回合、重新签发 token。
-   - 单纯稳定等待不阻塞 `reconcile` 按普通调度波恢复外层或同项/同轮中其他独立就绪节点；已提交 `loopExit` 经既有清理恢复继续收口。
+   - 内存中的完成信号、判定与 `handoff` token 均不跨进程恢复；重启后保留原项/轮身份、已结算前驱、会话历史、已封存快照及 `declaredFiles` 绑定。用户读取历史与再次发送时开启新物理回合、重新签发 token。
+   - 单纯稳定等待不阻塞 `reconcile` 按普通调度波恢复外层独立就绪分支或 `while` 同轮中的独立就绪节点；`foreach` 同项沿用现行波次边界，存在稳定等待时不新派发同项其他就绪节点，待停靠离开后由下一次 `advance` 推进；已提交 `loopExit` 经既有清理恢复继续收口。
 
 2. **普通中断与不可恢复收口**
    - `foreach` 同项内普通 `Running` 兄弟中断：按 `foreach` ADR D2 吸收为该项失败，随即触发同项失败清理（取消该项 `Pending` 交互节点并保全证据，按 `fail`/`continue` 结算）。
@@ -137,7 +137,7 @@ status: proposed
 1. 一个可写 `Session` 归属在任意时刻最多对应一个当前有效节点尝试；旧项、旧轮、失效修订或调试撤回行无法写入其后继或变量池。
 2. 合法交互等待不产生业务输出，也不生成 `foreach` 失败账本；容器仅在必要节点合法结算后推进一次。
 3. 完成信号、首轮确认、文件绑定与过期复核、自动接受、判定三态及 `force` 在根级与区域内使用同一完成门禁；每次物理发送的 token 彼此独立。
-4. 取消、`foreach` 同项未处理失败、`while` 同轮致命失败与 `loopExit` 会立即终止受影响位置的交互等待资格并撤销内存 token；迟到回报只按原尝试允许范围保全证据。
+4. 取消、`foreach` 同项未处理失败、`while` 同轮致命失败与 `loopExit` 在事务提交时即终止受影响位置的交互等待资格，并在提交后撤销完成信号、判定与 `handoff` 内存 token（迟到调用以已提交的持久行状态为准）；迟到回报只按原尝试允许范围保全证据。`foreach` 失败项中仍允许停止在途交互回合，停止后按失效补偿收口为 `Cancelled`。
 5. 跨进程重启仅保留能证明位置、会话归属与快照完整性的稳定等待；普通 `Running` 中断与不可恢复等待一律按既有契约失败关闭。
 6. 客户端位置展示不赋予客户端创建或改写执行位置的权力；所有操作由服务端从持久事实重算准入。
 
@@ -150,8 +150,8 @@ status: proposed
 | 为 `foreach`/`while` 各自建立专用会话与完成协议 | 可针对单类容器微调 | 三套门禁、token、取消与恢复逻辑易漂移，验证矩阵倍增 | 放弃 |
 | 交互等待时暂停整张工作流 | 模型简单，但无关分支无故停滞 | 破坏既有 DAG 并发与已完成前缀保留承诺 | 放弃 |
 | 同期引入并行 `foreach` 或批量确认 | 多项人工审阅吞吐更高 | 涉及多活项调度与批量原子确认事务，需独立 UX 与账本决策 | 后置 |
-| 解析期拒绝历史 `while` `v3..=8` 交互图 | 版本规则字面更短 | 破坏升级前本可解析的 `while` 交互草稿/冻结图，却不增加新版或旧版安全性 | 放弃 |
-| 允许 `foreach` `v3..=8` 无 `failureBlock` 交互图 | 无实际历史兼容收益 | 削弱新能力单调版本门禁，增加 mock/transfer/外部消费方分叉风险 | 放弃 |
+| 解析期拒绝历史 `while`（缺省或 `3..=8`）交互图 | 版本规则字面更短 | 破坏升级前本可解析的 `while` 交互草稿/冻结图，却不增加新版或旧版安全性 | 放弃 |
+| 允许 `foreach`（缺省或 `3..=8`）无 `failureBlock` 交互图 | 无实际历史兼容收益 | 削弱新能力单调版本门禁，增加 mock/transfer/外部消费方分叉风险 | 放弃 |
 
 ## 验收义务草案与落地顺序
 
@@ -159,14 +159,14 @@ status: proposed
 
 | 风险维度 | 必测义务摘要 |
 | --- | --- |
-| 配置与版本兼容 | `foreach`/`while` 启用 `interactive`（含 `end_turn`/`agent` 与 `failureBlock` 组合）、`v9` 版本门禁、历史 `while` 兼容策略、旧端 `v8` 拒绝与降级启动失败关闭、codec/transfer/mock 一致性、无新增 DB 迁移 |
+| 配置与版本兼容 | `foreach`/`while` 启用 `interactive`（含 `end_turn`/`agent` 与 `failureBlock` 组合）、`autoAcceptAgentCompletion` 编辑器归一化与历史图解析兼容、`v9` 版本门禁、`foreach` 缺省/`3..=8` 拒绝、历史 `while`（缺省或 `3..=8`）兼容、旧端 `v8` 拒绝与降级启动失败关闭、codec/transfer/mock 一致性、无新增 DB 迁移 |
 | `foreach` 位置与事务 | 连续多项真实会话隔离、已完成前缀与 `item`/`index` 保留、等待不触发 `fail`/`continue`、不提前写入下游/账本、完成后按原作用域推进且仅记账一次 |
 | `while` 位置与事务 | 活动轮 `Session` 与 `scope_id` 绑定、`feedback`/`until`/上限/`outputs` 仅在本轮合法完成后计算、下一轮独立、旧 `roundIndex` 或旧 `scope_id` 操作拒绝 |
 | 完成门禁与判定 | 两类容器各自覆盖通过、失败、缺失、无信号、异常回合、声明文件修改/不可读过期、首轮与信号确认不可消除判定 blocker、自动接受被拒保留等待并提醒一次 |
 | 会话续修与 token | 同一 `nodeRunId` 同一 `Session` 补充提示开启新物理回合、重新判定与新旧 token 隔离、非法/迟到回报返回 `stale_attempt` 不覆盖新判定、可选 `handoff` 隔离封存 |
 | `force` 审计 | 显式二次确认、完整记录覆盖项与信号/首轮组合、交互 `force` 在 `structured_invalid` 下保留 raw output 并合法推进 scoped 下游 |
-| 并发与竞态 | 完成与继续/停止/取消/调试/重复点击竞争；独立外层分支继续执行；`foreach` 同项未处理失败、`while` 同轮致命失败及 `loopExit` 原子撤销 `Pending` 交互行并保全证据；冻结图不可读时保守整图失败 |
-| 重启恢复 | 两容器稳定停靠保留位置、`Session`、回合、快照与绑定；重启后继续派发独立就绪分支；普通 `Running` 兄弟中断、缺失/损坏 `Session` 或快照、定时脚本等待、已提交 `loopExit` 分别正确收口 |
+| 并发与竞态 | 完成与继续/停止/取消/调试/重复点击竞争；独立外层分支继续执行；`foreach` 同项未处理失败允许停止在途交互回合、自动取消 `Pending` 交互行并保全证据；`while` 同轮致命失败及 `loopExit` 取消受影响行、提交后撤销三类 token、经清理回执后发布输出或失败关闭；冻结图不可读时保守整图失败 |
+| 重启恢复 | 两容器稳定停靠保留位置、`Session`、回合、快照与绑定；重启后继续派发外层独立就绪分支与 `while` 同轮独立就绪节点且 `foreach` 保持现行波次边界；普通 `Running` 兄弟中断、缺失/损坏 `Session` 或快照、定时脚本等待、已提交 `loopExit` 清理恢复分别正确收口 |
 | 投影与通知 | 项/轮/总数/上限/Agent/精确 `nodeRunId`/blocker 可辨认；多兄弟独立入口；`AttentionRequired` 去重、隐私与过期点击回退只读历史或概览；历史会话只读 |
 | 调试与回滚 | 被撤回/接管行拒绝继续或完成；按生效修订图与共享工作树准入；前任证据保全、调试新建 `Session`、恢复不重开已结算项 |
 
