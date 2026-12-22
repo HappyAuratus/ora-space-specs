@@ -324,7 +324,7 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 - 四种解释器均能消费结构化输入并将业务输出传递至下游，外部脚本仍须经过有效确认。
 - 失败、超时和取消的实际运行状态准确，宿主 reaper 能管理每个进程树。
-- Windows Bash 解析使用本机解释器，独立 Job 能同时登记并清理各自的后代。
+- Windows Bash 解析排除 WSL 启动器。宿主 reaper 可同时登记位于不同 Job 层次的进程，并在退出时终止这些进程。已退出 leader 的剩余后代也由 reaper 在退出时回收。
 
 ### 禁止结果
 
@@ -336,7 +336,7 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 | --- | --- | --- |
 | 四种运行时分别执行 inline 和 workspaceFile，Mock、真实输入输出、外部确认和下游输出 | [Python、JavaScript、Bash、PowerShell 真实工作流](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L174) | Covered |
 | 四种运行时实际失败、超时、取消，使用正式宿主 reaper 验证结果 | [四语言生命周期](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script_confirmation_tests/language_acceptance.rs#L14)（显式宿主验收要求四种解释器均可用，纳入 [Linux/Windows PR CI](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/.github/workflows/pr-tests.yml#L194)） | Covered |
-| Windows Git Bash 解析排除 WSL 启动器；宿主 reaper 可同时登记不同 Job 层次的子进程并清理已退出 leader 的剩余后代 | [Windows Bash](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script/tests.rs#L39)；[独立 Job 登记](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/apps/ora-reaper/tests/reaper.rs#L51)、[已退出 leader 的剩余后代](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/apps/ora-reaper/tests/reaper.rs#L78) | Covered |
+| Windows Git Bash 解析排除 WSL 启动器；reaper 可登记不同 Job 层次的进程，并在退出时终止已登记进程；已退出 leader 的剩余后代由 reaper 在退出时回收 | [Windows Bash](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/crates/backend/src/workflow/run/script/tests.rs#L39)；[独立 Job 登记](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/apps/ora-reaper/tests/reaper.rs#L51)、[已退出 leader 的剩余后代](https://github.com/ora-space/desktop/blob/fca70617f5f660a559420ff421e8c66e3885f640/apps/ora-reaper/tests/reaper.rs#L78) | Covered |
 
 ### 决策依据
 
