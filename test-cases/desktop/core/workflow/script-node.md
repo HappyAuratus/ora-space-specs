@@ -312,7 +312,7 @@ Desktop 重启后因来源记录丢失或查不到来源，将文件导入的脚
 
 ## 四种解释器真实执行验收
 
-Windows Desktop/Tauri 实际界面验收见 [运行记录](https://github.com/ora-space/circus/issues/2332#issuecomment-7934183194)。四种运行时各进行 Mock，外部导入图包含八个脚本位置（各语言 inline 和 workspaceFile），先取消确认，再确认执行；修改失败脚本文件后从失败处续跑要求新字节的确认；最终从头重新运行，十个节点全部成功，结果中的八个值逐项匹配。
+Windows Desktop/Tauri 实际界面验收见 [运行记录](https://github.com/ora-space/circus/issues/2332#issuecomment-7934183194)。四种运行时各进行 Mock，外部导入图包含八个脚本位置（各语言 inline 和 workspaceFile），先取消确认，再确认执行；修改失败脚本文件后从失败处续跑要求新字节的确认；最终从头重新运行，十个节点全部成功，结果中的八个值逐项匹配。Windows 11 使用 Python 3.13.14、Node.js 24.15.0、Git Bash 5.3.9、PowerShell 7.6.9。另在仅有 Windows PowerShell 5.1 的 PATH 下完成 UTF-8 BOM 与真实工作流测试，在 WSL Ubuntu 26.04 上复验 Python 3.14.4、Node.js 24.22.0、Bash 5.3.9 和脚本恢复场景。[平台复验记录](https://github.com/ora-space/circus/issues/2332#issuecomment-7934790815)。
 
 | 验证义务 | 代表性直接证据 | 状态 |
 | --- | --- | --- |
