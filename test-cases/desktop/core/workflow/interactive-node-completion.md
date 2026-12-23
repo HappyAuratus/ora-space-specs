@@ -361,9 +361,7 @@ cleanup；之后的 `prepare`。
 
 ### 必须成立
 
-- foreach 继续在执行前拒绝 interactive 成员。
-- while 的解析接受不构成本契约的整链保证；区域行为不变。
-- 本契约只覆盖外层平图。
+- 本契约只覆盖外层平图；`foreach` 与 `while` 区域内交互式成员的配置版本门禁、执行位置准入、停靠/完成与重启恢复由[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)（`implemented`）单独承接。
 
 ### 禁止结果
 
@@ -373,11 +371,11 @@ cleanup；之后的 `prepare`。
 
 | 验证义务 | 代表性证据 | 状态 |
 | --- | --- | --- |
-| foreach 拒绝 interactive 成员 | `ora_application::workflow_run::engine::iteration::tests::rejects_interactive_nodes_inside_the_region` | `Covered` |
-| while 区域内的停靠/完成/恢复整链 | 现有[区域 HITL 用例](stateless-recovery-and-hitl.md#interactive-nodes-inside-a-region-park-and-resume-through-existing-paths)仍标记 Missing | `Missing` |
+| 区域内交互停靠、完成、终态只读与恢复整链 | 已移交[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)按各项义务（V01–V27）单独追踪 | `Partial` |
 
 ### 决策依据
 
 [节点运行时编排决策](../../../../decisions/desktop/core/workflow/0-node-runtime-orchestration.md) D5 末段；
 [迭代节点决策](../../../../decisions/desktop/core/workflow/20260915-iteration-composite-runtime.md)的 D5 继承行与 D7；
-[while-Loop 决策](../../../../decisions/desktop/core/workflow/20261013-while-loop-with-durable-round-scopes.md) D1。
+[while-Loop 决策](../../../../decisions/desktop/core/workflow/20261013-while-loop-with-durable-round-scopes.md) D1；
+[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)（`implemented`）。

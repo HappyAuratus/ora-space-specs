@@ -4,7 +4,7 @@ status: implemented
 
 # 交互式节点完成契约：以本轮终态门禁推进，暂停可继续，强制完成可审计
 
-> 历史决策：D2 和风险登记中的“重试没有可用的 attempt 边界”仅适用于没有重发边界的旧历史。有边界的历史按[交互式节点按最终尝试的有效产出恢复](20261118-interactive-retry-output.md)判定最终输出，turn key 继续使用原定义。
+> 历史决策：D2 和风险登记中的“重试没有可用的 attempt 边界”仅适用于没有重发边界的旧历史。有边界的历史按[交互式节点按最终尝试的有效产出恢复](20261118-interactive-retry-output.md)判定最终输出，turn key 继续使用原定义。继承表中关于 `foreach` 拒绝区域内 `interactive` 成员与区域内未覆盖的边界说明已被[循环内交互式 Agent 决策](20261222-scoped-interactive-agent-completion.md)（`implemented`）更新；本决策仍只覆盖外层平图，区域内交互契约以该后续决策为准。
 
 交互式 Agent 节点每轮结束后停在 `Pending`。本决策把「完成」从一个人工动作改为由本轮终态支撑的门禁：只有本轮以 `EndTurn` 结束、且声明的输出契约通过时才允许完成；`Cancelled`、截断、拒答、缺失或未知都视为未完成，必须继续对话或显式强制完成。完成判定先由 `prepare` 按持久状态与 turn key 复核（turn key 比对在 per-run 锁外），锁内只复核 run/node 状态与 completion claim；park 快照进入读取投影，会话消息不被拦截，由后端在每个回合前注入步骤边界。
 

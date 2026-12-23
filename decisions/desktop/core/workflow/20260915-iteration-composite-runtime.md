@@ -4,6 +4,8 @@ status: implemented
 
 # 迭代节点：以 foreach 复合运行时遍历数组，用按轮账本解耦错误策略
 
+> 历史决策：本决策中“v1 禁止区域内 `interactive: true` 节点”的边界（含继承表 D5 项及 D7 能力声明中的“区域内新建 Agent 强制 `interactive: false`……发布期仍由 Rust 拒绝”）已被[循环内交互式 Agent 决策](20261222-scoped-interactive-agent-completion.md)（`implemented`）取代；现行规则允许 `foreach` 区域内使用交互式 Agent 并要求 `agentConfig.schemaVersion >= 9`。
+
 迭代节点（foreach 语义）成为[节点运行时编排决策](0-node-runtime-orchestration.md)规划的第一个复合运行时：它以一个数组变量为迭代源，区域内的节点图对每个元素执行一轮，每轮绑定 `{iter}.item` / `{iter}.index`，完成时产出类型固定的暴露变量 `{iter}.output`、`{iter}.entries` 与 `{iter}.failed_count`。错误容忍不以 Dify 的三模式下拉建模，而解耦为二值控制流开关（`fail` / `continue`）加按轮账本：账本记录每轮的 `{item, status, output, error}`，`entries` 是它的完整投影，`output` 是只含成功项的过滤投影——Dify 三模式成为"策略 × 读哪个变量"的组合，而不是改变输出类型的配置项。失败传播获得作用域化的吸收能力：区域内失败可被 `continue` 策略吸收为账本条目，迭代节点自身的失败仍然终止 run。
 
 本决策已实现：运行时、持久化、契约、编辑器和运行视图均已落地，核心测试用例登记于 `test-cases/desktop/core/workflow/iteration-node.md`。涉及模块为 `crates/application/src/workflow_run/engine`、`crates/backend/src/workflow/run`、`crates/db/src/repository/workflow_run_engine.rs`、`ora-contracts`（`WorkflowNodeRun`）与前端 workflow-editor / workflow-run。兼容性边界：不含迭代节点的冻结图执行行为不变；旧快照缺少容器尺寸时按 560×340 最小尺寸加载，既有 `parentId` 图无需迁移；编辑器新增的尺寸与 `iteration-entry` handle 都是兼容的图字段，不改变后端图契约或调度语义。本决策不承担 while 语义 Loop、并行迭代、嵌套复合、失败轮重试与区域内 HITL——各自留在后续决策，见"本决策未解决的问题"。
