@@ -1,12 +1,12 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 循环内交互式 Agent：复用会话和完成门禁，按活动项或轮结算
 
 允许 Desktop 外层 `foreach`（Iteration）与 `while`（Loop）的区域成员使用既有交互式（HITL）Agent 完成协议，包括同一会话续修、显式完成信号、首轮确认、人工确认、自动接受、声明文件门禁、可选 `failureBlock` 任务判定阻塞、可选 `handoff` 交接说明与显式 `force` 审计。所有交互动作统一受当前有效执行位置守卫约束，结果仍由所属容器的既有事务提交并推进调度。区域内合法交互等待是正常的未结算状态，不会被容器当作失败项或中断轮次。
 
-本决策处于 `approved` 阶段，核心验证义务已登记至 [循环内交互式 Agent 核心用例](../../../../test-cases/desktop/core/workflow/scoped-interactive-agent-completion.md)，待 Desktop 实现与验收后转为 `implemented`。范围覆盖 Desktop 图校验与配置版本、共享执行位置准入、停靠/终态清理与竞态补偿、完成门禁与判定续修、跨进程重启恢复、局部调试/回滚/版本接管兼容、运行页投影与通知定位、编辑器/codec/transfer/mock 与中英文产品文档。Cloud 对等、嵌套容器、并行 `foreach`、批量确认、独立 judge 模型及 `end_turn` 模式下的任务判定不在本决策范围内，留待各自后续决策。
+本决策已转为 `implemented`，核心验证义务与当前直接证据维护于 [循环内交互式 Agent 核心用例](../../../../test-cases/desktop/core/workflow/scoped-interactive-agent-completion.md)。范围覆盖 Desktop 图校验与配置版本、共享执行位置准入、停靠/终态清理与竞态补偿、完成门禁与判定续修、跨进程重启恢复、局部调试/回滚/版本接管兼容、运行页投影与通知定位、编辑器/codec/transfer/mock 与中英文产品文档。Cloud 对等、嵌套容器、并行 `foreach`、批量确认、独立 judge 模型及 `end_turn` 模式下的任务判定不在本决策范围内，留待各自后续决策。
 
 ## 继承与修改
 
@@ -61,7 +61,7 @@ status: approved
      - **共享层 `active_execution_position`**：在 `effective_graph`（优先读取该尝试已生效的局部调试修订图，否则读取冻结图）与当前持久事实之上，验证：
        1. `workflow_runs` 为 `Running`、工作流未删除（只读归档拒绝写入）；
        2. 根级：处于 root scope、`iteration IS NULL`、无容器 owner；
-       3. `foreach`：处于 root scope、`parent_loop_node_run_id IS NULL`、节点为合法区域成员、`iteration IS NOT NULL` 且等于该区域尚未入账的当前 `MAX(iteration)`、存在匹配该尝试调试代次（`container_attempt`）的 `Running` owner；**推进类动作（建立/保留停靠、继续发送、完成确认与 `force`）还要求同项无有效未处理 `Failed` 成员**（已在途 `Running` 兄弟仍按既有规则自然排空结算）；**「停止当前回合」不要求同项无未处理 `Failed`**，仅复核运行未结束且仍是同一有效尝试（`nodeRunId`/`attemptId`、调试栅栏），停止后的回合结束仍按 D3.1 失效补偿结算为 `Cancelled` 并保全证据，避免注定丢弃的在途交互 Agent 继续写入共享工作树；
+       3. `foreach`：处于 root scope、`parent_loop_node_run_id IS NULL`、节点为合法区域成员、`iteration IS NOT NULL` 且等于该区域尚未入账的当前 `MAX(iteration)`、存在匹配该尝试调试代次（`container_attempt`）的 `Running` owner；**推进类动作（建立/保留停靠、继续发送、完成确认与 `force`）还要求同项无有效未处理 `Failed` 成员**（已在途 `Running` 兄弟仍按既有规则自然排空结算）；**「停止当前回合」不要求同项无未处理 `Failed`**，仅复核运行未结束、调试栅栏与当前活动尝试准入（细粒度按目标回合/attempt 绑定留待后续独立补齐），停止后的回合结束仍按 D3.1 失效补偿结算为 `Cancelled` 并保全证据，避免注定丢弃的在途交互 Agent 继续写入共享工作树；
        4. `while`：存在 `parent_loop_node_run_id`、`iteration IS NULL`、节点属于对应 Loop body、`scope.status == Running`、`state.exit` 为空、根作用域下对应父 Loop 行处于 `Running`。
      - **语义层**：
        - 自动任务阻塞准入（沿用既有语义）：`!interactive && failure_block_criteria.is_some()` + `BlockedTaskVerdict` + `BlockedTaskOutcome` + `active_execution_position`；
@@ -153,9 +153,9 @@ status: approved
 | 解析期拒绝历史 `while`（缺省或 `3..=8`）交互图 | 版本规则字面更短 | 破坏升级前本可解析的 `while` 交互草稿/冻结图，却不增加新版或旧版安全性 | 放弃 |
 | 允许 `foreach`（缺省或 `3..=8`）无 `failureBlock` 交互图 | 无实际历史兼容收益 | 削弱新能力单调版本门禁，增加 mock/transfer/外部消费方分叉风险 | 放弃 |
 
-## 验收义务与落地顺序
+## 验收义务与证据状态
 
-本 ADR 已转为 `approved`，正式核心测试用例已登记在 [循环内交互式 Agent 核心用例](../../../../test-cases/desktop/core/workflow/scoped-interactive-agent-completion.md)（并同步更新 [目录索引](../../../../test-cases/desktop/core/workflow/README.md) 以及 `stateless-recovery-and-hitl.md`、`interactive-agent-task-verdict-blocking.md` 的边界说明）。核心验证义务围绕以下 10 类风险展开：
+本 ADR 已转为 `implemented`，核心验证义务与直接证据（含剩余缺口）维护在 [循环内交互式 Agent 核心用例](../../../../test-cases/desktop/core/workflow/scoped-interactive-agent-completion.md)（并同步更新 [目录索引](../../../../test-cases/desktop/core/workflow/README.md)）。核心验证义务围绕以下 10 类风险展开：
 
 | 风险维度 | 必测义务摘要 |
 | --- | --- |
@@ -169,5 +169,3 @@ status: approved
 | 重启恢复 | 两容器稳定停靠保留位置、`Session`、回合、快照与绑定；重启后继续派发外层独立就绪分支与 `while` 同轮独立就绪节点且 `foreach` 保持现行波次边界；普通 `Running` 兄弟中断、缺失/损坏 `Session` 或快照、定时脚本等待、已提交 `loopExit` 清理恢复分别正确收口 |
 | 投影与通知 | 项/轮/总数/上限/Agent/精确 `nodeRunId`/blocker 可辨认；多兄弟独立入口；`AttentionRequired` 去重、隐私与过期点击回退只读历史或概览；历史会话只读 |
 | 调试与回滚 | 被撤回/接管行拒绝继续或完成；按生效修订图与共享工作树准入；前任证据保全、调试新建 `Session`、恢复不重开已结算项 |
-
-推荐实现顺序：先落地 `agentConfig.schemaVersion: 9` 与配置校验/编辑器/mock 对齐，再抽取共享 `active_execution_position` 并接入交互完成/续修/停靠失效补偿、同项失败与 `loopExit` 清理，随后扩展 `recovery.rs` 与 `loops_only_waiting` 启动恢复，最后完善运行页多待处理 UX、通知定位与双语文档。证据需来自真实 ACP/MCP 端到端测试、真实 SQLite 事务竞争测试、以及生产前端入口交互测试。

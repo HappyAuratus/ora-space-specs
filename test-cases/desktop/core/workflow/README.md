@@ -33,7 +33,7 @@ Agent 长任务的冻结配置及会话隔离见[静默策略决策](../../../..
 节点运行时重构、区域机制与第一个 foreach 迭代复合运行时均已实现并验证：引擎核心经运行时注册表
 分发，轮次与账本由持久化事实重算，编辑器通过显式复合区域入口维护成员图，运行视图按轮投影。
 while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行轮在重启时失败，显式 resume 重开第一轮。
-循环内自动 Agent 任务判定阻塞使用实际执行位置共享停靠、重试、恢复与结算；直接证据和未覆盖的组合场景见[区域内任务判定用例](scoped-agent-task-verdict-blocking.md)。循环内交互式 Agent（第二阶段）ADR 已转为 `approved`，核心验证义务见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)，待实现后回填证据。证据状态按各文件中的验证义务持续维护。
+循环内自动 Agent 任务判定阻塞使用实际执行位置共享停靠、重试、恢复与结算；直接证据和未覆盖的组合场景见[区域内任务判定用例](scoped-agent-task-verdict-blocking.md)。循环内交互式 Agent（第二阶段）ADR 已转为 `implemented`，核心验证义务与当前直接证据（含剩余缺口）见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)。证据状态按各文件中的验证义务持续维护。
 
 | 文件 | 覆盖的风险面 |
 | --- | --- |
