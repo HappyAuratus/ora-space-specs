@@ -23,6 +23,6 @@ CodeAgentCLI 并发追加截断标记修复与证据补齐由 [desktop#1112](htt
 `Partial` 的缺口见各证据栏说明（只读义务的显式观测范围、启动清扫失败时的告警与启动后读取行为无直接测试、生命周期与正常退出两行的 Desktop `RunEvent::Exit` → `NativeSessions::shutdown` 宿主退出接线无直接测试）。
 原 `Missing` 义务「适配器改写 id 且没有经核验的映射时，该 harness 一律拒绝恢复命令」已由 CodeAgentCLI 整 harness 失败关闭
 及其后端/e2e 断言覆盖（desktop#941，合并提交 `5ebe9f7d1ec9c836f0218181f759ee0c0a7a434e`，见用例「Binding ids equal native store ids for every registered harness」）。
-CodeAgentCLI 对应的官方插件 `official/ora-space.codeagent`（0.7.1）的 ACP id ↔ 存储 id 核验与映射登记待 circus#1967；
-适配器升级后仍须重跑真插件核验用于发现 id 不一致。登记经核验的 id 映射后，须用真实插件重跑创建/重启续聊核验，
+CodeAgentCLI 对应的官方插件 `official/ora-space.codeagent`（0.7.1）的 ACP id ↔ 存储 id 映射未核验，`codeagentcli` 维持整 harness 失败关闭、不登记映射；
+适配器升级后仍须重跑真插件核验用于发现 id 不一致。若将来完成核验并登记 id 映射，须用真实插件重跑创建/重启续聊核验，
 并直接调用后端验证 Ora 自建会话的恢复命令被拒绝、符合恢复条件的外部会话仍可生成命令。

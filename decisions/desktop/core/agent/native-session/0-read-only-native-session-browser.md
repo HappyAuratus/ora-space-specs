@@ -101,8 +101,8 @@ CodeAgentCLI 纳入由 [desktop#941](https://github.com/ora-space/desktop/pull/9
   因此「最新在前」的列表里它们排最后，条数上限触发时最先被丢弃；转录条目同样按归一化时刻排序，缺失与不可解析时间戳固定在其前导类内、不破坏顺序；附属子代理转录按来源合并展示，并跳过压缩/记忆类内部旁路产物。
 - **追加写 JSONL（CodeAgentCLI）**：数据目录按 `CODEAGENT3_CONFIG_DIR` 优先、否则 `~/.cac` 解析，其下
   `projects/<转义 cwd>/<session-uuid>.jsonl`；`CODEAGENT3_CONFIG_DIR` 下的存储根究竟是 `projects` 还是
-  `.cac/projects` 尚未实测（环境变量存在已由 `codeagent --help` 证实，重定向语义按「未验证」边界保留，
-  由 circus#1967 顺带实测），沿用 CLI 文档优先级。目录名是工作目录的有损转义（`[^a-zA-Z0-9]` → `-`），
+  `.cac/projects` 尚未实测（环境变量存在已由 `codeagent --help` 证实，重定向语义按「未验证」边界保留），
+  沿用 CLI 文档优先级。目录名是工作目录的有损转义（`[^a-zA-Z0-9]` → `-`），
   不解码，权威 `cwd` 取自记录本身；`file-history-snapshot` 记录含文件备份、可能很大，不得深读。
   同一 `message.id` 的流式块合并为一条转录条目；用量取每个 `message.id` 最后一个带 `usage` 对象的块。
   真机首块用量全 0，后续有效计数即使下降也覆盖前值，缺失或非对象的 `usage` 不擦除计数；无 `id` 的行逐行累计；`_cac_modelId`（完整别名）优先于
@@ -231,7 +231,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
   0.7.1）在部门托管模式把 `CODEAGENT3_CONFIG_DIR` 指向插件数据目录下的 `managed-cac`，非托管安装不设该变量、
   把 Ora 自建会话写进 `~/.cac/projects`；其 ACP 会话 id 与存储文件 id 的等价性尚未真机核验（核验时还要
   确认 Ora 记录的完整 `agent_ref` 是 `official/ora-space.codeagent` 还是前端夹具里的
-  `ora-space.codeagentcli`），当前不登记映射，按下方整 harness 失败关闭；核验与登记由 circus#1967 承接。
+  `ora-space.codeagentcli`），当前不登记映射，按下方整 harness 失败关闭，直到核验完成并登记映射。
   「不映射任何 harness」也是一种登记，但必须附核验证据（证明其存储与任一已支持 harness 无关）；没有证据的
   `agent_ref` 不登记，按未登记处理。当前登记表只有上述两个映射，没有「不映射任何 harness」的条目；未登记的
   `agent_ref` 按下方「按 id 收窄的失败关闭」处理。
@@ -245,7 +245,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
   - `codeagentcli`：官方 CodeAgent 插件（`official/ora-space.codeagent`，0.7.1）在非托管安装下会把 Ora
     自建会话写进浏览器读取的 `~/.cac/projects`；其 ACP 端记录的会话 id 与存储文件名的等价关系尚未用真实
     插件核验（插件 README 的 simulate 输出显示 `ses_…` 形态 id，可能与存储文件名不同），因此当前不登记
-    映射，按下方「前提不成立时失败关闭」整 harness 失败关闭，待 circus#1967 真机核验后登记。
+    映射，按下方「前提不成立时失败关闭」整 harness 失败关闭，直到核验完成并登记映射。
   - `pi`：尚无 Ora 适配插件，不存在写入其存储的绑定，映射为空，会话均按 external 处理。
   核验义务：用真实插件经 Ora 创建会话并完成一轮对话，再经 Desktop 重启 → load/resume → 再对话一轮，核对
   原生存储里始终是 id 等于绑定 `agent_session_id` 的同一会话（续聊不另开新会话），并记录插件、适配器与 CLI
@@ -253,7 +253,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 - **前提不成立时失败关闭**：已有 Ora 适配插件的 harness，其 id 等价前提未核验或不成立（如适配器升级
   引入 id 改写）时，要么为该完整 `agent_ref` 登记经核验的 id 映射，要么该 harness 一律拒绝生成恢复
   命令（失败关闭）；不得按「没匹配到」当作「不属于 Ora」放行。适配器升级后须重跑真插件核验。
-  `codeagentcli` 当前适用本条：在 circus#1967 用真实官方插件核验并登记 ACP↔存储 id 映射之前，不能证明
+  `codeagentcli` 当前适用本条：在完成真实官方插件的 ACP↔存储 id 映射核验并登记之前，不能证明
   为 `ora` 的行一律标 `origin: "unknown"`（绝不 `external`，与归属投影是否完整、是否有其他 owned 会话
   无关）；后端在读取存储之前就一律拒绝为该 harness 生成恢复命令（缺失的 id 也返回 `invalid_request`，
   不是 `not_found`），`codeagent --sessions <id>` 的渲染片段只保留在渲染层。核验后若 id 等价或登记经核验
@@ -350,8 +350,8 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
    `cost-state` / `image` 记录、`agent-acompact-*` / `agent-asession_memory-*` 排除前缀、嵌套子代理
    （`.meta.json` 中 `nestedAgentDepth > 0`）、非 Windows 平台、含空格或中文路径的转义样例；
    `CODEAGENT3_CONFIG_DIR` 下的存储根是 `projects` 还是 `.cac/projects` 尚未实测（环境变量存在已由
-   `codeagent --help` 证实），按未验证边界保留并由 circus#1967 顺带实测。D5 归属映射（`official/ora-space.codeagent`
-   ACP id ↔ 存储 id）待 circus#1967 真机核验并登记后放开；子代理展示标签优先 `.meta.json` 的 `description`、
+   `codeagent --help` 证实），按未验证边界保留。D5 归属映射（`official/ora-space.codeagent`
+   ACP id ↔ 存储 id）未核验，`codeagentcli` 维持整 harness 失败关闭、不登记映射；子代理展示标签优先 `.meta.json` 的 `description`、
    缺失/损坏/空白/超大/符号链接回退文件 stem 已由 circus#1966 交付（desktop#1015，合并提交
    `d7219afe512eea94786508c902fce720abb61daa`；分组保持文件 stem）。
 3. **超大历史库的可读性损失**：D6 的硬上限意味着极老或极大的历史在浏览器中不完整（列表截断、转录只有
@@ -360,8 +360,8 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 4. **适配器 id 行为漂移**：D5 的匹配前提依赖适配器版本行为（已核验版本：`official/ora-space.claude` 0.4.18 捆绑
    claude-agent-acp 0.113.0 / Claude Code CLI 2.1.331，`official/ora-space.opencode` 0.7.0-opencode2.1 捆绑
    OpenCode CLI 2.0.32；CodeAgentCLI 对应的官方插件 `official/ora-space.codeagent` 0.7.1 的 ACP id ↔ 存储 id
-   等价性尚未核验，`codeagentcli` 当前整 harness 失败关闭，待 circus#1967 用真实插件核验后登记映射或维持
-   关闭）。适配器升级须重跑核心用例的真插件核验；前提不成立时按 D5 失败关闭，不得静默放行恢复命令。
+   等价性尚未核验，`codeagentcli` 维持整 harness 失败关闭、不登记映射）。
+   适配器升级须重跑核心用例的真插件核验；前提不成立时按 D5 失败关闭，不得静默放行恢复命令。
 5. **读取层加固已交付，剩余项各有承接**：界面项已由 circus#1737 交付（desktop#929，合并提交 `573afaef`）：截断
    文案按原因区分并点名受影响的 Agent、恢复命令按需获取与拒绝原因可见、存储异常横幅与 typed 错误文案、分页
    代际标记与刷新重置、Diff 与工具输出上限、头部统计口径。读取层加固已由 circus#1736 交付（运行
