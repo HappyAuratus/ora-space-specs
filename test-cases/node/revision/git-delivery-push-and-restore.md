@@ -60,11 +60,11 @@ D3，不变量 4。
 
 ## Push Failures Are Classified And Retried Within Bounds
 
-- 风险：`403` 或 ref 被拒被反复重试，延长沙盒占用；不可达被判永久失败；单次推送无时限，越过 Cloud 的放弃窗口。
-- 前置状态：可注入应答的 Git Server 替身。
-- 触发：`401`、`403`、其他 `4xx`；ref 已存在或 `pre-receive` 拒绝；`5xx`、`429`、连接失败、低速中止、单次时限到期、无法识别的错误。
-- 必须成立：前两类不重试，以 `push_rejected` 失败；其余共 3 次尝试、间隔 5 秒与 30 秒，耗尽以 `push_failed` 失败；每次尝试 30 分钟时限，并在一分钟低于 1 KiB/s 时中止。
-- 禁止结果：`403` 被重试；尝试次数超过 3。
+- 风险：`403` 或 ref 被拒被反复重试，延长沙盒占用；不可达被判永久失败；推送中途 helper 管道停止产出时一直挂到单次时限，长时间占用沙盒且没有可观察结果；单次推送无时限，越过 Cloud 的放弃窗口。
+- 前置状态：可注入应答的 Git Server 替身；真实 Git 客户端与真实 TLS 下的生产 runner。
+- 触发：`401`、`403`、其他 `4xx`；ref 已存在或 `pre-receive` 拒绝；`5xx`、`429`、连接失败、低速中止、单次时限到期、推送开始后 stdout/stderr 连续 60 秒无输出（helper 冻结或管道停止产出）、无法识别的错误。
+- 必须成立：前两类不重试，以 `push_rejected` 失败；其余共 3 次尝试、间隔 5 秒与 30 秒，耗尽以 `push_failed` 失败；每次尝试 30 分钟时限，并在一分钟低于 1 KiB/s 时中止；推送以 `--progress` 运行，连续 60 秒没有输出时该次尝试按超时中止，回收整个 Git 进程组并沿用同一重试与失败码，有持续输出时不误杀。
+- 禁止结果：`403` 被重试；尝试次数超过 3；停滞的尝试等到单次 30 分钟时限才结束；停滞或失败后留下悬挂的 Git 进程组或 attempt 锁。
 
 ### 验证义务与证据
 
@@ -72,7 +72,10 @@ D3，不变量 4。
 |---|---|---|
 | `401`、`403`、ref 已被占用只尝试一次并以 `push_rejected` 失败；`503` 共 3 次后 `push_failed` | desktop `apps/ora-node/src/revision/tests/push.rs` `refused_and_unreachable_pushes_fail_with_their_codes`；`apps/ora-node/src/git_server/tests.rs` `denied_requests_fail_at_once_and_unavailable_ones_are_retried` | Covered |
 | 其他 `4xx`、`429`、DNS、无法识别的输出与 `pre-receive` 拒绝的分类 | desktop `apps/ora-node/src/git_server/outcome.rs` `failures_follow_the_status_and_ref_answers`、`porcelain_lines_name_the_fate_of_the_destination` | Covered |
-| 间隔 5 秒与 30 秒、单次 30 分钟时限、低速中止 | 只有常量与命令行参数，测试以零间隔运行，没有断言实际间隔、单次时限到期或低速中止的用例 | Partial |
+| 间隔 5 秒与 30 秒、单次 30 分钟时限、低速中止、生产 60 秒停滞窗口、推送以 `--progress` 运行 | 只有常量与命令行参数；测试以零间隔运行并把停滞窗口缩短为 300 或 500 毫秒，没有断言实际间隔、单次时限到期、低速中止、生产 60 秒阈值或 `--progress` 的用例 | Partial |
+| 推送无输出达到停滞窗口时按窗口有界失败：每次尝试都在窗口内结束，三次尝试后 `push_failed` 且不创建交付 ref；只停滞一次时重试后交付成功 | desktop `apps/ora-node/src/revision/tests/push.rs` `a_stalled_push_is_bounded_and_its_retry_delivers`、`a_push_stalled_on_every_attempt_fails_as_push_failed`；`crates/gitlancer/src/exec/runner.rs` `kills_a_command_that_stops_producing_output`、`output_progress_keeps_a_command_past_its_stall_limit` | Covered |
+| 生产 `AsNode<DirectGit>` runner 在停滞窗口回收整个 Git 进程树并释放 attempt 锁；首次停滞重试后交付成功；有输出时不被误杀；`PushFailed` 写入执行终态与唯一 `RevisionResult` 事件 | desktop `apps/ora-node/src/revision/tests/push.rs` `the_node_runner_bounds_a_stalled_push_and_leaves_no_process_tree`、`the_node_runner_delivers_a_retry_after_a_stalled_attempt`；`apps/ora-node/src/managed/exec_tests.rs` `a_stalled_command_ends_the_group_before_its_deadline`、`progress_output_keeps_a_command_past_its_stall_limit`；`apps/ora-node/src/service/revisions.rs` `a_push_failure_is_persisted_as_the_execution_record_and_terminal_event` | Covered |
+| 包已发出后服务端不应答或 helper 进程被冻结时仍有界失败 | desktop `apps/ora-node/src/revision/tests/push.rs` `the_node_runner_bounds_a_stalled_push_and_leaves_no_process_tree` 只在推送前的 `info/refs` 请求处停滞；没有包已发出后服务端不应答、或 helper 进程被冻结的用例 | Partial |
 
 ### 决策依据
 

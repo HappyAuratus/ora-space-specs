@@ -7,10 +7,11 @@ status: implemented
 Node 交付时仍按根决策生成内部快照与本地 `refs/ora/revisions/<runId>`，但不再生成 bundle：无论有没有改动，都把最终提交
 推送到交付输入给出的 Git Server 仓库与 `refs/ora/deliveries/<deliveryWorkId>`，再尝试把同一提交快进到本 Workspace 的分支
 `workspaceRef`，最后照旧上传会话 JSONL。交付 ref 被拒不重试，以 `push_rejected` 失败；Git Server 不可用有限次重试，耗尽以
-`push_failed` 失败；每次推送尝试有 30 分钟时限与低速中止。Workspace 分支的快进只是附带效果，任何失败都只记日志，不影响
-交付结果。续作恢复前序 Revision 时，Node 从 Git Server 拉取会话输入给出的前序交付 ref，把 Workspace 本地分支移到前序最终
-提交；不申请下载授权、不下载 bundle、不访问任何外部仓库。所有带 git-access 证书的 Git 命令都以 Node 身份在 Node 私有的
-传输仓库中执行，只把 checkout 的对象当数据借用，从不读取 checkout 的仓库配置。Node 在 Cloud 模式下必须配置 `git_access`。
+`push_failed` 失败；每次推送尝试有 30 分钟时限，并在低速或连续 60 秒无输出时中止。Workspace 分支的快进只是附带效果，任何
+失败都只记日志，不影响交付结果。续作恢复前序 Revision 时，Node 从 Git Server 拉取会话输入给出的前序交付 ref，把 Workspace
+本地分支移到前序最终提交；不申请下载授权、不下载 bundle、不访问任何外部仓库。所有带 git-access 证书的 Git 命令都以 Node
+身份在 Node 私有的传输仓库中执行，只把 checkout 的对象当数据借用，从不读取 checkout 的仓库配置。Node 在 Cloud 模式下必须
+配置 `git_access`。
 
 本 ADR 为 `implemented`：正文按 desktop 的最终实现同步，与已批准表述不同或定得更精确之处集中在“实际决策与偏离”一节。
 核心测试用例见[内部线用例](../../../test-cases/node/revision/git-delivery-push-and-restore.md)。本文继承
@@ -141,12 +142,18 @@ bundle”的一跳引用，Cloud 对两种结果做同一种核验。代价是�
 | --- | --- | --- |
 | HTTP `401`、`403` 或 `429` 以外的其他 `4xx` | Git 报告服务端返回的状态码 | 不重试，`failed{push_rejected}` |
 | ref 更新被拒（`pre-receive` 拒绝、ref 已存在、远端没有该 ref） | `--porcelain` 输出中该 ref 以 `!` 标记，或 Git 报告找不到远端 ref | 不重试，`failed{push_rejected}` |
-| HTTP `5xx`、`429`、连接失败、DNS、TLS 握手失败、低速中止、单次时限到期、无法识别的错误 | 其余情况 | 重试；共 3 次尝试，间隔 5 秒、30 秒；耗尽后 `failed{push_failed}` |
+| HTTP `5xx`、`429`、连接失败、DNS、TLS 握手失败、低速中止、单次时限到期、连续 60 秒无输出、无法识别的错误 | 其余情况 | 重试；共 3 次尝试，间隔 5 秒、30 秒；耗尽后 `failed{push_failed}` |
 | 本地准备失败（传输仓库无法建立、最终提交不在 checkout 中） | Node 自身 | `failed{snapshot_failed}` 或 `failed{checkout_unavailable}` |
 
-- 交付的每次推送尝试时限 30 分钟，与 clone 配置的 `network_timeout_ms` 无关；另以每分钟低于 1 KiB/s 时中止。最坏情况 3 次
-  尝试加退避约 91 分钟，小于 IssueRun 根决策 D5 的交付放弃窗口（默认 2 小时，从第一个交付工作项创建时计），所以推送不会
-  在 Cloud 已放弃之后仍长时间占用沙盒。
+- 交付的每次推送尝试时限 30 分钟，与 clone 配置的 `network_timeout_ms` 无关；另以每分钟低于 1 KiB/s 时中止。交付推送以
+  `--progress` 运行并带 60 秒无输出看门狗：stdout/stderr 连续 60 秒没有任何输出即按该次尝试超时处理，回收整个 Git 进程组，
+  归入可重试的 Git Server 不可用（耗尽后 `failed{push_failed}`）；任一流每产生一个输出块都重新计时。该窗口与
+  `http.lowSpeedTime=60` 对齐，覆盖 helper 管道停止产出、传输层速度判据收不到数据的停滞。看门狗只用于交付推送（交付 ref
+  与随后的 Workspace 分支快进）；fetch、`remote_refs`、`ora-git`、clone 与恢复不启用。已知代价：Git 压缩大文件时可能
+  长时间没有输出，极端情况下会被看门狗判为停滞并重试。
+- 最坏情况（按单个 ref 计）：每次尝试持续有输出但推不完时，3 次尝试加退避约 91 分钟；完全没有输出时三次尝试加退避约
+  215 秒，两者均另计进程清理时间，都小于 IssueRun 根决策 D5 的交付放弃窗口（默认 2 小时，从第一个交付工作项创建时
+  起算）。交付 ref 与随后的 Workspace 分支快进各自计时与重试，整次交付可用到两段预算。
 - Workspace 分支的快进沿用同一分类、重试与时限，但所有失败都只记日志（D2）。
 - JSONL 上传规则不变（根 D4）：授权缺失时 `UploadGrantNeeded` 等待，单对象 3 次失败为 `failed{upload_failed}`。
 
@@ -251,6 +258,9 @@ Node 协议的消息拒绝未知字段，新旧 Node 与 Controller 不能混用
   决策修改。
 - **祖先检查无法运行时不提示（D5 第 6 步）。** 已批准表述没有覆盖这一情况；实现记日志并按“不提示”处理，不让一次本地
   检查故障让已成功的恢复失败。
+- **60 秒无输出看门狗是批准后新增的时限（D4）。** 已批准表述只有每次推送尝试的 30 分钟时限与低速中止；helper 管道停止
+  产出时传输层收不到数据，低速中止不起作用，只能等满单次时限。实现增加 `--progress` 与 60 秒无输出看门狗，连续 60 秒
+  没有输出即按该次尝试超时处理并回收整个 Git 进程组。失败分类、重试次数与总时长上界没有改变。
 
 ## 不变量
 
