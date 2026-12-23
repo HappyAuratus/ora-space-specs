@@ -20,6 +20,7 @@ CodeAgentCLI 于 2026-12-14 在 CodeAgentCLI `1.2615.02.05`（Windows）真机�
 第 1 轮审查遗留契约与文案项由 [desktop#1040](https://github.com/ora-space/desktop/pull/1040) 交付（合并提交 `4600b62d`，circus#1932），
 第 2 轮读取遗留由 [desktop#1039](https://github.com/ora-space/desktop/pull/1039) 交付（合并提交 `d3089569`，circus#1939），
 CodeAgentCLI 纳入由 [desktop#941](https://github.com/ora-space/desktop/pull/941) 交付（合并提交 `5ebe9f7d1ec9c836f0218181f759ee0c0a7a434e`，circus#1726 / #1960），
+5 项 Partial 证据补齐为 `Covered`、1 项只读扫描 `Partial` 补充证据，以及 CodeAgentCLI 并发追加截断标记修复由 [desktop#1112](https://github.com/ora-space/desktop/pull/1112) 交付（合并提交 `6f8d637a71f5b57a15eda8dca678c8a9b79aab7c`），
 核心测试用例按最终实现登记证据。本决策与
 [Ora 会话身份与诊断根决策](../session/0-session-identity-bindings-and-diagnostics.md) 正交：
 前者管理 Ora 自身创建和维护的 `Ora Session` 与 ACP 绑定历史，本决策仅覆盖本机第三方 Agent 私有存储的
@@ -286,7 +287,7 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
 | 资源 | 上限 | 超限降级 |
 |---|---|---|
 | 单 harness 列表条数 | 2000 条，按最近活动倒序保留最新 | 丢弃更旧条目；描述符 `truncationReason: "session_cap"`，`sessionCount` 为实际返回条数；同一次查询同时耗尽扫描预算时只上报 `scan_budget`（扫描预算优先于条数上限）；界面点名受影响的 Agent 并指引用原 Agent CLI 查看更早会话，不承诺在 Ora 内搜索能找回被丢弃条目 |
-| 单个 JSONL 文件的转录读取字节数 | 64 MiB；打开时已超限则取文件末尾窗口，从窗口内第一个完整行起读 | 按打开窗口时计算的剩余预算封顶。打开时超限会省略窗口之前的记录并报告 `truncated: true`；读取中耗尽预算时，超出预算的末端记录也不会返回。Claude Code 与 Pi 的转录在读取中途增长越过预算时保守报告 `truncated: true`；CodeAgentCLI 的转录截断标记取自打开时的文件大小，读取途中增长越过余量时可能省略记录却仍返回 `truncated: false`（已知边界，见核心用例）。界面提示转录仅包含部分历史。Pi 根据实际读到的树确定活跃叶子 id。在单文件 64 MiB 尾窗基础上，Claude Code 与 CodeAgentCLI 的多文件会话另受[有界转录预算、缓存与快照复用](20261216-transcript-budget-cache-and-snapshot-reuse.md) D1 的 128 MiB 会话总预算约束：主文件固定优先（至多 64 MiB），子代理按源文件 mtime 从新到旧纳入，预算耗尽只整份丢弃更旧的子代理并标 `truncated: true`，mtime 最新的超大子代理只截尾部窗口。 |
+| 单个 JSONL 文件的转录读取字节数 | 64 MiB；打开时已超限则取文件末尾窗口，从窗口内第一个完整行起读 | 按打开窗口时计算的剩余预算封顶。打开时超限会省略窗口之前的记录并报告 `truncated: true`；读取中耗尽预算时，超出预算的末端记录也不会返回。Claude Code、Pi 与 CodeAgentCLI 的转录在读取中途增长越过预算时保守报告 `truncated: true`；以完整行结尾恰好到达文件末尾、用尽预算且确认没有未读字节时不标截断（末行无换行符的末尾半行恰好填满预算仍标截断）。界面提示转录仅包含部分历史。Pi 根据实际读到的树确定活跃叶子 id。在单文件 64 MiB 尾窗基础上，Claude Code 与 CodeAgentCLI 的多文件会话另受[有界转录预算、缓存与快照复用](20261216-transcript-budget-cache-and-snapshot-reuse.md) D1 的 128 MiB 会话总预算约束：主文件固定优先（至多 64 MiB），子代理按源文件 mtime 从新到旧纳入，预算耗尽只整份丢弃更旧的子代理并标 `truncated: true`，mtime 最新的超大子代理只截尾部窗口。 |
 | SQLite 快照复制大小 | 主库 + WAL 合计 256 MiB | 不复制、不打开原库；该 harness 列表状态 `read_failed`，转录读取报同类错误；其余 harness 不受影响 |
 | 单页转录条数 | 500 条（默认 200） | 请求超过上限直接拒绝（invalid request） |
 | 单个 JSONL 会话文件的列表元数据扫描 | 8 MiB，取文件头、尾各 4 MiB 窗口（均从完整行边界起读）；尾窗起点恰在行首时不跳过该行，尾窗丢弃的前导碎片计入该文件预算 | 标题、首条输入取头窗口，最近活动时间取尾窗口。Claude Code 的创建时间取头窗口，读不到时保持未知；`cwd` 取扫描遇到的第一个非空值，头窗没有时回退到尾窗。Claude Code 的窗口化文件以文件名作 id，`cwd` 未读到则为空；窗口内未解析到完整 JSON 对象，或只读到带字符串 `type` 的 bookkeeping 记录时，保留兜底行；读到完整对象、没有会话信号且没有字符串 `type` 时，按非会话文件跳过。Pi 从已扫描记录中取首个时间戳作为创建时间，头窗没有时可取自尾窗；`cwd` 和权威 id 分别取头窗会话头中的首个非空值，缺少可用头部 id 时沿用文件名推导的 id。CodeAgentCLI 的标题、首条输入（含无标记 user 文本与 `last-prompt` 回退）只取头窗口，尾窗不命名行；`cwd` 与 Claude Code 一样取扫描遇到的第一个非空值，头窗没有时回退到尾窗；预算内完整扫描从每一行取身份（不设固定行数截断）；窗口化文件即使两窗都缺 `cwd` 与创建时间也保留行（文件名 id、`statsTruncated: true`），跨窗口用量只从到达 EOF 的尾窗累计，头窗与预算停扫只登记消息 id 不收集用量。窗口化文件标 `statsTruncated: true`；`cwd` 为空时拒绝生成恢复命令，并在拒绝理由中区分「截断导致目录未知」与「记录确实没有工作目录」，两者都失败关闭；完整扫描的精确性在同一遍读取里由读取器的停止原因（到达 EOF 与预算耗尽）判定，预算恰好用完也保守按下界处理（`statsTruncated: true` 并丢弃临时用量），不做预算外探针读取，8 MiB 文件的摘要读取不超过 8 MiB；尾窗起始碎片的跳过限定在窗口与预算内（所有 JSONL harness 适用），碎片跳过耗尽整个窗口仍未遇到换行即视为 EOF；跨窗口的消息计数与用量只记为下界，契约显式标记（如 `statsTruncated: true`），界面显示「至少」；不得为列表整文件流式读完 |
@@ -296,15 +297,14 @@ Desktop 本机启动的 Claude Code、OpenCode 不隔离其数据目录，Ora Se
   缓冲分配按剩余预算严格封顶，不越过预算读完跨界整行；尾窗口起点恰在行首时不跳过该完整行；尾窗丢弃的前导
   碎片字节计入单文件预算；尾窗起始碎片的跳过限定在窗口与预算内（所有 JSONL harness，包括 CodeAgentCLI），
   碎片跳过耗尽整个窗口仍未遇到换行即视为 EOF，不再把并发追加的半行当作记录。Claude Code、Pi 与
-  CodeAgentCLI 读取时按剩余预算封顶，不再返回超出预算的末端记录。Claude Code 与 Pi 的转录在读取中途
-  增长越过预算时报告截断；CodeAgentCLI 的转录截断标记取自打开时的文件大小，读取途中增长越过余量时可能
-  省略记录却仍返回 `truncated: false`（已知边界，见核心用例）。完整扫描的精确性在同一遍读取里由读取器的停止原因（到达 EOF 与
+  CodeAgentCLI 读取时按剩余预算封顶，不再返回超出预算的末端记录。Claude Code、Pi 与 CodeAgentCLI 的
+  转录在读取中途增长越过预算时保守报告 `truncated: true`；以完整行结尾恰好到达文件末尾、用尽预算且确认没有未读字节时不标截断（末行无换行符的末尾半行恰好填满预算仍标截断）。完整扫描的精确性在同一遍读取里由读取器的停止原因（到达 EOF 与
   预算耗尽）判定，预算恰好用完也保守按下界处理（`statsTruncated: true` 并丢弃临时用量），不做预算外探针
   读取；8 MiB 文件的摘要读取不超过 8 MiB。已知未钉住的并发计费变异见风险第 5 条与 circus#1939 第 11 项。
   OpenCode 的列表是快照内 SQL 查询，受 256 MiB 快照上限约束，不流式读原库文件。
 - 界面根据响应中的状态显示降级提示：列表截断反映在描述符的 `truncationReason` 上（`none` 表示未截断；
   条数上限与扫描预算耗尽分别标记，两者同时触发时只上报 `scan_budget`），转录截断按上表规则通过 `truncated`
-  上报（CodeAgentCLI 转录并发追加的 `truncated: false` 例外见上表，界面不会显示提示），列表统计的下界标记
+  上报（各 harness 一致，界面按响应显示提示），列表统计的下界标记
   反映在条目上，均有界面提示；提示不暗示客户端搜索或筛选能找回被丢弃的条目。
 - 上限数值属于本决策的契约；调整上限需要修订本 ADR，不允许实现私自放宽。
 
