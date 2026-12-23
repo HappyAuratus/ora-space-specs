@@ -32,7 +32,7 @@ status: proposed
    - `foreach` 与 `while` 外层区域成员均允许配置 `interactive: true`：
      - 未启用 `failureBlock` 时，允许 `completionSignal: "agent"` 与既有默认/显式 `completionSignal: "end_turn"`，完成契约分别沿用外层 `agent` 与 `end_turn` 策略。
      - 启用 `failureBlock: { criteria }`（去首尾空白后 1–4000 字符、拒绝未知字段）时，**必须**显式配置 `completionSignal: "agent"`；`end_turn` 或缺省均拒绝。
-     - `autoAcceptAgentCompletion: true` 仅在 `interactive: true && completionSignal: "agent"` 下生效（行为同 D3）。这是编辑器与新写入的归一化约束；解析期保留现行布尔类型校验，兼容非交互或 `end_turn` 下携带该字段的历史图（缺省或 `3..=8`），运行时按既有策略视为不适用。
+     - `autoAcceptAgentCompletion: true` 仅在 `interactive: true && completionSignal: "agent"` 下生效（行为同 D3）；编辑器与新写入归一化为仅在 `interactive: true && completionSignal: "agent"` 时写入该字段。解析期保留既有布尔类型校验及字段出现时 `schemaVersion >= 4` 的门槛，继续兼容非交互或 `end_turn` 下携带该字段的合法历史图（`4..=8`），运行时按既有策略视为不适用。
      - `handoff: true` 与 `completion.files` 可与上述配置正交组合。
    - 编辑器在 `foreach`/`while` 区域内取消对 `interactive` 的禁用，并允许开启 `failureBlock`；在 `end_turn` 节点开启 `failureBlock` 时自动切为 `"agent"` 并显式提示，关闭 `failureBlock` 只移除该字段、保留 `"agent"`。界面同时提示串行人工介入成本以及 `failureBlock`/完成信号依赖宿主 HTTP MCP 能力。
 
@@ -159,7 +159,7 @@ status: proposed
 
 | 风险维度 | 必测义务摘要 |
 | --- | --- |
-| 配置与版本兼容 | `foreach`/`while` 启用 `interactive`（含 `end_turn`/`agent` 与 `failureBlock` 组合）、`autoAcceptAgentCompletion` 编辑器归一化与历史图解析兼容、`v9` 版本门禁、`foreach` 缺省/`3..=8` 拒绝、历史 `while`（缺省或 `3..=8`）兼容、旧端 `v8` 拒绝与降级启动失败关闭、codec/transfer/mock 一致性、无新增 DB 迁移 |
+| 配置与版本兼容 | `foreach`/`while` 启用 `interactive`（含 `end_turn`/`agent` 与 `failureBlock` 组合）、`autoAcceptAgentCompletion` 编辑器归一化（仅 `interactive && agent` 写入）与历史图解析兼容（保留布尔校验及字段出现时 `schemaVersion >= 4` 门槛，兼容 `4..=8` 非交互/`end_turn` 历史图）、`v9` 版本门禁、`foreach` 缺省/`3..=8` 拒绝、历史 `while`（缺省或 `3..=8`）兼容、旧端 `v8` 拒绝与降级启动失败关闭、codec/transfer/mock 一致性、无新增 DB 迁移 |
 | `foreach` 位置与事务 | 连续多项真实会话隔离、已完成前缀与 `item`/`index` 保留、等待不触发 `fail`/`continue`、不提前写入下游/账本、完成后按原作用域推进且仅记账一次 |
 | `while` 位置与事务 | 活动轮 `Session` 与 `scope_id` 绑定、`feedback`/`until`/上限/`outputs` 仅在本轮合法完成后计算、下一轮独立、旧 `roundIndex` 或旧 `scope_id` 操作拒绝 |
 | 完成门禁与判定 | 两类容器各自覆盖通过、失败、缺失、无信号、异常回合、声明文件修改/不可读过期、首轮与信号确认不可消除判定 blocker、自动接受被拒保留等待并提醒一次 |
