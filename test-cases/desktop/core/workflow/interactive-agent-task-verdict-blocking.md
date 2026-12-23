@@ -46,7 +46,7 @@
 
 ### 决策依据
 
-[交互式 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261221-interactive-agent-task-verdict-blocking.md) D1、不变量 1、2、10。
+[交互式 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261221-interactive-agent-task-verdict-blocking.md) D1、不变量 1、2、10。`foreach`/`while` 容器内交互式 Agent 及其 `failureBlock` 已由后续[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)（`v9`、`approved`）承接，核心验证义务见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)；本用例保持 v7 根级交互门禁的既有边界。
 
 ## Composable Host Capability Set And Isolated Verdict Endpoints
 

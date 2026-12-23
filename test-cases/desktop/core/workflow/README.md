@@ -17,7 +17,8 @@ Agent 长任务的冻结配置及会话隔离见[静默策略决策](../../../..
 
 自动重试后的交付窗口与后继调度见[最终尝试产出决策](../../../../decisions/desktop/core/workflow/20261118-interactive-retry-output.md)。
 自动 Agent 节点的自然语言判定阻塞、独立宿主 MCP 工具、复用停靠与原语重试见[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)；
-交互式 Agent 节点的任务判定阻塞、可组合宿主能力与产出物过期复核见[交互式 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261221-interactive-agent-task-verdict-blocking.md)。
+交互式 Agent 节点的任务判定阻塞、可组合宿主能力与产出物过期复核见[交互式 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261221-interactive-agent-task-verdict-blocking.md)；
+循环内交互式 Agent 的配置版本门禁、共享执行位置准入、同会话续修、容器结算与跨重启恢复见[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)。
 工作流删除的活跃门禁、历史终态运行只读归档与孤儿快照同事务回收见[Desktop 工作流删除与历史运行解耦决策](../../../../decisions/desktop/core/workflow/20261217-workflow-delete-read-only-run-archive.md)。
 
 ## 阅读与维护规则
@@ -32,7 +33,7 @@ Agent 长任务的冻结配置及会话隔离见[静默策略决策](../../../..
 节点运行时重构、区域机制与第一个 foreach 迭代复合运行时均已实现并验证：引擎核心经运行时注册表
 分发，轮次与账本由持久化事实重算，编辑器通过显式复合区域入口维护成员图，运行视图按轮投影。
 while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行轮在重启时失败，显式 resume 重开第一轮。
-循环内自动 Agent 任务判定阻塞使用实际执行位置共享停靠、重试、恢复与结算；直接证据和未覆盖的组合场景见[区域内任务判定用例](scoped-agent-task-verdict-blocking.md)。证据状态按各文件中的验证义务持续维护。
+循环内自动 Agent 任务判定阻塞使用实际执行位置共享停靠、重试、恢复与结算；直接证据和未覆盖的组合场景见[区域内任务判定用例](scoped-agent-task-verdict-blocking.md)。循环内交互式 Agent（第二阶段）ADR 已转为 `approved`，核心验证义务见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)，待实现后回填证据。证据状态按各文件中的验证义务持续维护。
 
 | 文件 | 覆盖的风险面 |
 | --- | --- |
@@ -61,6 +62,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [agent-task-verdict-blocking.md](agent-task-verdict-blocking.md) | 自动 Agent 节点 `failureBlock` 校验与递增版本门禁、仅运行期宿主判定工具与 token 封存、Fail-Closed 阻塞状态机、回滚链文件变更汇总与原语重试、`force` 放行与 `Pending` 交互隔离、重启/局部调试与阻塞通知投影 |
 | [interactive-agent-task-verdict-blocking.md](interactive-agent-task-verdict-blocking.md) | 交互式 Agent 节点 `failureBlock` 校验与 v7 版本次序、三成员可组合宿主能力集合与隔离端点、判定三态与截断/无信号边界、首轮 `confirmInitialTurn` + `force` 放行、产出物绑定与过期复核、`parkKind` 与判定优先通知投影 |
 | [scoped-agent-task-verdict-blocking.md](scoped-agent-task-verdict-blocking.md) | 循环内自动 Agent 判定和版本门禁、执行位置重试与 force、项/轮结算、启动恢复与终态证据、历史回滚及原尝试通知定位 |
+| [scoped-interactive-agent-completion.md](scoped-interactive-agent-completion.md) | 循环内交互式 Agent 配置与 v9 版本门禁、共享位置准入与会话隔离、完成门禁/判定续修与 force 审计、同项失败/`loopExit` 取消与并发、跨重启恢复及投影/通知/调试定位 |
 | [debug-script-configuration.md](debug-script-configuration.md) | 运行内脚本配置白名单补丁与规范化回放、重算范围全组合确认、有效修订门禁与入口字节副本、恢复/重启基线一致性、独立降级闸门拦截与放行后旧版重启 |
 | [workflow-delete-read-only-run-archive.md](workflow-delete-read-only-run-archive.md) | 工作流删除门禁（含普通取消）、终态运行只读归档与 `workflow_run_workflow_deleted` 拒绝、共享快照保留与孤儿快照同事务回收、脚本确认与删除的提交顺序、带回滚恢复双重检查、侧栏与详情展示、[旧客户端降级边界](workflow-delete-read-only-run-archive.md#archived-runs-bound-legacy-client-downgrade-support) |
 | [shared-worktree-admission.md](shared-worktree-admission.md) | 实际工作树身份、执行共享与恢复独占、文件确认、其他写入口、停稳证据和原子降级 |
