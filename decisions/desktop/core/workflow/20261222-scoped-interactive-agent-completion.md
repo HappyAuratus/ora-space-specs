@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: approved
 ---
 
 # 循环内交互式 Agent：复用会话和完成门禁，按活动项或轮结算
 
 允许 Desktop 外层 `foreach`（Iteration）与 `while`（Loop）的区域成员使用既有交互式（HITL）Agent 完成协议，包括同一会话续修、显式完成信号、首轮确认、人工确认、自动接受、声明文件门禁、可选 `failureBlock` 任务判定阻塞、可选 `handoff` 交接说明与显式 `force` 审计。所有交互动作统一受当前有效执行位置守卫约束，结果仍由所属容器的既有事务提交并推进调度。区域内合法交互等待是正常的未结算状态，不会被容器当作失败项或中断轮次。
 
-本提案处于 `proposed` 阶段，待评审。范围覆盖 Desktop 图校验与配置版本、共享执行位置准入、停靠/终态清理与竞态补偿、完成门禁与判定续修、跨进程重启恢复、局部调试/回滚/版本接管兼容、运行页投影与通知定位、编辑器/codec/transfer/mock 与中英文产品文档。Cloud 对等、嵌套容器、并行 `foreach`、批量确认、独立 judge 模型及 `end_turn` 模式下的任务判定不在本提案范围内，留待各自后续决策。
+本决策处于 `approved` 阶段，核心验证义务已登记至 [循环内交互式 Agent 核心用例](../../../../test-cases/desktop/core/workflow/scoped-interactive-agent-completion.md)，待 Desktop 实现与验收后转为 `implemented`。范围覆盖 Desktop 图校验与配置版本、共享执行位置准入、停靠/终态清理与竞态补偿、完成门禁与判定续修、跨进程重启恢复、局部调试/回滚/版本接管兼容、运行页投影与通知定位、编辑器/codec/transfer/mock 与中英文产品文档。Cloud 对等、嵌套容器、并行 `foreach`、批量确认、独立 judge 模型及 `end_turn` 模式下的任务判定不在本决策范围内，留待各自后续决策。
 
 ## 继承与修改
 
@@ -153,9 +153,9 @@ status: proposed
 | 解析期拒绝历史 `while`（缺省或 `3..=8`）交互图 | 版本规则字面更短 | 破坏升级前本可解析的 `while` 交互草稿/冻结图，却不增加新版或旧版安全性 | 放弃 |
 | 允许 `foreach`（缺省或 `3..=8`）无 `failureBlock` 交互图 | 无实际历史兼容收益 | 削弱新能力单调版本门禁，增加 mock/transfer/外部消费方分叉风险 | 放弃 |
 
-## 验收义务草案与落地顺序
+## 验收义务与落地顺序
 
-本 ADR 处于 `proposed` 阶段；评审同意并转为 `approved` 后，按规范同步登记正式核心测试用例文档（含 `test-cases/desktop/core/workflow/` 索引及对 `stateless-recovery-and-hitl.md`、`interactive-agent-task-verdict-blocking.md` 边界说明的更新）。核心验证义务围绕以下 10 类风险展开：
+本 ADR 已转为 `approved`，正式核心测试用例已登记在 [循环内交互式 Agent 核心用例](../../../../test-cases/desktop/core/workflow/scoped-interactive-agent-completion.md)（并同步更新 [目录索引](../../../../test-cases/desktop/core/workflow/README.md) 以及 `stateless-recovery-and-hitl.md`、`interactive-agent-task-verdict-blocking.md` 的边界说明）。核心验证义务围绕以下 10 类风险展开：
 
 | 风险维度 | 必测义务摘要 |
 | --- | --- |
