@@ -6,7 +6,7 @@ status: implemented
 
 > 历史决策：[Skill 按存储路径以会话清单交给 Agent](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md)（`implemented`）修改本决策的下游边界：开头“Skill 进入 Catalog 后如何发布、选择和物化为 Effect，属于 Effect 领域决策”与“当前未解决的问题”最后一条不再适用。Catalog 中 Available 的 Plugin Skill 不发布为 Effect Source，直接以 package root 作为存储位置进入会话 Skill 清单；`desktop/core/effect/skill` 已改为 `superseded`。D1–D7 与不变量不变。
 >
-> 历史决策：[Skill 包读不了时可用性为 Unknown](20261211-unknown-availability-for-unreadable-packages.md)（`implemented`）修改 D6：文件不可读不再返回 `Unavailable`，而是返回 `Unknown`；`Unavailable` 收窄为已确认缺失或失效，`unknown` 行不进入恢复流程，本地 Skill 的同名新建、导入、更新在写操作入口报错，用户显式删除不受限。D1–D5、D7 与不变量不变。
+> 历史决策：[Skill 包读不了时可用性为 Unknown](20261211-unknown-availability-for-unreadable-packages.md)（`implemented`）修改 D6：文件不可读不再返回 `Unavailable`，而是返回 `Unknown`；`Unavailable` 收窄为已确认缺失或失效，`unknown` 行不进入恢复流程，本地 Skill 的同名写操作拒绝覆盖读不了的包（新建与更新在入口报错，导入按候选降级并在提交时拒绝），用户显式删除不受限。D1–D5、D7 与不变量不变。
 
 Ora 的 Skill 插件是一个不启动进程的静态插件包。插件用 `orax.toml` 声明
 `kind = "skill"`，并在固定的 `assets/<skill-directory>/SKILL.md` 布局中携带一个或多个
