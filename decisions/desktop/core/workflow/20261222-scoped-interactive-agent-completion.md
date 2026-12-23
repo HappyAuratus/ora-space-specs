@@ -61,7 +61,7 @@ status: implemented
      - **共享层 `active_execution_position`**：在 `effective_graph`（优先读取该尝试已生效的局部调试修订图，否则读取冻结图）与当前持久事实之上，验证：
        1. `workflow_runs` 为 `Running`、工作流未删除（只读归档拒绝写入）；
        2. 根级：处于 root scope、`iteration IS NULL`、无容器 owner；
-       3. `foreach`：处于 root scope、`parent_loop_node_run_id IS NULL`、节点为合法区域成员、`iteration IS NOT NULL` 且等于该区域尚未入账的当前 `MAX(iteration)`、存在匹配该尝试调试代次（`container_attempt`）的 `Running` owner；**推进类动作（建立/保留停靠、继续发送、完成确认与 `force`）还要求同项无有效未处理 `Failed` 成员**（已在途 `Running` 兄弟仍按既有规则自然排空结算）；**「停止当前回合」不要求同项无未处理 `Failed`**，仅复核运行未结束、调试栅栏与当前活动尝试准入（细粒度按目标回合/attempt 绑定留待后续独立补齐），停止后的回合结束仍按 D3.1 失效补偿结算为 `Cancelled` 并保全证据，避免注定丢弃的在途交互 Agent 继续写入共享工作树；
+       3. `foreach`：处于 root scope、`parent_loop_node_run_id IS NULL`、节点为合法区域成员、`iteration IS NOT NULL` 且等于该区域尚未入账的当前 `MAX(iteration)`、存在匹配该尝试调试代次（`container_attempt`）的 `Running` owner；**推进类动作（建立/保留停靠、继续发送、完成确认与 `force`）还要求同项无有效未处理 `Failed` 成员**（已在途 `Running` 兄弟仍按既有规则自然排空结算）；**「停止当前回合」不要求同项无未处理 `Failed`**，在 per-run gate 内按 `Session` 找到当前节点行，复核运行未结束、活动位置与调试栅栏；停止请求不携带目标回合，与批准版本的偏离见 D2.2，停止后的回合结束仍按 D3.1 失效补偿结算为 `Cancelled` 并保全证据，避免注定丢弃的在途交互 Agent 继续写入共享工作树；
        4. `while`：存在 `parent_loop_node_run_id`、`iteration IS NULL`、节点属于对应 Loop body、`scope.status == Running`、`state.exit` 为空、根作用域下对应父 Loop 行处于 `Running`。
      - **语义层**：
        - 自动任务阻塞准入（沿用既有语义）：`!interactive && failure_block_criteria.is_some()` + `BlockedTaskVerdict` + `BlockedTaskOutcome` + `active_execution_position`；
@@ -71,7 +71,8 @@ status: implemented
 2. **一份会话、一套操作入口**
    - 首次进入区域节点时按实际生效图与所属作用域变量池创建独立 `node_run_id` 与绑定 `Session`；`foreach` 位置由 owner 尝试、root scope、项账本与 `iteration` 确定；`while` 由 owner 尝试与活动 `scope_id` 确定（`roundIndex` 仅用于展示）。同 `nodeId` 的其他项、轮、修订、尝试及调试撤回行均不得复用当前可写会话。
    - 沿用既有 `runId` / `nodeRunId` / `Session` 操作接口（继续发送、停止当前回合、完成确认、自动接受、`force`），不新增容器专用会话协议或宿主端点；客户端不负责推导或指定 `scope_id` / `iteration`。
-   - **全部交互式写入口**（`prepare_completion`、`revalidate_completion`、completion claim、继续发送、停止当前回合、`park_node_run`）均须在既有 per-run gate / SQLite 事务内复核共享位置准入、调试栅栏与尝试身份。
+   - **全部交互式写入口**（`prepare_completion`、`revalidate_completion`、completion claim、继续发送、`park_node_run`）均须在既有 per-run gate / SQLite 事务内复核共享位置准入、调试栅栏与尝试身份。
+   - **与批准版本的偏离（停止请求）**：批准版本要求停止请求绑定目标尝试。最终实现按 `Session` 找到当前节点行，复核活动位置与调试栅栏，不校验请求针对哪一个物理回合。原因是现有停止接口只携带会话标识，绑定回合需要修改跨层契约。影响是上一回合迟到的停止请求可能停掉同一会话的新回合，用户可以重新发送；不影响位置守卫与容器结算。目标回合绑定留待后续独立补齐。
    - 交互续修在**同一 `nodeRunId` 与同一 `Session`** 上发起新物理发送，不创建替换节点行（区别于自动节点的原语重试）；局部调试或重新派发创建新节点行时取得独立 `Session` 与尝试上下文。终态、被撤回或已失效位置的历史会话保持只读。
 
 ### D3：共享停靠、同源完成门禁与容器结算
@@ -127,7 +128,7 @@ status: implemented
 ### D5：运行投影、多待处理 UX 与通知定位
 
 - 沿用运行页节点卡片、对话窗与完成动作，不引入容器专用会话页面或批量确认事务。
-- `foreach` 保持串行迭代；容器摘要清晰展示正在等待的 `foreach` 当前项/总数、`while` 活动轮/上限、Agent 名称、精确 `nodeRunId` 与等待原因/blocker 摘要。同一项/轮有多个交互兄弟同时等待时，提供各自独立的定位与介入入口。
+- `foreach` 保持串行迭代；容器摘要清晰展示正在等待的 `foreach` 当前项与已开始项数（输入总项数尚未展示，留待后续补齐）、`while` 活动轮/上限、Agent 名称、精确 `nodeRunId` 与等待原因/blocker 摘要。同一项/轮有多个交互兄弟同时等待时，提供各自独立的定位与介入入口。
 - 判定失败、缺失或过期时，主操作为「继续当前步骤」；显式 `force` 始终使用二次确认与完整审计；历史项/轮与被替换尝试只读可查。
 - `AttentionRequired` 按 `nodeRunId` 与回合通知规则去重，仅在有效等待提交后发布。通知携带 `runId`、`nodeId`、`nodeRunId`，打开时重新核对原尝试位置与有效性；过期或失效点击回退至该尝试的只读历史或运行概览，绝不凭 `nodeId` 跳转到新项/新轮/新尝试。通知正文遵守既有隐私契约，不携带候选原文。
 - 编辑器、codec/transfer、mock 与中英文产品文档同步更新。
@@ -167,5 +168,5 @@ status: implemented
 | `force` 审计 | 显式二次确认、完整记录覆盖项与信号/首轮组合、交互 `force` 在 `structured_invalid` 下保留 raw output 并合法推进 scoped 下游 |
 | 并发与竞态 | 完成与继续/停止/取消/调试/重复点击竞争；独立外层分支继续执行；`foreach` 同项未处理失败允许停止在途交互回合、自动取消 `Pending` 交互行并保全证据；`while` 同轮致命失败及 `loopExit` 取消受影响行、提交后撤销三类 token、经清理回执后发布输出或失败关闭；冻结图不可读时保守整图失败 |
 | 重启恢复 | 两容器稳定停靠保留位置、`Session`、回合、快照与绑定；重启后继续派发外层独立就绪分支与 `while` 同轮独立就绪节点且 `foreach` 保持现行波次边界；普通 `Running` 兄弟中断、缺失/损坏 `Session` 或快照、定时脚本等待、已提交 `loopExit` 清理恢复分别正确收口 |
-| 投影与通知 | 项/轮/总数/上限/Agent/精确 `nodeRunId`/blocker 可辨认；多兄弟独立入口；`AttentionRequired` 去重、隐私与过期点击回退只读历史或概览；历史会话只读 |
+| 投影与通知 | 项/已开始项数/轮/上限/Agent/精确 `nodeRunId`/blocker 可辨认（`foreach` 输入总项数留待后续补齐）；多兄弟独立入口；`AttentionRequired` 去重、隐私与过期点击回退只读历史或概览；历史会话只读 |
 | 调试与回滚 | 被撤回/接管行拒绝继续或完成；按生效修订图与共享工作树准入；前任证据保全、调试新建 `Session`、恢复不重开已结算项 |
