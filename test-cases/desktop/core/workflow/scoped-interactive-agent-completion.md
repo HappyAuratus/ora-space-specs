@@ -1,0 +1,248 @@
+# 循环内交互式 Agent 核心用例
+
+本文件是[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)的核心验证义务。ADR 当前为 `approved`，代表性实现证据待 Desktop 实现合并后在落地运行中回填。
+
+## Scoped Interactive Configuration And Version Gate Must Fail Closed
+
+### 风险
+
+低版本客户端静默丢弃循环内交互配置或 `failureBlock` 导致行为退化；编辑器、`workflow-mock`、codec/transfer 与 Rust 图校验不一致；`autoAcceptAgentCompletion` 在解析期放宽既有 `>= 4` 门槛或编辑器在非 `interactive && agent` 下写出该字段；旧 `while` 交互图升级后被破坏或旧端打开新版 `v9` 运行时静默恢复。
+
+### 前置状态
+
+- `foreach` 与 `while` 外层区域内的交互式 Agent 节点，分别组合 `completionSignal: "end_turn"` / `"agent"` / 缺省、`failureBlock`、`autoAcceptAgentCompletion`、`handoff: true`、`completion.files`；
+- 历史图样本：缺省或 `schemaVersion: 3..=8` 的 `foreach`/`while` 交互图，以及 `4..=8` 非交互或 `end_turn` 下携带 `autoAcceptAgentCompletion` 的历史图；
+- 根级 `v5`/`v7`、容器自动 `v8` 与新版 `v9` 图，以及最高支持 `v8` 的旧端基线。
+
+### 触发
+
+编辑器开启/关闭区域内 `interactive` 与 `failureBlock`、切换 `completionSignal`、保存草稿、导入导出（codec/transfer）、mock 校验、启动解析与旧端打开磁盘上已停靠的 `v9` 运行。
+
+### 必须成立
+
+- `foreach`/`while` 区域内允许 `interactive: true`：未开 `failureBlock` 时允许 `"agent"` 与默认/显式 `"end_turn"`；开启 `failureBlock` 时须显式 `completionSignal: "agent"` 且 `criteria` 合法（1–4000 字符、拒绝未知字段），`handoff: true` 与 `completion.files` 正交组合；
+- `autoAcceptAgentCompletion: true` 仅在 `interactive: true && completionSignal: "agent"` 下生效；编辑器与新写入归一化为仅在该组合下写入该字段（切回 `end_turn` 或关闭交互时不写出）；解析期保留既有布尔校验及字段出现时 `schemaVersion >= 4` 门槛，继续兼容 `4..=8` 的非交互或 `end_turn` 合法历史图（运行时视为不适用）；
+- `agentConfig.schemaVersion` 扩展为缺省或 `3..=9`：`foreach` + `interactive: true`（无论是否启用 `failureBlock`）与 `while` + `interactive: true` + `failureBlock` 一律要求 `>= 9`（缺省或 `3..=8` 拒绝）；历史 `while` + `interactive: true`（无 `failureBlock`、缺省或 `3..=8`）解析期继续兼容，编辑保存时自动升至 `9`；关闭相关能力按既有最低能力版本规则回退；
+- 编辑器开启 `failureBlock` 时若原为 `end_turn` 自动切为 `"agent"` 并提示，关闭时只移除 `failureBlock`、保留 `"agent"`；
+- Rust 校验、编辑器、codec/transfer 与 `workflow-mock` 形状与门禁一致；旧端（`v8`）拒绝所有 `v9` 图，打开已停靠 `v9` 运行时因图不可解析按 `InvalidPending`/`FailRun` 失败关闭并保全证据；`sessions.host_capabilities` 沿用既有三成员集合，无新增数据库 schema 迁移。
+
+### 禁止结果
+
+- `foreach` 缺省或 `3..=8` 交互图通过解析；`autoAcceptAgentCompletion` 接受缺省或 `schemaVersion: 3` 的图；编辑器切到 `end_turn` 仍写入 `autoAcceptAgentCompletion: false`；旧端静默剥离字段执行 `v9` 图；为本能力新增非必要数据库迁移。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| V01 `foreach`/`while` 交互与 `end_turn`/`agent`/`failureBlock`/`handoff`/`completion.files` 合法组合及非法配置拒绝，Rust、编辑器、codec/transfer、mock 一致 | 待实现运行补充直接证据 | `Missing` |
+| V02 `autoAcceptAgentCompletion` 编辑器归一化（仅 `interactive && agent` 写入，切回 `end_turn` 不写入）与解析期保留布尔校验、`schemaVersion >= 4` 门槛及 `4..=8` 非交互/`end_turn` 历史图兼容 | 待实现运行补充直接证据 | `Missing` |
+| V03 `schemaVersion: 9` 版本门禁：`foreach` 交互缺省/`3..=8` 拒绝、`while` 交互+`failureBlock` 缺省/`3..=8` 拒绝、历史 `while` 无 `failureBlock`（缺省或 `3..=8`）兼容及编辑保存升 `9`、关闭回退与根级 `v5`/`v7`/容器自动 `v8` 回归 | 待实现运行补充直接证据 | `Missing` |
+| V04 旧版 Desktop（`v8`）拒绝 `v9` 图与打开已停靠 `v9` 运行失败关闭并保全证据；复用现有 `sessions.host_capabilities` 且无新增 DB 迁移 | 待实现运行补充直接证据 | `Missing` |
+
+### 决策依据
+
+[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md) D1、不变量 2。
+
+## Scoped Interactive Position Guard And Session Identity Must Stay Isolated
+
+### 风险
+
+客户端或迟到请求绕过执行位置校验，操作旧项、旧轮或已归档/失效尝试；同 `nodeId` 跨项或跨轮复用可写 `Session` 污染上下文或变量池；交互等待被容器误结算为失败或提前推进下一项/下一轮。
+
+### 前置状态
+
+- `foreach` 多项输入（含已完成前缀、当前项前驱与下游、`fail`/`continue` 两策略）与 `while` 多轮运行（含 carried values、同时 `feedback`、`until`、上限策略与 `outputs`），各含交互式 Agent 成员；
+- 存在已完成的旧项/旧轮、当前活动尝试、以及已归档（工作流已删除）或局部调试栅栏中的运行。
+
+### 触发
+
+首次进入区域交互节点、在 `Pending` 等待中保持、依次完成多项/多轮、以及携带旧 `nodeRunId`/旧 `roundIndex`/旧 `scope_id`/已归档运行的写入口请求（`prepare_completion`、`revalidate_completion`、completion claim、继续发送、停止当前回合、`park_node_run`）。
+
+### 必须成立
+
+- 共享位置守卫 `active_execution_position` 在 `effective_graph` 与持久事实之上校验：运行为 `Running`、工作流未删除、`foreach` 为当前未入账 `MAX(iteration)` 且 owner 尝试匹配（推进类动作还要求同项无未处理 `Failed` 兄弟）、`while` 为活动 `Running` scope 且 `exit` 为空、父 Loop 为 `Running`；
+- 每次进入区域节点创建独立 `node_run_id` 与绑定 `Session`；同 `nodeId` 的其他项、轮、修订、尝试及撤回行不得复用当前可写会话，终态或失效位置的历史会话只读；
+- 全部交互写入口沿用既有 `runId`/`nodeRunId`/`Session` 接口并在 per-run gate / SQLite 事务内复核共享位置准入、调试栅栏与尝试身份，不信任客户端推导的 `scope_id`/`iteration`；
+- `foreach` 合法交互等待不写入失败账本、不被 `errorStrategy: continue` 吸收、不提前提交下游/收集输出；合法完成或 `force` 后按原 `item`/`index` 推进同项后继，全项必要节点结算后恰好记账一次并进入下一项；
+- `while` 合法交互等待保持活动 round scope 变量池不变；本轮必要节点合法完成后才计算同时 `feedback`、`until`、上限与 `outputs`，不重复创建下一轮或污染新轮。
+
+### 禁止结果
+
+- 跨项或跨轮复用可写 `Session`；等待期间提前推进下一项/下一轮或写失败账本；旧项、旧轮、失效修订或已归档运行的写请求产生副作用。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| V05 `foreach` 连续多项真实会话隔离、已完成前缀与 `item`/`index` 保留、等待不触发 `fail`/`continue` 且不提前写下游/账本，完成后按原作用域推进并恰好记账一次 | 待实现运行补充直接证据 | `Missing` |
+| V06 `while` 活动轮 `Session` 与 `scope_id` 绑定、`feedback`/`until`/上限/`outputs` 仅在本轮合法完成后计算、下一轮独立且不污染新轮 | 待实现运行补充直接证据 | `Missing` |
+| V07 全部交互写入口（`prepare_completion`、`revalidate_completion`、completion claim、继续发送、停止当前回合、`park_node_run`）在 per-run gate / 事务内复核 `active_execution_position`、尝试身份与只读归档/调试栅栏，拒绝旧项/旧轮/旧 `scope_id` 操作 | 待实现运行补充直接证据 | `Missing` |
+| V08 终态、被撤回或已失效位置的区域交互历史会话保持只读，不与新项/新轮/新尝试共享可写会话 | 待实现运行补充直接证据 | `Missing` |
+
+### 决策依据
+
+[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md) D2、D3.3、不变量 1、2、6。
+
+## Scoped Completion Gate Verdict Binding And Audited Force Must Match Root Contract
+
+### 风险
+
+区域内交互式 Agent 绕过完成门禁、判定三态或声明文件过期复核；同会话续修未轮换三类 token 导致迟到回报覆盖新回合判定；自动接受被拒后状态与提醒不一致；交互 `force` 在 `structured_invalid` 下偏离外层交互契约或丢失审计。
+
+### 前置状态
+
+- `foreach` 与 `while` 区域内启用交互式完成协议的 Agent（覆盖普通交互与同时启用 `failureBlock`、`completion.files`、`handoff: true`、`autoAcceptAgentCompletion: true`）；
+- 具备真实 HTTP MCP 端点 `/mcp/{token}`、`/mcp/verdict/{token}`、`/mcp/handoff/{token}`，以及不支持 HTTP MCP 的 Agent 场景。
+
+### 触发
+
+正常 `EndTurn` 搭配有效完成信号（判定通过、失败、缺失）、无信号或异常回合、声明文件修改或不可读、用户在同一 `nodeRunId`/`Session` 补充提示续修、自动接受认领、普通确认、首轮确认以及显式 `force`（含 `structured_invalid`）。
+
+### 必须成立
+
+- 每次物理发送签发绑定 `(nodeRunId, attemptId)` 的三类独立 per-attempt token，互不通用；同一 `nodeRunId` 与 `Session` 续修发起新物理发送前撤销旧 token 并重签，不创建替换节点行；park 原子封存 `turnKey`、`outputDigest`、`declaredFiles` 完整内容摘要并撤销内存 token；迟到/非法/旧 token 调用返回 `stale_attempt`/`not_awaiting`，不覆盖新回合判定；
+- 仅正常 `EndTurn`、非 provisional、无 `TurnUnknown` 且携带匹配 `turnKey` 的显式完成信号时消费本回合判定；无信号或异常回合不消费判定且不生成 `task_verdict_missing`；不支持 HTTP MCP 的 Agent 保持既有无信号等待语义；
+- `task_verdict_failed`、`task_verdict_missing`、`task_verdict_expired`（`outputDigest` 或 `completion.files` 观察不一致/不可读/不完整时 fail-closed）阻断普通完成与自动接受；`confirmInitialTurn` 与信号确认不消除判定 blocker；
+- `autoAcceptAgentCompletion` 走同一完成认领与 `active_execution_position` 复核：门禁拒绝且该行仍处于同一次 `Pending` 停靠且位置有效时保持等待并发布一次 `AttentionRequired`；若停靠已取消、替换或位置已失效则沿用已提交状态且不发布提醒；
+- 显式 `force` 需二次确认并完整记录覆盖的 blockers、信号归属与首轮组合；交互 `force` 在 `structured_invalid` 下保留 raw output、不写 `structured_output` 并合法推进 scoped 下游；
+- 可选 `handoff` 按回合隔离封存，仅随合法完成或 `force` 提交至所属作用域。
+
+### 禁止结果
+
+- 判定失败、缺失或过期被普通确认或自动接受放行；旧 token 覆盖新回合判定或复活已停止作用域；同会话续修误建替换节点行；自动接受在已取消/失效停靠上补发提醒；交互 `force` 因 `structured_invalid` 被拒或写入脏 `structured_output`。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| V09 `foreach` 与 `while` 各自覆盖判定通过、失败、缺失、无信号、异常回合与不支持 HTTP MCP 的停靠快照及 blocker | 待实现运行补充直接证据 | `Missing` |
+| V10 声明文件修改、增删或读取失败/观察不完整时 fail-closed 返回 `task_verdict_expired`，且首轮确认与信号确认均不能消除判定 blocker | 待实现运行补充直接证据 | `Missing` |
+| V11 `autoAcceptAgentCompletion` 被拒后，同一次有效 `Pending` 停靠保持等待并发布一次 `AttentionRequired`；停靠已取消/替换或位置失效时沿用已提交状态且不发布提醒 | 待实现运行补充直接证据 | `Missing` |
+| V12 同一 `nodeRunId` 与 `Session` 补充提示续修开启新物理回合、重新判定，三类 per-attempt token 隔离与轮换，非法/迟到回报返回 `stale_attempt` 不覆盖新判定 | 待实现运行补充直接证据 | `Missing` |
+| V13 区域内显式 `force` 二次确认与完整审计（覆盖 blockers、信号归属、首轮组合），以及 `structured_invalid` 下保留 raw output、不写 `structured_output` 并合法推进 scoped 下游 | 待实现运行补充直接证据 | `Missing` |
+| V14 区域内交互式 `failureBlock` 与 `handoff: true` 共存，交接说明按回合隔离封存并仅随合法完成或 `force` 提交至所属作用域 | 待实现运行补充直接证据 | `Missing` |
+
+### 决策依据
+
+[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md) D2.2、D3.2、不变量 3。
+
+## Container Failure Loop Exit And Concurrent Actions Must Cancel Stale Waiting
+
+### 风险
+
+容器同项失败、`while` 同轮致命失败或 `loopExit` 提交后留下孤立可操作 `Pending` 交互行；已失败项内的在途交互回合无法停止而继续写入共享工作树；`loopExit` 未等清理回执提前发布输出或漏撤 `handoff` token；并发点击导致重复结算；冻结图不可读时节点滞留。
+
+### 前置状态
+
+- `foreach` 当前项或 `while` 活动轮内存在交互式 Agent（含已 `Pending` 或在途 `Running`），同时存在并行兄弟（可失败、完成或触发 `loopExit`）及外层独立就绪分支；
+- 构造停靠提交与同项失败/`loopExit`/整图取消/调试撤回交错、完成与继续/停止/重复点击竞争、以及冻结图不可读场景。
+
+### 触发
+
+同项兄弟未处理 `Failed`、用户对失败项内仍在途的交互回合发起停止、`while` 同轮致命失败或 `loopExit` 提交（含异步清理成功与失败）、停靠或晚到回合结束与终态交错、并发交互动作。
+
+### 必须成立
+
+- 停靠提交时若运行已 `Failed`、`foreach` 当前项已存在未处理 `Failed` 兄弟、`while` 活动轮非 `Running`/已记录 `exit` 或尝试已被取消/调试撤回，同事务结算为 `Cancelled`、保全 `file_changes` 与观测快照，不留下孤立 `Pending`、不写变量池、不制造虚假 `BlockedTaskVerdict`；晚到回合结束不得复活已终态行；
+- `foreach` 当前项发生未处理 `Failed` 时，同事务取消该项内全部 `Pending` 交互节点（无论是否启用 `failureBlock`）并保全证据，事务提交后撤销受影响尝试的完成信号、判定与 `handoff` 内存 token；仍在途的交互 `Running` 兄弟允许用户「停止当前回合」（不要求同项无未处理 `Failed`），停止后按失效补偿收口为 `Cancelled` 并保全证据，待在途兄弟自然排空后按 `fail`/`continue` 恰好记账一次；
+- `while` `loopExit` 提交时，同事务持久化退出意图、冻结退出输出、取消同轮内全部 `status IN (0, 1)`（含 `Pending` 交互等待与 `Running` 兄弟）并保全证据；事务提交后撤销三类内存 token（迟到调用以已提交行状态为准）；随后异步停稳在途会话与回合驱动，收到清理成功回执后才发布冻结输出，清理失败则失败关闭；
+- 容器内沿用既有调度波次边界：`foreach` 存在在途 `Running`/`Pending` 成员时保持现行 `plan_advance` 等待下一次 advance（不新派发同项其他就绪节点）；`while` 同轮可继续派发无依赖独立就绪节点与可达 `loopExit`；外层独立就绪分支继续执行；
+- 并发完成/继续/停止/取消/调试/重复点击经 per-run gate 与事务裁决最多一方成功，账本与轮次切换恰好一次；冻结图不可读时保守失败关闭至整图失败，不滞留 `Running`/`Pending`。
+
+### 禁止结果
+
+- 失败项或已退出轮留下可继续/可完成的 `Pending` 行；已终态行被晚到回合复活；`foreach` 失败项拒绝停止在途交互回合；`loopExit` 跳过清理回执直接发布输出或漏撤 `handoff` token；冻结图不可读导致节点永久挂起。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| V15 停靠与终态/同项失败/`loopExit`/调试撤回交错时按失效补偿同事务收口为 `Cancelled` 并保全证据，晚到回合不复活已终态行 | 待实现运行补充直接证据 | `Missing` |
+| V16 `foreach` 同项未处理失败同事务取消全部 `Pending` 交互行、提交后撤销三类 token，允许停止失败项内在途交互回合并收口为 `Cancelled`，排空后按 `fail`/`continue` 一次记账 | 待实现运行补充直接证据 | `Missing` |
+| V17 `while` 同轮致命失败及 `loopExit` 同事务取消受影响行、提交后撤销三类 token，异步清理成功回执后发布冻结输出、清理失败则失败关闭 | 待实现运行补充直接证据 | `Missing` |
+| V18 并发完成/继续/停止/取消/调试/重复点击幂等裁决；外层独立分支与 `while` 同轮独立就绪节点继续派发、`foreach` 保持现行 `plan_advance` 波次边界 | 待实现运行补充直接证据 | `Missing` |
+| V19 冻结图不可读时保守失败关闭至整图失败，不滞留 `Running`/`Pending` | 待实现运行补充直接证据 | `Missing` |
+
+### 决策依据
+
+[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md) D2.1、D3.1、D3.3、不变量 2、4。
+
+## Boot Recovery Must Preserve Only Proven Scoped Interactive Waiting
+
+### 风险
+
+重启时 `while` 合法交互等待被误按 `interrupted_by_restart` 失败关闭，或 `loops_only_waiting` 放宽过头导致普通 `Running` 中断与损坏快照/缺失 `Session` 的 `Pending` 永久滞留；重启后恢复了旧内存 token 或破坏 `foreach` 波次边界。
+
+### 前置状态
+
+- 持久化处于合法 `Pending` 停靠的 `foreach` 当前项与 `while` 活动轮交互节点（含普通交互与启用 `failureBlock`），同时构造外层独立就绪分支、`while` 同轮独立就绪节点、`foreach` 同项未派发就绪节点；
+- 异常与并存样本：同项/同轮存在普通 `Running` 兄弟、`sessions` 缺失或已删除、`payload.completion` 快照缺失或损坏、位置已失效、脚本退避等待、已提交 `loopExit` 清理未完成。
+
+### 触发
+
+进程崩溃并重启（含重复重启），执行 boot sweep 与 reconcile，重启后用户在保留的交互节点读取历史、继续发送或完成。
+
+### 必须成立
+
+- boot sweep 与 reconcile 共用同一稳定等待判定：容器内交互式 `Pending` 行仅在有效图可解析且声明 `interactive: true`、`active_execution_position` 成立、`session_id IS NOT NULL` 且对应未删除 `sessions` 归属匹配、`payload.completion` 快照存在且可解析时保留；
+- `loops_only_waiting` 识别活动 `while` 轮内的合法容器交互等待（与自动 `BlockedTaskVerdict`、已调度脚本重试定时器并列），在不存在其他实际执行中的 `Running` 兄弟时保留父 Loop owner 与活动轮；
+- 内存中的完成信号、判定与 `handoff` token 均不跨进程恢复；重启保留原项/轮身份、已结算前驱、会话历史、已封存快照与 `declaredFiles` 绑定，继续发送开启新物理回合并重签 token；
+- 重启后不阻塞外层独立就绪分支与 `while` 同轮独立就绪节点派发；`foreach` 沿用现行波次边界，存在稳定等待时不新派发同项其他就绪节点；已提交 `loopExit` 继续重放未完成清理；
+- `foreach` 同项普通 `Running` 兄弟中断按当前项失败吸收并触发同项失败清理；`while` 同轮普通 `Running` 兄弟中断按整图失败关闭且不留无主 `Pending`；缺失/损坏 `Session`、快照、不可解析图或失效位置的容器交互等待一律失败关闭并记录可定位原因。
+
+### 禁止结果
+
+- 合法 `while` 交互等待重启后被误杀；损坏快照或缺失 `Session` 的容器交互行静默新建会话或永久等待；重启后旧 token 仍可提交；重启在 `foreach` 稳定等待期间越过波次边界派发同项新节点。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| V20 `foreach` 与 `while` 合法容器交互停靠跨进程重启（含重复重启）保留项/轮身份、`Session`、快照与绑定，内存三类 token 失效且继续发送重签新 token | 待实现运行补充直接证据 | `Missing` |
+| V21 重启后继续派发外层独立就绪分支与 `while` 同轮独立就绪节点、`foreach` 保持现行波次边界，并与脚本退避等待、已提交 `loopExit` 清理恢复共存 | 待实现运行补充直接证据 | `Missing` |
+| V22 `foreach` 同项普通 `Running` 兄弟中断吸收为项失败并取消同项 `Pending` 交互行保全证据；`while` 同轮普通 `Running` 兄弟中断整图失败关闭且不留无主 `Pending` | 待实现运行补充直接证据 | `Missing` |
+| V23 缺失/删除 `Session`、缺失/损坏 `completion` 快照、图不可解析或位置失效的容器交互等待在 boot sweep 与 reconcile 均失败关闭且不静默新建会话 | 待实现运行补充直接证据 | `Missing` |
+
+### 决策依据
+
+[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md) D4.1、D4.2、不变量 5。
+
+## Scoped Projection Notifications And Debug Rollback Must Target The Exact Attempt
+
+### 风险
+
+运行页无法区分当前等待的项/轮或多交互兄弟；过期通知凭 `nodeId` 误跳到新项或新轮导致误操作；通知泄露候选或失败原文；被局部调试撤回或快照切换淘汰的尝试仍可交互或重开已结算项/轮。
+
+### 前置状态
+
+- `foreach` 与 `while` 运行处于单节点或多交互兄弟同时等待，含普通交互与判定失败/缺失/过期；
+- 已发布 `AttentionRequired` 通知后，原尝试已结算、被替换或位置失效；
+- 运行执行局部调试重算、快照版本切换与回滚。
+
+### 触发
+
+打开运行页查看容器摘要与多兄弟入口、触发继续/二次确认 `force`、点击有效或过期通知、在局部调试撤回或快照切换后对旧尝试发起继续/停止/完成并观察新尝试与恢复。
+
+### 必须成立
+
+- 沿用运行页节点卡片、对话窗与完成动作，容器摘要清晰展示 `foreach` 当前项/总数、`while` 活动轮/上限、Agent 名称、精确 `nodeRunId` 与等待原因/blocker 摘要；同一项/轮多个交互兄弟同时等待时提供各自独立的定位与介入入口；
+- 判定失败/缺失/过期主操作为「继续当前步骤」，显式 `force` 使用二次确认与完整审计；历史项/轮与被替换尝试只读可查；
+- `AttentionRequired` 按 `nodeRunId` 与回合通知规则去重、仅在有效等待提交后发布、遵守隐私契约（不携带候选原文）；通知携带 `runId`/`nodeId`/`nodeRunId`，打开时复核原尝试位置与有效性，过期或失效点击回退至该尝试的只读历史或运行概览，绝不凭 `nodeId` 跳转至新项/新轮/新尝试；
+- 被局部调试撤回或快照切换淘汰的尝试拒绝继续、停止与完成，既有证据与会话只读保全；新调试尝试按生效修订图与共享工作树独占准入建立独立 `Session`，恢复不重开已结算项或已提交轮次。
+
+### 禁止结果
+
+- 容器 `Running` 遮蔽内部交互等待；多兄弟共用入口导致错点；过期通知按 `nodeId` 跳转到新项/新轮；通知正文泄露候选或判定原文；被调试撤回的行仍可继续/完成或覆盖前任证据。
+
+### 验证义务与证据
+
+| 验证义务 | 代表性证据 | 状态 |
+| --- | --- | --- |
+| V24 运行页投影清晰展示 `foreach` 项/总数、`while` 轮/上限、Agent 名称、精确 `nodeRunId` 与 blocker 摘要，多交互兄弟同时等待提供独立入口，历史项/轮只读 | 待实现运行补充直接证据 | `Missing` |
+| V25 `AttentionRequired` 按 `nodeRunId` 去重、不携带候选原文，打开时核对原尝试有效性，过期或失效点击回退该尝试只读历史或运行概览而不按 `nodeId` 跳转新项/新轮 | 待实现运行补充直接证据 | `Missing` |
+| V26 局部调试撤回或快照切换淘汰的尝试拒绝继续、停止与完成，前任证据与会话只读保全，新调试尝试按生效修订图与共享工作树准入建立独立 `Session` | 待实现运行补充直接证据 | `Missing` |
+| V27 局部调试与回滚恢复遵守共同派发范围、停稳栅栏与字节保真，不重开已结算 `foreach` 项或已提交 `while` 轮次 | 待实现运行补充直接证据 | `Missing` |
+
+### 决策依据
+
+[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md) D4.3、D5、不变量 1、6；[桌面注意力事实与通知](../../../../decisions/desktop/notification/0-attention-facts-and-click-to-navigate-toasts.md)。

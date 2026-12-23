@@ -1,8 +1,9 @@
 # 无状态恢复与循环内人工介入
 
 反应式调度从持久事实恢复或安全结束。本文件的自动轮次恢复用例针对 foreach；while 的显式
-resume 从 round 1 重开，见[while-Loop 用例](while-loop.md)，不能将两者等同。区域内 HITL 尚非
-当前整链交付承诺；第二个用例明确 foreach 拒绝与 while 尚无整链证据的边界。
+resume 从 round 1 重开，见[while-Loop 用例](while-loop.md)，不能将两者等同。第二个用例记录
+首版落地时 foreach 拒绝与 while 尚无整链证据的历史边界；完整区域 HITL 决策已由
+[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)（`approved`）承接，其核心验证义务见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)。
 
 ## Loop State Is Recovered From Persistence After A Crash
 
@@ -83,4 +84,4 @@ while 普通 Running 轮的启动 sweep 仍遵守 while ADR D6 的失败边界�
 
 [迭代节点决策](../../../../decisions/desktop/core/workflow/20260915-iteration-composite-runtime.md) D5；
 [while-Loop ADR](../../../../decisions/desktop/core/workflow/20261013-while-loop-with-durable-round-scopes.md) D1、D6。
-完整区域 HITL 的产品保证需后续 ADR 承接，不由解析器是否接受配置推导。
+完整区域 HITL 的产品保证已由[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)（`approved`）承接，其核心验证义务见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)；在实现落地前，本用例仍记录当前主线的既有边界。
