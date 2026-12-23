@@ -2,7 +2,7 @@
 
 决策依据：[Skill 包读不了时可用性为 Unknown](../../../../../decisions/desktop/plugin/category/skill/20261211-unknown-availability-for-unreadable-packages.md)（`implemented`）。
 
-以下验证义务对应 desktop#932（运行 ora-space/circus#1631，head 提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)）的实现；缺失的直接测试证据已随 [desktop#1100](https://github.com/ora-space/desktop/pull/1100) 合并到 desktop `main`（合并提交 [`34da7ee8`](https://github.com/ora-space/desktop/commit/34da7ee8b3841568086423dd3139fe0d1c41fdb0)）。导入预检的按候选降级与提交 fail-closed 证据对应 [desktop#962](https://github.com/ora-space/desktop/pull/962)（运行 ora-space/circus#2009，合并提交 [`cc9d9f65f`](https://github.com/ora-space/desktop/commit/cc9d9f65fa5b896e1f7b4951f4f6d8372b6045f9)）；证据版本以各链接固定的提交为准。
+以下验证义务对应 desktop#932（运行 ora-space/circus#1631，head 提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)）的实现；缺失的直接测试证据已随 [desktop#1100](https://github.com/ora-space/desktop/pull/1100) 合并到 desktop `main`（合并提交 [`34da7ee8`](https://github.com/ora-space/desktop/commit/34da7ee8b3841568086423dd3139fe0d1c41fdb0)）。导入预检的按候选降级与提交 fail-closed 证据对应 [desktop#962](https://github.com/ora-space/desktop/pull/962)（运行 ora-space/circus#2009，合并提交 [`cc9d9f65f`](https://github.com/ora-space/desktop/commit/cc9d9f65fa5b896e1f7b4951f4f6d8372b6045f9)）；启动对账清理未入库残留目录失败时逐项告警、继续清理其余残留并在下次启动重试删除的证据对应 [desktop#960](https://github.com/ora-space/desktop/pull/960)（合并提交 [`355de9c5e`](https://github.com/ora-space/desktop/commit/355de9c5e626657cd63d58aeab1d66beabfcc8eb)）；证据版本以各链接固定的提交为准。
 
 ## Unreadable Packages Must Read As Unknown Instead Of Absent
 
@@ -52,26 +52,29 @@
 
 ### 风险
 
-启动对账与会话清单是自动动作：把读失败的包当成缺失，会删除仍然存在的目录，或让 Agent 以为已告知的 Skill 被移除，恢复可读后又宣告新增。
+启动对账与会话清单是自动动作：把读失败的包当成缺失，会删除仍然存在的目录，或让 Agent 以为已告知的 Skill 被移除，恢复可读后又宣告新增。启动对账删除未入库残留目录失败时若中止整次对账，会留下删了一半的目录并阻塞启动。
 
 ### 前置状态
 
 - 一个已入库的 Skill 包目录不可读；另有一个未入库的正式目录同样不可读。
 - 一个 Live Session 已经在首条 prompt 中收到包含该 Skill 的全量清单。
+- 另有一个未入库的残缺残留目录（没有根 `SKILL.md`），首次对账时无法删除（Unix 为只读目录，Windows 为子进程占住其嵌套目录），以及一个按名称排在其后的正常未入库残留目录；故障解除后再次启动。
 
 ### 触发
 
-应用启动对账；会话发送后续 prompt 时重新读取清单。
+应用启动对账；解除删除故障后再次启动；会话发送后续 prompt 时重新读取清单。
 
 ### 必须成立
 
 - 启动对账保留读失败的目录与 catalog 行并告警，其余 leftover 照常清理。
+- 删除未入库残留目录失败时，对账照常完成并在日志告警中记下失败项，其余残留照常清理；失败目录保留尚未删除的内容，故障解除后下次启动按同一判定重试并删除成功，不被误判为完整包。
 - 会话清单把包目录不可读按 `unreadable_paths` 处理：已告知的路径不宣告移除，未告知的路径不新增。
 - 其余条目照常注入与更新，整份清单不失败。
 
 ### 禁止结果
 
 - 启动对账删除读失败的目录或 catalog 行。
+- 单个未入库残留目录无法删除导致整次启动对账失败或其余残留不再清理，或残缺目录在下次启动被误判为完整包而保留。
 - 会话清单对读失败的包发出移除增量，或固化空基线。
 - 单个包读不了导致整次启动对账或整份会话清单失败。
 
@@ -81,11 +84,14 @@
 | --- | --- | --- |
 | 启动对账保留读失败的已入库目录与 catalog 行并告警 | [`keeps_visible_record_when_its_directory_is_unreadable`](https://github.com/ora-space/desktop/blob/34da7ee8b3841568086423dd3139fe0d1c41fdb0/crates/backend/src/skill_reconciliation.rs#L1017)（Unix）验证已入库目录与 catalog 行保留，并断言告警日志行包含 `WARN` 级别、告警消息、`skill_id` 与 `skill_name` | `Covered` |
 | 启动对账保留读失败的未入库目录，其余 leftover 照常清理 | [`keeps_untracked_package_when_its_directory_is_unreadable`](https://github.com/ora-space/desktop/blob/34da7ee8b3841568086423dd3139fe0d1c41fdb0/crates/backend/src/skill_reconciliation.rs#L977)（Unix）验证未入库目录保留、其余 leftover 照常清理，并断言告警日志行包含 `WARN` 级别、告警消息与 `skill_name` | `Covered` |
+| 启动对账删除单个未入库残留目录失败时照常完成并继续清理其余残留，故障解除后下次启动按同一判定重试删除成功 | [`keeps_unremovable_leftover_and_retries_on_the_next_startup`](https://github.com/ora-space/desktop/blob/355de9c5e626657cd63d58aeab1d66beabfcc8eb/crates/backend/src/skill_reconciliation.rs#L1266)（Unix 用只读目录制造真实删除失败，Windows 用子进程占住嵌套目录）断言按名称排序先处理的 `a-stuck` 删除失败时首轮对账返回 `Ok`、`z-orphan` 仍被删除，解除故障后第二次启动删除 `a-stuck`；生产逻辑在 `reconcile_with_storage` 的 `remove_dir` 失败分支记录告警后继续循环。Unix 特权进程不受只读权限限制时，测试只检查首轮对账成功与 `z-orphan` 已清理 | `Covered` |
+| 删除未入库残留目录失败时在日志告警中记下失败项 | 同一测试在故障注入成功时断言捕获的日志包含 `failed to remove untracked skill leftover` 与 `a-stuck`；缺口：未断言 `WARN` 级别，未断言消息与 `skill_name` 属于同一条记录，未断言 `error` 字段（Unix 特权进程跳过故障注入时不覆盖） | `Partial` |
+| 删除失败的未入库残留目录保留尚未删除的内容 | 同一测试在故障注入成功时断言首轮对账后 `a-stuck` 仍是目录；缺口：未检查目录内剩余的内容（Unix 特权进程跳过故障注入时不覆盖） | `Partial` |
 | 会话清单对不可读的包目录不宣告移除、不新增 | [包目录不可读记入 `unreadable_paths`、其余条目照常](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/backend/src/skill_catalog/tests.rs#L281)、[未知路径既不新增也不移除](https://github.com/ora-space/desktop/blob/7627b2d203f33caedc2513869e8d4cf1d360a15f/crates/agent-runtime/src/skill_catalog/tests.rs#L190) | `Covered` |
 
 ### 决策依据
 
-本 ADR D4；不变量 2、4、5；继承 [Skill 按存储路径以会话清单交给 Agent](../../../../../decisions/desktop/core/agent/session/skill/0-skill-catalog-from-storage-paths.md) D4。
+本 ADR D4；不变量 2、4、5（删除残留目录失败时其余 leftover 照常清理属不变量 4 的方向，该场景与不可读保护正交，早于本 ADR）；继承 [Skill 按存储路径以会话清单交给 Agent](../../../../../decisions/desktop/core/agent/session/skill/0-skill-catalog-from-storage-paths.md) D4。
 
 ## Same Name Writes Must Never Overwrite An Unreadable Package
 

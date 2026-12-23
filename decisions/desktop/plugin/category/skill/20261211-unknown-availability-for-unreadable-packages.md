@@ -6,7 +6,7 @@ status: implemented
 
 包目录或 `SKILL.md` 因 I/O 无法判定时，Catalog 行的 availability 改为新的 `Unknown`；`Unavailable` 收窄为“已确认缺失或失效”。`unknown` 行不进入恢复流程，本地 Skill 的同名写操作拒绝覆盖读不了的包，用户显式删除不受限。本 ADR 修改 [Skill 插件：以静态多 Skill 包动态提供 Catalog Skill](0-static-skill-package.md) 的 D6，并决定 [Skill 按存储路径以会话清单交给 Agent](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md) 留下的“包目录不可读的细粒度区分”。
 
-实现是 desktop#932（运行 ora-space/circus#1631，parent ora-space/circus#1533），核心用例的代表性证据固定于各链接提交（实现提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)；直接测试补齐已随 [desktop#1100](https://github.com/ora-space/desktop/pull/1100) 合并到 desktop `main`，合并提交 [`34da7ee8`](https://github.com/ora-space/desktop/commit/34da7ee8b3841568086423dd3139fe0d1c41fdb0)）。涉及 desktop 的 Skill 存储端口、Catalog 可用性契约 `SkillAvailability`、技能列表与设置页、启动对账、会话 Skill 清单。本 ADR 不承担迁移义务：没有数据库 schema 或磁盘布局变化。导入预检的按候选降级与提交 fail-closed 由 [desktop#962](https://github.com/ora-space/desktop/pull/962)（运行 ora-space/circus#2009，修复 ora-space/circus#1921，合并提交 [`cc9d9f65f`](https://github.com/ora-space/desktop/commit/cc9d9f65fa5b896e1f7b4951f4f6d8372b6045f9)）补齐：契约 `SkillImportCandidateStatus` 新增 `unreadable`，预检不再因为一个读失败的同名包让整次导入失败。最终实现与本文一致，没有偏离。
+实现是 desktop#932（运行 ora-space/circus#1631，parent ora-space/circus#1533），核心用例的代表性证据固定于各链接提交（实现提交 [`7627b2d2`](https://github.com/ora-space/desktop/commit/7627b2d203f33caedc2513869e8d4cf1d360a15f)；直接测试补齐已随 [desktop#1100](https://github.com/ora-space/desktop/pull/1100) 合并到 desktop `main`，合并提交 [`34da7ee8`](https://github.com/ora-space/desktop/commit/34da7ee8b3841568086423dd3139fe0d1c41fdb0)）。涉及 desktop 的 Skill 存储端口、Catalog 可用性契约 `SkillAvailability`、技能列表与设置页、启动对账、会话 Skill 清单。本 ADR 不承担迁移义务：没有数据库 schema 或磁盘布局变化。导入预检的按候选降级与提交 fail-closed 由 [desktop#962](https://github.com/ora-space/desktop/pull/962)（运行 ora-space/circus#2009，修复 ora-space/circus#1921，合并提交 [`cc9d9f65f`](https://github.com/ora-space/desktop/commit/cc9d9f65fa5b896e1f7b4951f4f6d8372b6045f9)）补齐：契约 `SkillImportCandidateStatus` 新增 `unreadable`，预检不再因为一个读失败的同名包让整次导入失败。启动对账清理未入库残留目录时单个目录删除失败会中止整次对账，这一旧行为早于本 ADR，由 [desktop#960](https://github.com/ora-space/desktop/pull/960)（合并提交 [`355de9c5e`](https://github.com/ora-space/desktop/commit/355de9c5e626657cd63d58aeab1d66beabfcc8eb)）修复：删除失败的残留目录逐项告警并保留尚未删除的内容，其余残留照常清理，下次启动按同一判定重试删除；这与 D4「其余 leftover 照常清理」和不变量 4 的方向一致。最终实现与本文一致，没有偏离。
 
 ## 背景
 
@@ -102,7 +102,6 @@ status: implemented
 
 - 本 ADR 的不可读保护只适用于存储端口报告读取错误的情况。Windows 上断开的网络盘若在 metadata 阶段返回 `NotFound`，仍按 `Unavailable` 处理，不受 `Unknown` 的写入与会话清单保护，已告知路径仍可能被宣告移除。存储根本身的可达性检查由 ora-space/circus#1923 跟踪。
 - 导入的拒绝分两段：预检把读失败的同名候选降级为 `unreadable`，提交阶段对该候选 fail-closed；预检时可读、用户随后明确确认覆盖的包会照确认结果替换，确认阶段不重新读取 manifest（`skill_import/commit.rs` 的 `overwrite_existing` 只复查数据库冲突快照）。本 ADR 不改这一行为。
-- 启动对账删除未入库目录失败时仍会中止并留下删了一半的目录，早于本 ADR，由 ora-space/circus#1922 跟踪。
 
 ## 落地顺序
 
