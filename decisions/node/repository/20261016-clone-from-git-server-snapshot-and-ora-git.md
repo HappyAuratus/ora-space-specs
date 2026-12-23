@@ -208,13 +208,19 @@ UID 时才提供 socket 服务。ora-git 组件对缺失或相同 UID 均拒绝�
 3. Node 在读取请求之前检查连接对端的凭据（`SO_PEERCRED`），对端 UID 必须是工作负载 UID，否则以 `forbidden` 拒绝。
 4. 每个请求在访问 Git Server 前（以及每次重试前），Node 确认该会话在 Node 账本中仍在运行：已接受 `EndSession`、会话已结束或
    Node 正在停止时为 `no_session`。交付只在会话结束后开始，所以交付开始后不会再有 `ora-git` 请求访问 Git Server。
-5. 会话离开运行时（结束、取消、Node 停止）时，socket 立即拒绝新请求，并等待已在执行的请求完成后再关闭、删除 socket 文件；
-   因此会话记为结束之后，它发起的任何操作都不会再写 checkout 或 Git Server。Node 启动时删除目录中按自己命名规则留下的 socket。
-6. Node 访问 Git Server 时用该会话执行的 ID 作为 `Ora-Execution-Id`，仓库地址取自 clone 记录。最终授权由 Git Server
+5. 每个会话最多有 4 条已受理请求的回复尚未写完（正在执行 Git 的请求也计入）。回复容量已满时，新请求在执行 Git 之前以
+   `overloaded` 拒绝；读过一条未读回复或连接关闭后恢复接受请求。满额时已请求结束或正在关闭的会话仍优先返回 `no_session`。
+6. 会话离开运行时（结束、取消、Node 停止）时，socket 立即拒绝新请求，并等待已在执行的请求完成后再关闭、删除 socket 文件；
+   因此会话记为结束之后，它发起的任何操作都不会再写 checkout 或 Git Server。等待在途请求可能远长于它的 Git Server 时限
+   （它可能先等待跨会话共享的 `git` 锁，占用锁的请求最多尝试三次）；请求槽位归还后，关闭最多再等 5 秒让已接受的回复写完，
+   超过期限则中止仍在写回复的连接、放弃未写出的部分，再删除 socket 文件。Node 启动时删除目录中按自己命名规则留下的 socket。
+7. Node 访问 Git Server 时用该会话执行的 ID 作为 `Ora-Execution-Id`，仓库地址取自 clone 记录。最终授权由 Git Server
    按 Cloud 当前状态判定（快照 clone 输入与执行授权决策 D5）；Node 的检查只是让结束的会话更早、更明确地失败。第一阶段只有
    IssueRun 的会话获得授权，WorkflowRun 的 Agent 会话中访问 Git Server 的动词得到 `denied`。
-7. 每个会话同一时刻只处理一个请求，并发的请求立即得到 `busy`。请求是一行不超过 4 KiB 的 JSON，应答以一行结果结束；
-   客户端把结果之前的进度行转到 stderr。连接在得到结果之前关闭时，客户端报告 `no_session`。
+8. 每个会话同一时刻只处理一个 Git 请求；容量未满时，并发的 Git 请求立即得到 `busy`，`busy` 只表示并发 Git 请求，不表示
+   回复积压。请求槽位在回复写出前释放，读过一条回复后的顺序请求不会再因该回复的连接得到 `busy` 或 `overloaded`。请求是
+   一行不超过 4 KiB 的 JSON，应答以一行结果结束；客户端把结果之前的进度行转到 stderr。连接在完整结果行到达之前关闭时
+   （包括回复被关闭期限截断），客户端报告 `no_session`；完整但格式错误的结果行仍报告 `internal`。
 
 **错误码**（`ora-git` 的退出码与 stderr 中的稳定代码 `ora-git: <code>: <提示>`；结果写到 stdout）：
 
@@ -223,13 +229,14 @@ UID 时才提供 socket 服务。ora-git 组件对缺失或相同 UID 均拒绝�
 | `usage` | 2 | 参数或请求格式不合法 |
 | `no_session` | 3 | 没有 `ORA_GIT_SOCKET`、socket 不存在、会话不在运行，或 Node 因工作负载身份未独立而禁用服务 |
 | `forbidden` | 4 | 对端不是工作负载用户 |
-| `busy` | 5 | 本会话已有请求在进行 |
+| `busy` | 5 | 本会话已有另一 Git 请求在进行 |
 | `not_found` | 6 | 推送时本地分支不存在；fetch 时远端没有匹配的 ref |
 | `conflict` | 7 | 推送时远端的当前值不等于声明的旧值（D6） |
 | `not_fast_forward` | 8 | 推送的提交不包含账本中该分支的已知值（D6） |
 | `denied` | 9 | Git Server 返回 `401`、`403`，或以其他原因拒绝 ref 更新 |
 | `unavailable` | 10 | `5xx`、网络、TLS 或时限，重试耗尽 |
 | `internal` | 11 | Node 本地失败，原因只记在 Node 日志中 |
+| `overloaded` | 12 | 会话未写完的已接受回复已达上限 |
 
 `conflict` 与 `not_fast_forward` 的提示写明下一步：先 `ora-git fetch workspace <自己的 workspaceId>`，在本地合并或变基，再推送。
 提示通常只含 ref 名与提交 ID，不含 Git 的原始输出。工作负载身份未独立而禁用服务时，`no_session` 的提示例外地包含配置
@@ -378,7 +385,8 @@ Node 协议的消息拒绝未知字段，新旧 Node 与 Controller 不能混用
 ## 与批准版本的偏离
 
 对照 desktop `ff9de8f`、cloud `a9c5f20` 与 cluster `b0186a6`，并补入 [desktop#732](https://github.com/ora-space/desktop/pull/732)
-（合并提交 `bea390e`）的 Node 强制 UID 检查，最终实现与本文批准时相比有以下偏离，正文已按最终实现表述：
+（合并提交 `bea390e`）的 Node 强制 UID 检查与 [desktop#1114](https://github.com/ora-space/desktop/pull/1114)
+（合并提交 `e5f690a`）的回复容量上限与关闭等待期限，最终实现与本文批准时相比有以下偏离，正文已按最终实现表述：
 
 | 批准时的决策 | 最终实现 | 原因 |
 | --- | --- | --- |
@@ -388,7 +396,8 @@ Node 协议的消息拒绝未知字段，新旧 Node 与 Controller 不能混用
 | 对端 UID 必须是工作负载 UID；独立 UID 曾仅由部署保证 | [desktop#732](https://github.com/ora-space/desktop/pull/732)（合并提交 `bea390e`）的 ora-git 组件对缺失或相同 UID 均拒绝启用；允许缺失 UID 的本地模式通过其余启动约束后，日志说明原因、普通会话继续、CLI 得到 `no_session` / 3；显式相同 UID 被既有 `ManagedGitRunner::new` 提前以配置错误拒绝，Node 不启动；网络 mTLS 模式也拒绝缺失 UID | 补齐 circus#410 的组件检查，不再静默回退到 Node UID；不放宽既有启动校验，独立 UID 通过校验后路径保持原样 |
 | 会话环境仅约定 `ORA_GIT_SOCKET`，未约定禁用原因变量 | 新增 `ORA_GIT_DISABLED_REASON`，禁用会话导出原因而非 socket；CLI 优先读取原因并返回 `no_session` | 保留普通会话的可用性，同时让 Agent 直接获知服务未启用的原因 |
 | 错误 hint 只含 ref 名与提交 ID | 身份配置导致禁用时，`no_session` hint 包含 `process.workload_uid` 配置字段与原因；其他提示约束不变 | circus#410 的 owner 要求禁用状态可诊断，不能只报不透明的 socket 失败；不包含 Git 原始输出或私钥 |
-| 会话“没有进入结束、没有被取消、交付尚未开始”时请求可执行；会话离开运行时即关闭并删除 socket | 已接受 `EndSession` 也视为不在运行；每次重试前复查；关闭时先拒绝新请求、等待在途请求完成，再删除 socket | 保证会话记为结束、交付开始之后，`ora-git` 不再写 checkout、Git Server 或账本（D5 第 5 条） |
+| 会话“没有进入结束、没有被取消、交付尚未开始”时请求可执行；会话离开运行时即关闭并删除 socket | 已接受 `EndSession` 也视为不在运行；每次重试前复查；关闭时先拒绝新请求、等待在途请求完成，再删除 socket | 保证会话记为结束、交付开始之后，`ora-git` 不再写 checkout、Git Server 或账本（D5 第 6 条） |
+| 关闭时等待在途请求完成后再删除 socket；未规定已受理回复的积压上限与关闭等待回复写出的期限 | 每个会话最多 4 条已受理请求的回复尚未写完，超出时新请求在执行 Git 前得到 `overloaded`（退出码 12）；关闭先等请求槽位归还，再最多等 5 秒让已接受回复写完，超时中止连接并删除 socket；被截断的回复在客户端报告 `no_session` | 停止读取的客户端会无限占用已受理回复的内存并让关闭无限等待（[desktop#1114](https://github.com/ora-space/desktop/pull/1114)） |
 | 应答是若干行进度与一行结果 | Node 只返回一行结果；客户端仍把结果之前的行作为进度转到 stderr | 当前动词没有需要逐步报告的长过程；协议保留进度行的位置 |
 | 非快进在推送前判定：`O` 存在且 `C` 不包含 `O` | 仅当 `O` 的对象在 checkout 中可读时才在本地判定；对象缺失时照常带旧值推送，由 Git Server 决定，结果为 `denied` 或 `conflict` | 祖先判定需要 `O` 的对象；Node 不为判定另行拉取对象，Git Server 的快进规则仍保证不丢提交 |
 | checkout 自带 alternates 时拒绝借用（未规定错误码） | 以 `internal` 拒绝，不发起请求 | 这是 checkout 被改坏的本地故障，不是参数或授权问题 |
@@ -401,7 +410,7 @@ Node 协议的消息拒绝未知字段，新旧 Node 与 Controller 不能混用
 - **大仓库的首次 clone 时限**：与交付推送决策相同，本文沿用 `network_timeout_ms`。
 - **Workspace 分支的非快进改写**：第一阶段只快进（契约 ADR 未解决项）；`ora-git` 不提供 force 推送。
 - **非 Agent 的工作负载进程使用 `ora-git`**：目前只有 Agent 会话拥有 socket；插件进程等其他工作负载若需要，另行决定。
-- **WorkflowRun 会话的 Workspace 分支**：第一阶段 Git Server 只授权 IssueRun 的会话（D5 第 6 条），WorkflowRun 怎样协作另行决定。
+- **WorkflowRun 会话的 Workspace 分支**：第一阶段 Git Server 只授权 IssueRun 的会话（D5 第 7 条），WorkflowRun 怎样协作另行决定。
 - **纵深安全加固**（契约 ADR 未解决项，第一阶段不处理）：
   - Node 以 Node 身份借用 checkout 的对象库，读取工作负载可控的对象文件，带来的解析与资源消耗攻击面；
   - 本文依赖“工作负载与插件进程读不到 git-access 私钥”这个前提（Git Server 根决策 D5 的既有缺口），端到端验收逐项检查它
