@@ -362,14 +362,15 @@ boot sweep 把 Running 的迭代节点行交还运行时，advance 续算。
 
 ## v1 Iteration Regions Exclude Interactive Nodes
 
+> 历史规则，已被[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)（`implemented`）取代：`foreach` 区域现已允许 `interactive: true` 成员，并要求 `agentConfig.schemaVersion >= 9`（缺省或 `3..=8` 拒绝）。
+
 ### 风险
 
-区域内 interactive 节点会使"数组多长就打断人多少次"，且 advance × HITL × 崩溃恢复 × 取消的
-组合测试面在首版翻倍；若无结构校验拦截，这类图会在运行期以更昂贵的失败方式暴露问题。
+首版迭代节点尚未具备区域内执行位置守卫、同项失败清理与重启恢复契约时，若允许区域内 `interactive: true` 成员，会在运行期暴露未定义的停靠与恢复行为。该首版禁止现已演化为 `schemaVersion >= 9` 版本门禁与完整区域交互契约。
 
 ### 前置状态
 
-- 候选冻结图：迭代节点区域内含声明 `interactive: true` 的 Agent 节点。
+- 候选冻结图：迭代节点区域内含声明 `interactive: true` 的 Agent 节点（分别含 `schemaVersion >= 9` 与缺省/`3..=8`）。
 
 ### 触发
 
@@ -377,24 +378,21 @@ boot sweep 把 Running 的迭代节点行交还运行时，advance 续算。
 
 ### 必须成立
 
-- 结构校验拒绝该图，错误信息定位到违规节点。
-- 拒绝发生在执行前；编辑器侧的同类校验是提示，Rust 侧是权威。
+- 本节原「v1 一律拒绝区域内 interactive 节点」规则已失效；现行规则见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md#scoped-interactive-configuration-and-version-gate-must-fail-closed)（V01、V03）：`foreach` 交互成员要求 `schemaVersion >= 9`，缺省或 `3..=8` 在图解析期拒绝。
 
 ### 禁止结果
 
-- 含区域内 interactive 节点的图通过校验并开始执行。
-- 校验放宽为警告。
+- `foreach` 缺省或 `schemaVersion: 3..=8` 的交互图绕过版本门禁通过校验。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性证据测试 | 状态 |
 |---|---|---|
-| 区域内 interactive 节点被结构校验拒绝 | `ora_application::workflow_run::engine::iteration::tests::rejects_interactive_nodes_inside_the_region`（图解析期 `InvalidRegion` 拒绝并定位到违规节点） | `Verified` |
+| `foreach` 区域内 interactive 节点放开及 `schemaVersion >= 9` 门禁（原 v1 禁止测试已删除并由新门禁取代） | 见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md#scoped-interactive-configuration-and-version-gate-must-fail-closed) V01、V03 | `Partial` |
 
 ### 决策依据
 
-同上决策 D5 修改（v1 结构校验禁止区域内 interactive 节点）与不变量 9；二期放开后的停靠与
-续算承诺见[无状态恢复与循环内人工介入](stateless-recovery-and-hitl.md)。
+[迭代节点决策](../../../../decisions/desktop/core/workflow/20260915-iteration-composite-runtime.md) D5 修改（历史 v1 禁止）；现行承诺已由[循环内交互式 Agent 决策](../../../../decisions/desktop/core/workflow/20261222-scoped-interactive-agent-completion.md)（`implemented`）取代，验证义务与证据见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)。
 
 ## Older Versions Reject Graphs Containing Iteration Nodes
 

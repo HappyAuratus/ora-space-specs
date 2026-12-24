@@ -33,7 +33,7 @@ Agent 长任务的冻结配置及会话隔离见[静默策略决策](../../../..
 节点运行时重构、区域机制与第一个 foreach 迭代复合运行时均已实现并验证：引擎核心经运行时注册表
 分发，轮次与账本由持久化事实重算，编辑器通过显式复合区域入口维护成员图，运行视图按轮投影。
 while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行轮在重启时失败，显式 resume 重开第一轮。
-循环内自动 Agent 任务判定阻塞使用实际执行位置共享停靠、重试、恢复与结算；直接证据和未覆盖的组合场景见[区域内任务判定用例](scoped-agent-task-verdict-blocking.md)。循环内交互式 Agent（第二阶段）ADR 已转为 `approved`，核心验证义务见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)，待实现后回填证据。证据状态按各文件中的验证义务持续维护。
+循环内自动 Agent 任务判定阻塞使用实际执行位置共享停靠、重试、恢复与结算；直接证据和未覆盖的组合场景见[区域内任务判定用例](scoped-agent-task-verdict-blocking.md)。循环内交互式 Agent（第二阶段）ADR 已转为 `implemented`，核心验证义务与当前直接证据（含剩余缺口）见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)。证据状态按各文件中的验证义务持续维护。
 
 | 文件 | 覆盖的风险面 |
 | --- | --- |
@@ -41,7 +41,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [region-and-loop.md](region-and-loop.md) | 区域黑盒与结构校验；DAG 不变量；轮次持久化；while 默认上限失败 |
 | [while-loop.md](while-loop.md) | 独立轮池、同时 feedback、上限成功/失败、早退清理、恢复和显式 resume |
 | [iteration-node.md](iteration-node.md) | 迭代节点启动边界、轮次事务性、错误策略与恢复；显式区域编辑、容器几何、级联删除与 Desktop 真实执行 |
-| [stateless-recovery-and-hitl.md](stateless-recovery-and-hitl.md) | foreach 启动恢复；区域 HITL 的拒绝边界与证据缺口 |
+| [stateless-recovery-and-hitl.md](stateless-recovery-and-hitl.md) | foreach 启动恢复；区域 HITL 历史边界与现行用例入口 |
 | [runtime-forms.md](runtime-forms.md) | 快执行器锁内无 IO；session 归属；回报幂等 |
 | [debug-from-selected-execution.md](debug-from-selected-execution.md) | 成员后缀、切支与未派发目标；终态归约、停稳栅栏、取消与启动清理；普通恢复、整次重启及快照切换的修订基线 |
 | [variable-pool-boundary.md](variable-pool-boundary.md) | 一切节点形态经声明 owner 与类型校验写入 |
