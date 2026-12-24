@@ -10,7 +10,7 @@ ADR 为 `approved`。本文目前只登记了回填 ADR（`implemented`）的证
 | 不变量 | 用例 | 状态 |
 |---|---|---|
 | 1、2、3 | [Tagged Packaging Refuses Missing Or Invalid Notes](#tagged-packaging-refuses-missing-or-invalid-notes) | Missing |
-| 9（高于 v0.6.0 的版本） | [Notes Cover The Packaged Commit Range](#notes-cover-the-packaged-commit-range) | Missing（人工核对） |
+| 9（高于 v0.6.0 的版本） | [Notes Cover The Packaged Commit Range](#notes-cover-the-packaged-commit-range) | Missing（准确性由人工核对） |
 | 4、5 | [Bundled Notes Need No Network](#bundled-notes-need-no-network) | Partial |
 | 回填 1、2 | [The Update Card Lists Each Unseen Version Once](#the-update-card-lists-each-unseen-version-once) | Partial |
 | 回填 1 | [Fresh Installs And Upgrades Without A Record Are Told Apart](#fresh-installs-and-upgrades-without-a-record-are-told-apart) | Partial |
@@ -84,13 +84,13 @@ ADR D1、D3，不变量 1–4。
 ### 禁止结果
 
 - 把随本版交付的改动写进下个版本的日志。
-- 把这一条登记为已有自动检查。
+- 把日志写得是否准确登记为已有自动检查。
 
 ### 验证义务与证据
 
 | 验证义务 | 直接证据 | 状态 |
 |---|---|---|
-| 高于 v0.6.0 的版本，日志覆盖打包范围 | 本文不提供自动检查（见决策的"本决策未解决的问题"）；每次发版由准备发版的人和审 PR 的人核对，核对记录不算代码证据 | `Missing` |
+| 高于 v0.6.0 的版本，日志覆盖打包范围 | 高于 v0.9.0 的版本，每个提交是否有交代由[正式版发布前的检查](release-checks-and-commit-coverage.md#every-main-commit-is-accounted-for-before-a-release)验证（尚未实现），更早的版本没有自动检查；归类和表述由 AI 逐条核对、准备发版的人确认内容、另一人审 PR，核对记录不算代码证据 | `Missing` |
 | 公开包与黄区包来自同一个提交 | 没有机制保证，由准备包的人核对 | `Missing` |
 
 ### 决策依据

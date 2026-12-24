@@ -63,6 +63,12 @@ desktop 与 Cloud 之间的协议以 [登录与会话 A6](../decisions/cloud/log
 （见[更新日志决策](../decisions/desktop/release-notes/0-release-notes-in-main-bundled-at-packaging.md)）。它不是 GitHub Release
 的正文，也不是提交或 PR 列表。
 
+### Release Coverage List（核对清单）
+
+一个 Desktop 正式版本的主线提交与[更新日志](#release-notes更新日志)的对照表，写明每个提交进了哪条日志或为什么不写
+（见[发布前检查决策](../decisions/desktop/release-notes/20261224-release-checks-and-commit-coverage.md)）。它只供审核和 CI 使用，不面向用户，
+不进入安装包、更新清单或 GitHub Release 的正文。
+
 ### Update Manifest（更新清单）
 
 Desktop 检查更新时读取的 `latest.json`，列出最新版本及各平台的安装包与签名。签名只覆盖安装包，不覆盖清单本身。
