@@ -90,7 +90,7 @@ ADR D1、D3，不变量 1–4。
 
 | 验证义务 | 直接证据 | 状态 |
 |---|---|---|
-| 高于 v0.6.0 的版本，日志覆盖打包范围 | 高于 v0.9.0 的版本，每个提交是否有交代由[正式版发布前的检查](release-checks-and-commit-coverage.md#every-main-commit-is-accounted-for-before-a-release)验证（尚未实现），更早的版本没有自动检查；归类和表述由 AI 逐条核对、准备发版的人确认内容、另一人审 PR，核对记录不算代码证据 | `Missing` |
+| 高于 v0.6.0 的版本，日志覆盖打包范围 | 高于 v0.9.0 的版本，每个提交是否有交代由[正式版发布前的检查](release-checks-and-commit-coverage.md#every-main-commit-is-accounted-for-before-a-release)验证，更早的版本没有自动检查；归类和表述由 AI 逐条核对、准备发版的人确认内容、另一人审 PR，核对记录不算代码证据 | `Missing` |
 | 公开包与黄区包来自同一个提交 | 没有机制保证，由准备包的人核对 | `Missing` |
 
 ### 决策依据
