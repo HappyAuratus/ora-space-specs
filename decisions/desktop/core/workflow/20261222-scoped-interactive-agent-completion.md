@@ -61,7 +61,7 @@ status: implemented
      - **共享层 `active_execution_position`**：在 `effective_graph`（优先读取该尝试已生效的局部调试修订图，否则读取冻结图）与当前持久事实之上，验证：
        1. `workflow_runs` 为 `Running`、工作流未删除（只读归档拒绝写入）；
        2. 根级：处于 root scope、`iteration IS NULL`、无容器 owner；
-       3. `foreach`：处于 root scope、`parent_loop_node_run_id IS NULL`、节点为合法区域成员、`iteration IS NOT NULL` 且等于该区域尚未入账的当前 `MAX(iteration)`、存在匹配该尝试调试代次（`container_attempt`）的 `Running` owner；**推进类动作（建立/保留停靠、继续发送、完成确认与 `force`）还要求同项无有效未处理 `Failed` 成员**（已在途 `Running` 兄弟仍按既有规则自然排空结算）；**「停止当前回合」不要求同项无未处理 `Failed`**，在 per-run gate 内按 `Session` 找到当前节点行，复核运行未结束、活动位置与调试栅栏；停止请求不携带目标回合，与批准版本的偏离见 D2.2，停止后的回合结束仍按 D3.1 失效补偿结算为 `Cancelled` 并保全证据，避免注定丢弃的在途交互 Agent 继续写入共享工作树；
+       3. `foreach`：处于 root scope、`parent_loop_node_run_id IS NULL`、节点为合法区域成员、`iteration IS NOT NULL` 且等于该区域尚未入账的当前 `MAX(iteration)`、存在匹配该尝试调试代次（`container_attempt`）的 `Running` owner；**推进类动作（建立/保留停靠、继续发送、完成确认与 `force`）还要求同项无有效未处理 `Failed` 成员**（已在途 `Running` 兄弟仍按既有规则自然排空结算）；**「停止当前回合」不要求同项无未处理 `Failed`**，在 per-run gate 内按 `Session` 找到当前节点行，复核运行未结束、活动位置、调试栅栏以及请求携带的目标尝试 `nodeRunId`（见 D2.2）；停止后的回合结束仍按 D3.1 失效补偿结算为 `Cancelled` 并保全证据，避免注定丢弃的在途交互 Agent 继续写入共享工作树；
        4. `while`：存在 `parent_loop_node_run_id`、`iteration IS NULL`、节点属于对应 Loop body、`scope.status == Running`、`state.exit` 为空、根作用域下对应父 Loop 行处于 `Running`。
      - **语义层**：
        - 自动任务阻塞准入（沿用既有语义）：`!interactive && failure_block_criteria.is_some()` + `BlockedTaskVerdict` + `BlockedTaskOutcome` + `active_execution_position`；
@@ -72,7 +72,10 @@ status: implemented
    - 首次进入区域节点时按实际生效图与所属作用域变量池创建独立 `node_run_id` 与绑定 `Session`；`foreach` 位置由 owner 尝试、root scope、项账本与 `iteration` 确定；`while` 由 owner 尝试与活动 `scope_id` 确定（`roundIndex` 仅用于展示）。同 `nodeId` 的其他项、轮、修订、尝试及调试撤回行均不得复用当前可写会话。
    - 沿用既有 `runId` / `nodeRunId` / `Session` 操作接口（继续发送、停止当前回合、完成确认、自动接受、`force`），不新增容器专用会话协议或宿主端点；客户端不负责推导或指定 `scope_id` / `iteration`。
    - **全部交互式写入口**（`prepare_completion`、`revalidate_completion`、completion claim、继续发送、`park_node_run`）均须在既有 per-run gate / SQLite 事务内复核共享位置准入、调试栅栏与尝试身份。
-   - **与批准版本的偏离（停止请求）**：批准版本要求停止请求绑定目标尝试。最终实现按 `Session` 找到当前节点行，复核活动位置与调试栅栏，不校验请求针对哪一个物理回合。原因是现有停止接口只携带会话标识，绑定回合需要修改跨层契约。影响是上一回合迟到的停止请求可能停掉同一会话的新回合，用户可以重新发送；不影响位置守卫与容器结算。目标回合绑定留待后续独立补齐。
+   - **停止请求的目标尝试与回合绑定**：停止接口（`CancelSessionPromptRequest`）携带可选的 `nodeRunId` 与 `turnId`，将停止绑定到目标尝试与当前物理回合，避免旧回合或旧尝试的迟到停止请求误中同一会话的新回合或新尝试：
+     - 后端准入在 per-run gate 内按 `Session` 找到当前节点行，复核活动位置与调试栅栏；请求携带 `nodeRunId` 时必须与当前节点行一致，针对非工作流会话携带 `nodeRunId` 或跨尝试不匹配时直接拒绝；
+     - 运行时为每个物理回合生成唯一 `turnId`，通过 `PromptSessionEvent::TurnStarted` / `LoadSessionEvent::TurnStarted` 通知 prompt 拥有者与加载跟流方；停止请求携带的 `turnId` 与当前活动回合不匹配时，在流式主循环、看门狗取消宽限及重发等待阶段均静默忽略；
+     - 兼容边界：请求不带 `turnId` 时停止当前活动回合；不带 `nodeRunId` 时仅按 `Session` 与活动位置准入，不核对目标尝试（普通非工作流会话继续支持仅传 `Session`）；看门狗自动重发属于同一回合，沿用同一个 `turnId`，不因重发生成新回合标识。
    - 交互续修在**同一 `nodeRunId` 与同一 `Session`** 上发起新物理发送，不创建替换节点行（区别于自动节点的原语重试）；局部调试或重新派发创建新节点行时取得独立 `Session` 与尝试上下文。终态、被撤回或已失效位置的历史会话保持只读。
 
 ### D3：共享停靠、同源完成门禁与容器结算
@@ -164,7 +167,7 @@ status: implemented
 | `foreach` 位置与事务 | 连续多项真实会话隔离、已完成前缀与 `item`/`index` 保留、等待不触发 `fail`/`continue`、不提前写入下游/账本、完成后按原作用域推进且仅记账一次 |
 | `while` 位置与事务 | 活动轮 `Session` 与 `scope_id` 绑定、`feedback`/`until`/上限/`outputs` 仅在本轮合法完成后计算、下一轮独立、旧 `roundIndex` 或旧 `scope_id` 操作拒绝 |
 | 完成门禁与判定 | 两类容器各自覆盖通过、失败、缺失、无信号、异常回合、声明文件修改/不可读过期、首轮与信号确认不可消除判定 blocker、自动接受被拒保留等待并提醒一次 |
-| 会话续修与 token | 同一 `nodeRunId` 同一 `Session` 补充提示开启新物理回合、重新判定与新旧 token 隔离、非法/迟到回报返回 `stale_attempt` 不覆盖新判定、可选 `handoff` 隔离封存 |
+| 会话续修与 token | 同一 `nodeRunId` 同一 `Session` 补充提示开启新物理回合、重新判定与新旧 token 隔离、非法/迟到回报返回 `stale_attempt` 不覆盖新判定、旧回合/旧尝试的迟到停止请求被拒或忽略且不误中当前回合、可选 `handoff` 隔离封存 |
 | `force` 审计 | 显式二次确认、完整记录覆盖项与信号/首轮组合、交互 `force` 在 `structured_invalid` 下保留 raw output 并合法推进 scoped 下游 |
 | 并发与竞态 | 完成与继续/停止/取消/调试/重复点击竞争；独立外层分支继续执行；`foreach` 同项未处理失败允许停止在途交互回合、自动取消 `Pending` 交互行并保全证据；`while` 同轮致命失败及 `loopExit` 取消受影响行、提交后撤销三类 token、经清理回执后发布输出或失败关闭；冻结图不可读时保守整图失败 |
 | 重启恢复 | 两容器稳定停靠保留位置、`Session`、回合、快照与绑定；重启后继续派发外层独立就绪分支与 `while` 同轮独立就绪节点且 `foreach` 保持现行波次边界；普通 `Running` 兄弟中断、缺失/损坏 `Session` 或快照、定时脚本等待、已提交 `loopExit` 清理恢复分别正确收口 |
