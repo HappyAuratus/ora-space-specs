@@ -26,13 +26,13 @@
 | [options-source-and-order.md](options-source-and-order.md) | 答复与推送的先后、建立和恢复时的旧推送、重建后的旧绑定、设置的返回、在途设置的收尾 |
 | [options-delivery.md](options-delivery.md) | 流开头的选项、广播与查询、取回与流的先后、失去 provider、发起设置的视图 |
 
-[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`approved`，实现由 [circus#2503](https://github.com/ora-space/circus/issues/2503) 承接）的验证义务：
+[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`approved`）的验证义务：
 
 | 用例文件 | 风险面 |
 | --- | --- |
-| [session-branch-lineage-and-snapshot.md](session-branch-lineage-and-snapshot.md) | M1：排他 `seq` 锚点与快照剥离/自身 `Meta`、连续编辑与跨代前缀兄弟版本组、坏行尾补 `Gap` 不覆盖已有 `seq`、删父不级联与独立可读 |
-| [session-branch-runtime-and-recovery.md](session-branch-runtime-and-recovery.md) | M2：运行态互斥与双击幂等、创建与首轮分离及 `PromptAccepted`、分支待交付（重启/重建/换绑/空前缀/无输出错误）、128 KiB 转写预算分级收敛、工作区条件确认与大仓异步限时检查 |
-| [session-branch-edit-and-navigation.md](session-branch-edit-and-navigation.md) | M3：仅用户消息编辑与附件/Skill 回填、可验证配置继承与轻量降级、根会话折叠与版本切换/分界条/来源删除自愈、按 `session_id` 隔离状态与搜索去重预留 |
+| [session-branch-lineage-and-snapshot.md](session-branch-lineage-and-snapshot.md) | M1：谱系锚点与快照截取点分离（含剥离 `AgentSwitched`/尾补 `Gap` 偏移）、快照剥离/自身 `Meta`、稳定锚点契约（`LoadSessionEvent`/`PromptAccepted`/`Completed.turn_ended_seq`）、连续编辑与跨代前缀编辑/轮后分叉归属及版本计数、坏行尾补 `Gap` 不覆盖已有 `seq` 且绑定诊断 `Incomplete`、删父不级联与独立可读 |
+| [session-branch-runtime-and-recovery.md](session-branch-runtime-and-recovery.md) | M2：运行态互斥与双击幂等、创建顺序与首轮分离及 `PromptAccepted`、分支待交付（重启/重建/换绑/空前缀/每次转写轮次无输出失败含连续两次失败）、128 KiB 转写预算（计发送前改写）分级收敛、工作区条件确认与大仓异步限时检查、标题沿用并锁定 |
+| [session-branch-edit-and-navigation.md](session-branch-edit-and-navigation.md) | M3：仅用户消息编辑与附件/Skill 回填、`mcp_selection` 原样继承（`Explicit` 失败关闭）且不继承 `host_capabilities`/权限审批、模型/mode 可验证继承与轻量提示、根会话折叠与版本切换/删除后计数与组标题兜底/分界条/来源删除自愈、按 `session_id` 隔离状态与搜索去重预留 |
 
 子领域 MCP 的验证义务保留在 [mcp](mcp/) 下。
 
