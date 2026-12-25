@@ -27,6 +27,7 @@ Desktop 保持工作流按 Catalog ID 精确绑定、运行冻结不切换、解
 | [导出工作流时本地 Skill 写成 `local:<名称>`](20261216-portable-local-skill-reference.md) D1–D4：`local:<名称>` 与 `localSkillNamesForExport`、共用改写发布操作 | 继承，复用：导入报告替换旧 UUID 时二次校验同样读取 `localSkillNamesForExport`；共用改写发布操作增加完整 Skill 预检验证选项 |
 | [Skill 按存储路径以会话清单交给 Agent](../../../core/agent/session/skill/0-skill-catalog-from-storage-paths.md) D8：运行冻结、精确 ID 与调用名冲突 | 继承，不变 |
 | [统一工作流资产移除影响检查](20261218-asset-removal-impact.md)：删除本地 Skill 展示静态依赖与活跃运行影响 | 继承，不变：删除行为与本决策的身份恢复互补 |
+| [Skill 包读不了时可用性为 Unknown，Unavailable 只表示已确认缺失或失效](../skill/20261211-unknown-availability-for-unreadable-packages.md) D1–D2：`unknown` 不能折叠成“不可用”，不进入恢复流程，同名导入会被拒绝 | 继承，不变；已知限制：续跑提示当前也把同一 ID 的读取失败（`unknown`）引导重新导入，与三值区分不一致，留待后续修正 |
 
 ## 决策
 
@@ -67,7 +68,8 @@ Desktop 保持工作流按 Catalog ID 精确绑定、运行冻结不切换、解
 1. 冻结运行始终按精确 Catalog ID 解析，命中已删除本地 Skill 的旧 ID 时不会自动切换到其他 ID。
 2. 续跑或重启失败提示区分两种状态：
    - 当前存在同名但 Catalog ID 不同的本地 Skill：保留「不会自动切换，请在编辑器更新节点后启动新运行」的提示并定位节点；
-   - 当前没有同名本地 Skill，或同名本地 Skill 就是同一个 ID 且不可用（含读取失败的 `unknown`）：提示重新导入同名本地 Skill 后继续本次运行，不引导用户放弃可恢复的运行；读取失败的包在恢复读取前可能拒绝同名导入。
+   - 当前没有同名本地 Skill，或同名本地 Skill 就是同一个 ID 但不可用：提示重新导入同名本地 Skill 后继续本次运行，不引导用户放弃可恢复的运行。
+   - 已知限制：同一个 ID 的包读取失败（`unknown`）时，当前实现也提示重新导入，但按[包读不了时可用性为 Unknown](../skill/20261211-unknown-availability-for-unreadable-packages.md) D2，恢复读取前同名导入会被拒绝。用户应先恢复读取再续跑；提示与该决策的三值区分不一致，留待后续修正。
 3. 前端根据 `workflow_skill_not_found` 的 `localSkillName` 与当前 Skill 目录判断，不暴露已删除行的删除顺序。若冻结的 ID 是更早删除的同名记录而非最近删除的一条，首次提示仍会引导重新导入同名本地 Skill；导入后恢复的是另一个 ID，再次续跑将命中「存在同名但 Catalog ID 不同的本地 Skill」并引导去编辑器启动新运行。该边界在「风险与迁移」中说明，不在 `workflow_skill_not_found` 契约中增加已删除历史信息。
 
 ## 不变量
@@ -100,6 +102,7 @@ Desktop 保持工作流按 Catalog ID 精确绑定、运行冻结不切换、解
 
 ## 本决策未解决的问题
 
+- 检查之后、发布之前，候选 Skill 被改名时，自动修复仍可能绑定到它。
 - 设置页新建同名本地 Skill 与已删除记录的更深度合并（例如用户显式选择复用旧 ID）不在本次范围内。
 - 同一工作流中未连线备用 Agent 节点在完整 Skill 预检中的范围沿用执行图预检规则；未连线节点的旧本地绑定虽纳入自动改写范围，但若其包含其他无关缺失 Skill，不改变运行执行图预检口径。
 
