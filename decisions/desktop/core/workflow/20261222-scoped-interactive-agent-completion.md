@@ -167,7 +167,7 @@ status: implemented
 | `foreach` 位置与事务 | 连续多项真实会话隔离、已完成前缀与 `item`/`index` 保留、等待不触发 `fail`/`continue`、不提前写入下游/账本、完成后按原作用域推进且仅记账一次 |
 | `while` 位置与事务 | 活动轮 `Session` 与 `scope_id` 绑定、`feedback`/`until`/上限/`outputs` 仅在本轮合法完成后计算、下一轮独立、旧 `roundIndex` 或旧 `scope_id` 操作拒绝 |
 | 完成门禁与判定 | 两类容器各自覆盖通过、失败、缺失、无信号、异常回合、声明文件修改/不可读过期、首轮与信号确认不可消除判定 blocker、自动接受被拒保留等待并提醒一次 |
-| 会话续修与 token | 同一 `nodeRunId` 同一 `Session` 补充提示开启新物理回合、重新判定与新旧 token 隔离、非法/迟到回报返回 `stale_attempt` 不覆盖新判定、旧回合/旧尝试的迟到停止请求被拒或忽略且不误中当前回合、可选 `handoff` 隔离封存 |
+| 会话续修与 token | 同一 `nodeRunId` 同一 `Session` 补充提示开启新物理回合、重新判定与新旧 token 隔离、非法/迟到回报返回 `stale_attempt` 不覆盖新判定、携带不匹配 `nodeRunId` 的停止请求被拒绝、携带不匹配 `turnId` 的停止请求在目标尝试准入后被忽略且不影响当前回合、可选 `handoff` 隔离封存 |
 | `force` 审计 | 显式二次确认、完整记录覆盖项与信号/首轮组合、交互 `force` 在 `structured_invalid` 下保留 raw output 并合法推进 scoped 下游 |
 | 并发与竞态 | 完成与继续/停止/取消/调试/重复点击竞争；独立外层分支继续执行；`foreach` 同项未处理失败允许停止在途交互回合、自动取消 `Pending` 交互行并保全证据；`while` 同轮致命失败及 `loopExit` 取消受影响行、提交后撤销三类 token、经清理回执后发布输出或失败关闭；冻结图不可读时保守整图失败 |
 | 重启恢复 | 两容器稳定停靠保留位置、`Session`、回合、快照与绑定；重启后继续派发外层独立就绪分支与 `while` 同轮独立就绪节点且 `foreach` 保持现行波次边界；普通 `Running` 兄弟中断、缺失/损坏 `Session` 或快照、定时脚本等待、已提交 `loopExit` 清理恢复分别正确收口 |
