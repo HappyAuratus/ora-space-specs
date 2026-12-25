@@ -13,7 +13,9 @@ Agent 长任务的冻结配置及会话隔离见[静默策略决策](../../../..
 交互式节点的完成门禁、park 快照与 force 见
 [交互式节点完成契约](../../../../decisions/desktop/core/workflow/20261021-interactive-node-completion.md)；
 节点产出物声明（`completion.files`）见
-[交互式节点产出物声明](../../../../decisions/desktop/core/workflow/20261023-interactive-deliverable-contract.md)。
+[交互式节点产出物声明](../../../../decisions/desktop/core/workflow/20261023-interactive-deliverable-contract.md)；
+运行时交付物清单（`completion.checklist`、宿主声明、人工确认与完成验收）见
+[运行时交付物清单决策](../../../../decisions/desktop/core/workflow/20261225-runtime-deliverable-checklist.md)。
 
 自动重试后的交付窗口与后继调度见[最终尝试产出决策](../../../../decisions/desktop/core/workflow/20261118-interactive-retry-output.md)。
 自动 Agent 节点的自然语言判定阻塞、独立宿主 MCP 工具、复用停靠与原语重试见[自动 Agent 节点任务未达标时阻塞工作流决策](../../../../decisions/desktop/core/workflow/20261216-agent-task-verdict-blocking.md)；
@@ -33,7 +35,7 @@ Agent 长任务的冻结配置及会话隔离见[静默策略决策](../../../..
 节点运行时重构、区域机制与第一个 foreach 迭代复合运行时均已实现并验证：引擎核心经运行时注册表
 分发，轮次与账本由持久化事实重算，编辑器通过显式复合区域入口维护成员图，运行视图按轮投影。
 while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行轮在重启时失败，显式 resume 重开第一轮。
-循环内自动 Agent 任务判定阻塞使用实际执行位置共享停靠、重试、恢复与结算；直接证据和未覆盖的组合场景见[区域内任务判定用例](scoped-agent-task-verdict-blocking.md)。循环内交互式 Agent（第二阶段）ADR 已转为 `implemented`，核心验证义务与当前直接证据（含剩余缺口）见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)。证据状态按各文件中的验证义务持续维护。
+循环内自动 Agent 任务判定阻塞使用实际执行位置共享停靠、重试、恢复与结算；直接证据和未覆盖的组合场景见[区域内任务判定用例](scoped-agent-task-verdict-blocking.md)。循环内交互式 Agent（第二阶段）ADR 已转为 `implemented`，核心验证义务与当前直接证据（含剩余缺口）见[循环内交互式 Agent 用例](scoped-interactive-agent-completion.md)。运行时交付物清单决策已转为 `approved`（实现尚未开始），核心验证义务与初始证据状态见[运行时交付物清单用例](runtime-deliverable-checklist.md)。证据状态按各文件中的验证义务持续维护。
 
 | 文件 | 覆盖的风险面 |
 | --- | --- |
@@ -69,6 +71,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [late-script-stop-cancel-fence.md](late-script-stop-cancel-fence.md) | 普通取消代次、实际脚本停稳证据、两道准入门禁独立及迟到解除 |
 | [debug-dispatch-scope.md](debug-dispatch-scope.md) | 局部调试共用可能派发范围、旧分支改道、复合重放、精确 Skill 原子冻结、旧预览兼容 |
 | [node-context-handoff.md](node-context-handoff.md) | 交接说明配置与严格版本门禁、宿主工具与能力持久化/降级迁移、最终尝试与阻塞强制放行封存、独立落盘与孤儿清理、直接前驱客观事实（重试链/并行观测/节点类型边界）、出处外壳转义与随机 nonce 定界、重试注入预算、U1 观察口径与界面提示 |
+| [runtime-deliverable-checklist.md](runtime-deliverable-checklist.md) | 运行时交付物清单配置与 v10 版本门禁、清单项形状/路径与整份清单 4096 匹配上限、宿主声明工具与 token、封存修订与人工确认并发、payload `observation` 与 `missing`/`invalid`/`unconfirmed` 边界、未确认项检查与完成门禁、`force`/auto-accept/首轮收窄、判定绑定与 `mustChange` 降级、卡片分支与确认 diff、能力迁移降级与范围排除 |
 
 根决策“后果与后续边界”中的预留项（并行迭代、嵌套循环、Code 沙箱、远程子工作流细节）
 不登记核心用例：它们尚未构成系统承诺，待各自后续 ADR 批准后随其义务登记。节点级错误策略的
