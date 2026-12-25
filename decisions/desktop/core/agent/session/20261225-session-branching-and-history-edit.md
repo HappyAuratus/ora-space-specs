@@ -16,7 +16,7 @@ status: approved
 
 | 前序决策 | 处理 | 当前规则 |
 | --- | --- | --- |
-| [会话身份、绑定历史与统一诊断](0-session-identity-bindings-and-diagnostics.md) D1–D3 | 继承，扩展 | `Ora Session` 仍是稳定身份，Agent 绑定可变；会话分支创建新的 `Ora Session`，其快照写子会话自身 `Meta` 并剥离父绑定与切换记录，绑定投影只采用子会话自身的绑定记录；完整且通过投影校验的快照返回 `Readable`，含既有或尾补 `Gap` 的快照返回 `Incomplete`（仍可回放与续写，但原生会话恢复命令失败关闭） |
+| [会话身份、绑定历史与统一诊断](0-session-identity-bindings-and-diagnostics.md) D1–D3 | 继承，扩展 | `Ora Session` 仍是稳定身份，Agent 绑定可变；会话分支创建新的 `Ora Session`，其快照写子会话自身 `Meta` 并剥离父绑定与切换记录，绑定投影只采用子会话自身的绑定记录；完整且通过投影校验的快照返回 `Readable`，含既有或尾补 `Gap` 的快照返回 `Incomplete`（仍可回放与续写，但按原生会话浏览器决策 D5，任一会话归属不完整时所有原生会话恢复命令均失败关闭） |
 | [会话选项的唯一来源](20261125-session-options-single-source.md) D1、D3 | 继承，不变 | 模型、mode 等选项只由会话 actor 持有、不落盘；分支只继承 `sessions` 行中的 `agent_cli` 与 `mcp_selection`，模型/mode 仅在来源会话运行且选项有效时尝试继承，否则回退默认并提示 |
 | [同 Agent 重建绑定历史记录](20261211-record-rebuilt-binding-in-history.md) D1–D3 | 继承，扩展 | 沿用 `HandoffDelivered` 与 `settles_handoff` 结算语义及 `SCHEMA_VERSION = 2`；新增 `HandoffReason::Branch` 分支转写前言，并把分支待交付判定从仅看 `AgentSwitched` 扩展到会话行分支来源 + 非空前缀（按来源区间判定）+ 无子会话自身生效的 `HandoffDelivered`（每次携带分支转写的轮次若无输出且 `TurnEnded` 带 `failure` 视为未生效；空前缀分支不因分支交付而写 `HandoffDelivered`，后续重建/切换仍按既有规则写入） |
 | [长历史流式绑定投影](20261211-streaming-binding-history-projection.md) D1–D4 | 继承，不变 | 流式白名单（`Meta`/`AgentSwitched`/`Gap`）与读取资源上限继续生效；分支快照剔除 `AgentSwitched` 与 `HandoffDelivered`，坏行在前缀末尾补 `Gap`。快照中的既有或补写 `Gap` 仍使绑定投影返回 `Incomplete`；完整且通过投影校验的快照返回 `Readable` |
@@ -35,21 +35,21 @@ status: approved
    - **谱系锚点 `fork_from_seq`**：表示该待编辑消息（或轮后分叉轮次）**最初产生的会话**中的位置，用于兄弟版本组归属与跨代定位，创建后不可变。
      - 编辑入口取该用户消息在**原产生会话**中首条记录的 `seq`（用户消息含多个内容块时取最小编号的第一块 `UserMessageChunk` 的 `seq`）；
      - 轮后分叉入口取该轮 `TurnEnded.seq + 1`（`TurnEnded` 在该轮全部记录之后分配 `seq`）。
-   - **快照截取点 `cutoff_seq`**：表示在用户**当前打开的会话**历史文件中截取继承前缀的排他上界（取 `seq < cutoff_seq`）。快照复制、来源区间裁剪与后端提交校验**一律使用 `cutoff_seq`**，而不是 `fork_from_seq`。
+   - **快照截取点 `cutoff_seq`**：表示在用户**当前打开的会话**历史文件中截取继承前缀的排他上界（取 `seq < cutoff_seq`）。快照复制与后端提交校验**一律使用 `cutoff_seq`**，而不是 `fork_from_seq`；来源区间只覆盖实际继承的记录，按 `prefix_end_seq` 截断（见 D1.4）。
      - 编辑第 `k` 轮：`cutoff_seq` 取当前打开会话文件中，被编辑用户消息首条记录（多块取最小块编号的第一块 `UserMessageChunk`）的 `seq`，从而排除第 `k` 轮全部记录。第 1 轮（`k = 1`）编辑时前缀为空（空前缀，见 D4/D5）。
      - 从历史轮次后创建分支（`fork_kind = 'after_turn'`）：保留前 `k` 轮（含第 `k` 轮）作为继承前缀，不自动发送 prompt。`cutoff_seq` 取当前打开会话文件中该轮 `TurnEnded.seq + 1`，必然包含本轮全部内容且不漏项。
    - **快照来源**：快照始终从**当前打开的会话**读取并复制，不从 `parent_session_id` 复制。当在当前打开的分支会话中再次编辑其首条替换消息（如 A→B→C）或继承前缀中的消息时，`cutoff_seq`（当前文件位置）与 `fork_from_seq`（原产生会话中的谱系锚点）可能因父快照剥离 `AgentSwitched` 或尾补 `Gap` 而不同；必须分开记录并各自校验，不能混用。
-   - **子快照前缀结束位置 `prefix_end_seq`**：子会话历史中所有继承记录（含尾补 `Gap`）的最大 `seq`（空前缀仅有 `seq: 0` `Meta` 时为 `0`），用于识别首条新消息，不假设 `first_new_seq == fork_from_seq` 或 `== cutoff_seq`。
+   - **子快照前缀结束位置 `prefix_end_seq`**：子会话历史中所有继承记录（含尾补 `Gap`）的最大 `seq`（由 `session_source_ranges` 最大 `end_seq - 1` 得出，没有区间时为 `0`），用于识别首条新消息，不假设 `first_new_seq == fork_from_seq` 或 `== cutoff_seq`。
    - 两个入口均保留原会话历史不可变、不截断；原会话与子分支均可继续追加新轮次。分支沿用当前工作区，不复制或回滚文件（见 D7）。
 3. **持久化落在 SQLite `sessions` 表**：新增迁移按 main 最新迁移号顺延，向 `sessions` 表追加以下可空列（工作流与定时会话保持 `NULL`）：
    - `root_session_id TEXT NULL`：谱系根会话 id。新建普通会话写入自身 `id`；旧普通会话迁移后保持 `NULL`，读取时以 `COALESCE(root_session_id, id)` 归一为根。子分支复制根会话 `id`。
    - `parent_session_id TEXT NULL`：直接父/来源会话 id（即原产生该消息的会话；软外键，不设 `ON DELETE CASCADE`，删除父会话不级联删除子会话）。
    - `fork_from_seq INTEGER NULL`：**谱系锚点**（原产生会话中的位置），用于兄弟版本分组与跨代定位，创建后不可变。
-   - `cutoff_seq INTEGER NULL`：**快照截取点**（当前打开会话文件中的排他上界 `seq < cutoff_seq`），用于快照复制、来源区间裁剪、提交校验与审计回溯，创建后不可变。
+   - `cutoff_seq INTEGER NULL`：**快照截取点**（当前打开会话文件中的排他上界 `seq < cutoff_seq`），用于快照复制、提交校验与审计回溯，创建后不可变。
    - `fork_mode TEXT NULL`：首期固定 `'transcript_rebuild'`，预留 `'native_fork'` 枚举，创建后不可变。
    - `fork_kind TEXT NULL`：`'edit'` 或 `'after_turn'`，明确区分**编辑替换消息**与**普通分支新增首条消息**；创建后不可变。
    - 新增索引：`idx_sessions_root(workspace_id, root_session_id, updated_at, id)` 支持侧边栏按根会话折叠查询；`idx_sessions_sibling(root_session_id, parent_session_id, fork_from_seq, fork_kind, created_at, id)` 支持兄弟版本组快速枚举。
-4. **独立来源区间表 `session_source_ranges`**：保存每个子会话中保留的 `seq` 区间最初由哪个会话产生，字段为 `(child_session_id, start_seq, end_seq, source_session_id)`，`end_seq` 为排他上界，主索引 `(child_session_id, start_seq)`。创建子会话时，将**当前打开会话**的来源区间裁剪到 `[0, cutoff_seq)` 后复制到子会话，当前打开会话自身产生的区间补记为 `source_session_id = 当前打开会话 id`。来源会话被删除后，子会话仍通过该表定位每条消息最初归属，不依赖父文件存活；同时以该表判断继承前缀是否为空（是否存在 `[0, cutoff_seq)` 内的继承记录），不按子会话当前历史判断。
+4. **独立来源区间表 `session_source_ranges`**：保存每个子会话中保留的 `seq` 区间最初由哪个会话产生，字段为 `(child_session_id, start_seq, end_seq, source_session_id)`，`end_seq` 为排他上界，主索引 `(child_session_id, start_seq)`。创建子会话时，区间只覆盖实际继承的记录，即 `[1, prefix_end_seq + 1)`：先把**当前打开会话**的来源区间裁剪到该范围后复制到子会话，其余部分（含尾补 `Gap`）补记为 `source_session_id = 当前打开会话 id`。不得把上界写成 `cutoff_seq`：剥离记录后，子会话自己的首条新消息可能占用小于 `cutoff_seq` 的 `seq`，否则会被误记为来源会话产生。`prefix_end_seq` 由该表最大 `end_seq - 1` 得出，没有区间时为 `0`。来源会话被删除后，子会话仍通过该表定位每条消息最初归属，不依赖父文件存活；同时以该表判断继承前缀是否为空（该会话是否有区间记录），不按子会话当前历史判断。
 5. **兄弟版本组、跨代归属与版本计数**：
    - 兄弟版本组键为 `(root_session_id, parent_session_id, fork_from_seq, fork_kind)`，其中 `fork_from_seq` 是谱系锚点。
    - 在 A 中编辑第 `k` 轮得到 B；在 B 中继续编辑**首条替换消息**得到 C（A → B → C）时：C 的谱系锚点 `fork_from_seq` 沿用最初产生该消息的 A 中的位置（`parent_session_id = A`），快照截取点 `cutoff_seq` 取 B 当前文件中该首条替换消息的 `seq`，快照从当前打开的 B 文件复制 `seq < cutoff_seq`。B、C 共享同一分组键，归为同一兄弟版本组。
@@ -78,12 +78,12 @@ status: approved
 ### D3：稳定锚点契约（回放与实时）、版本校验与首条消息区分
 
 1. **只承诺两个稳定锚点（用户消息首条 `seq` 与 `TurnEnded` 的 `seq`）**：
-   - **历史加载（`LoadSessionEvent`）**：`LoadSessionEvent::TurnEnded` 新增必填 `seq: u32`，取该 `TurnEnded` 记录的 `HistoryLine.seq`；`LoadSessionEvent::SessionUpdate` 新增可选 `seq: Option<u32>`（历史回放记录取 `HistoryLine.seq`，不写历史的会话元更新不附带）。
+   - **历史加载（`LoadSessionEvent`）**：`LoadSessionEvent::TurnEnded` 新增可选 `seq: Option<u32>`：历史回放必带，取该 `TurnEnded` 记录的 `HistoryLine.seq`；跟随进行中的轮次时，只有 `TurnEnded` 已写入历史才带；`LoadSessionEvent::SessionUpdate` 新增可选 `seq: Option<u32>`（历史回放记录取 `HistoryLine.seq`，不写历史的会话元更新不附带）。
    - **实时路径（`PromptSessionEvent`）**：用户消息由前端本地先绘制，后端不为用户消息发送 `PromptSessionEvent::SessionUpdate`（Agent 回显的 `user_message_chunk` 会被前端跳过）。实时路径只通过专门字段提供两个锚点：
      - `PromptSessionEvent::PromptAccepted { turn_id, user_message_seq, handoff_settled }` 携带后端写入用户 prompt 时分配的首条 `UserMessageChunk` 记录 `seq`（`user_message_seq`），确保「发完马上编辑/分叉」也能拿到稳定锚点；
-     - `PromptSessionEvent::Completed` 携带 `turn_ended_seq: u32`（唯一来源，不再二选一），作为该轮 `TurnEnded` 的稳定 `seq`。
+     - `PromptSessionEvent::Completed` 携带可选 `turn_ended_seq: Option<u32>`，作为该轮 `TurnEnded` 的稳定 `seq`（实时路径的唯一来源）；历史写入失败、没有写成 `TurnEnded` 时不带。
      - `PromptSessionEvent::SessionUpdate` 如携带 `seq` 亦为可选字段：仅来自已落盘历史行的更新附带；会话选项、可用命令、用量等未写历史（`assembler.rs` 返回空）的更新没有 `seq`。
-   - **未收到 `PromptAccepted` 或错误/取消结束时的锚点获取**：未收到 `PromptAccepted` 的轮次未落盘，不产生可编辑的历史消息；收到 `PromptAccepted` 但轮次以错误或用户取消结束（未收到正常 `Completed.turn_ended_seq`）时，前端在允许编辑该轮或对其轮后分叉前，须重新加载会话历史（走 `LoadSessionEvent`）取得该轮用户消息首条 `seq` 与 `TurnEnded.seq`。
+   - **没有拿到实时锚点时**：用户 prompt 在发送之前就已写入历史，发送失败也会写入 `TurnEnded`，所以未收到 `PromptAccepted` 不代表未落盘。凡是未收到 `PromptAccepted`、轮次以错误结束或事件未带 `seq` 的，前端在允许编辑该轮或对其轮后分叉前，须重新加载会话历史（走 `LoadSessionEvent`）取得该轮用户消息首条 `seq` 与 `TurnEnded.seq`；历史中没有对应记录的，不能编辑或分叉。用户取消也以 `Completed` 结束，带有 `turn_ended_seq` 时可直接使用。
    - `@ora/chat` 的 `ChatTurn` 增加 `userMessageSeq?: number`、`turnEndedSeq?: number` 及谱系展示字段（如 `parentSessionId`、`forkFromSeq`、`cutoffSeq`、`forkKind`、`sourceSessionId`），前端提交编辑或轮后分叉时使用稳定锚点，不再使用临时 `ChatTurn.id`。
 2. **提交时后端校验**：创建分支请求在**当前打开会话**锁/actor 协调边界内再次核验：
    - 源会话存在、未删除且为普通聊天会话；
@@ -112,7 +112,7 @@ status: approved
 ### D5：创建与首轮分离、请求接受信号与重启/换绑恢复语义
 
 1. **创建与首轮分离与创建顺序**：
-   - **创建阶段**按顺序包含：① 校验源会话、运行态互斥与锚点（`cutoff_seq` / `fork_from_seq`）；② 调用 `session/new` 建立新 provider 会话并获得新 `agent_session_id`；③ 按 `cutoff_seq` 从当前打开会话流式复制前缀并写入子会话快照（首条 `seq: 0` `Meta` 写入该 `agent_session_id`，后接剥离后的前缀记录及可能的尾补 `Gap`）；④ 写入 `session_source_ranges`（按 `cutoff_seq` 裁剪）；⑤ 写入 SQLite 子会话行（含谱系列与锁定标题）。`Meta` 中的 `agentSessionId` 必须等 `session/new` 返回后才能写入，故排在 `session/new` 之后。
+   - **创建阶段**按顺序包含：① 校验源会话、运行态互斥与锚点（`cutoff_seq` / `fork_from_seq`）；② 调用 `session/new` 建立新 provider 会话并获得新 `agent_session_id`；③ 按 `cutoff_seq` 从当前打开会话流式复制前缀并写入子会话快照（首条 `seq: 0` `Meta` 写入该 `agent_session_id`，后接剥离后的前缀记录及可能的尾补 `Gap`）；④ 写入 `session_source_ranges`（只覆盖实际继承的记录，见 D1.4）；⑤ 写入 SQLite 子会话行（含谱系列与锁定标题）。`Meta` 中的 `agentSessionId` 必须等 `session/new` 返回后才能写入，故排在 `session/new` 之后。
    - 创建阶段**不发送 prompt**；失败、超时或取消时按 D7 原子清理，不留失败草稿。
    - **单独分叉（`after_turn`）**：创建完成即保留并切换视图，不发送 prompt。
    - **转写交付**：两个入口均在子分支**每一次携带分支转写的轮次**发送时交付分支转写（空前缀除外）。
@@ -136,7 +136,7 @@ status: approved
    - 若某次**携带分支转写的轮次**在 `PromptAccepted` 后以此类失败结束，该次 `HandoffDelivered` 视为未生效，分支重新处于待交付状态；该规则适用于每一次携带分支转写的轮次，连续多次此类失败后重启仍保持待交付。下一次发送仍按分支转写规则并重新应用 D6 预算/收敛，若仍超限则在发送前阻止并保留输入、建议从更早轮次分叉。直到某次携带分支转写的轮次正常结束或产生输出（不满足上述失败条件）且 `HandoffDelivered` 生效，再结算交付。
 7. **分支标题锁定**：分支创建时沿用来源会话（`parent_session_id` 或直接来源会话）已持久化的 `title`（若为空则保持为空），并以锁定状态启动标题获取（`TitleAcquisition::locked()`），防止 Agent 根据带 `<ora_session_handoff>` 转写的首条 prompt 生成或覆盖标题；用户仍可手动重命名。
 
-为什么：把创建与首轮拆开并引入后端 `PromptAccepted` 信号，彻底消除「`TurnStarted` 提前、交付不明时误删或误切换」的歧义；分支待交付条件落到会话行、来源区间与子会话自身历史，既兼容 `SCHEMA_VERSION = 2`，又覆盖重启、同 Agent 重建、连续无输出失败和交付前换绑所有入口；无输出错误的错误方向是少一次上下文而非永久沉默，因此安全地重入待交付。
+为什么：把创建与首轮拆开并引入后端 `PromptAccepted` 信号，彻底消除「`TurnStarted` 提前、交付不明时误删或误切换」的歧义；分支待交付条件落到会话行、来源区间与子会话自身历史，既兼容 `SCHEMA_VERSION = 2`，又覆盖重启、同 Agent 重建、连续无输出失败和交付前换绑所有入口；无输出错误的错误方向是多一次上下文而非永久沉默，因此安全地重入待交付。
 
 ### D6：分支转写固定 UTF-8 字节硬限与自动分级收敛
 
@@ -187,7 +187,7 @@ status: approved
 1. **侧边栏折叠组织与根会话删除兜底**：
    - 普通聊天列表按 `root_session_id` 将子分支折叠在根会话下，不把每次编辑平铺为顶级会话；显示兄弟版本数量与当前版本（如 `< 2 / 3 >`）。
    - **版本计数**：原会话存在时，原会话中的原消息算第 1 版，加上共享分组键的兄弟分支一起计数（如 A、B、C 显示 `< 2 / 3 >`）；原会话被软删除后，仅按存活兄弟分支从 1 重新计数（如 B、C 显示 `< 1 / 2 >`），并标记「来源已删除」。
-   - **根会话删除后的组标题**：根会话被删除后，折叠组不得从侧边栏消失，由该组最早创建（或最近活跃）的存活兄弟分支担任折叠组标题，并标明「来源已删除」。
+   - **根会话删除后的组标题**：根会话被删除后，折叠组不得从侧边栏消失，由该组最早创建的存活兄弟分支担任折叠组标题，并标明「来源已删除」。
    - 普通分支（`after_turn`）与编辑分支（`edit`）按 `fork_kind` 分别归组展示，不混淆。
 2. **分叉点导航**：
    - 分叉点可左右切换同组兄弟版本（`< 2 / 3 >`）并显示跳转到父/来源会话的入口。
@@ -219,8 +219,8 @@ status: approved
 
 1. 首期仅普通聊天支持会话分支；所有 Agent 统一按可见历史文本重建（`fork_mode = transcript_rebuild`），不探测或优先使用原生 `session/fork`。
 2. 两个入口均创建独立 `Ora Session`；原会话历史不可变、不截断且可继续追加；子分支继承前缀从**当前打开的会话**严格取 `seq < cutoff_seq`，不从 `parent_session_id` 复制。
-3. 谱系锚点 `fork_from_seq`（原产生会话位置，用于兄弟分组）与快照截取点 `cutoff_seq`（当前打开会话位置）分离；编辑截取点为当前会话第 `k` 轮用户消息首条记录 `seq`，轮后分叉截取点为当前会话第 `k` 轮 `TurnEnded.seq + 1`；只承诺用户消息首条 `seq` 与 `TurnEnded` 的 `seq` 两个稳定锚点（`LoadSessionEvent::SessionUpdate` 可选 `seq`、`TurnEnded` 必填 `seq`；实时路径经 `PromptAccepted.user_message_seq` 与 `Completed.turn_ended_seq`，无用户消息 `SessionUpdate`），不依赖临时 `ChatTurn.id`。
-4. 子会话快照以自身 `seq: 0` `Meta` 开头（`agent_session_id` 由 `session/new` 返回后写入），保留原 `seq` 复制 `Update`/`TurnEnded`/`PromptRetried`/`Gap`，剥离父 `Meta`/`AgentSwitched`/`HandoffDelivered`，不复用父 `agent_session_id`；坏行补 `Gap` 位于 `max_copied_seq + 1`，绝不覆盖已有 `seq`；首条新消息不假设 `seq == fork_from_seq` 或 `== cutoff_seq`；完整无缺口快照绑定诊断 `Readable`，含既有或尾补 `Gap` 的快照为 `Incomplete`（仍可回放与续写，原生会话恢复失败关闭）。
+3. 谱系锚点 `fork_from_seq`（原产生会话位置，用于兄弟分组）与快照截取点 `cutoff_seq`（当前打开会话位置）分离；编辑截取点为当前会话第 `k` 轮用户消息首条记录 `seq`，轮后分叉截取点为当前会话第 `k` 轮 `TurnEnded.seq + 1`；只承诺用户消息首条 `seq` 与 `TurnEnded` 的 `seq` 两个稳定锚点（`LoadSessionEvent` 的 `SessionUpdate` 与 `TurnEnded` 均为可选 `seq`，历史回放的 `TurnEnded` 必带；实时路径经 `PromptAccepted.user_message_seq` 与 `Completed.turn_ended_seq`，无用户消息 `SessionUpdate`），不依赖临时 `ChatTurn.id`。
+4. 子会话快照以自身 `seq: 0` `Meta` 开头（`agent_session_id` 由 `session/new` 返回后写入），保留原 `seq` 复制 `Update`/`TurnEnded`/`PromptRetried`/`Gap`，剥离父 `Meta`/`AgentSwitched`/`HandoffDelivered`，不复用父 `agent_session_id`；坏行补 `Gap` 位于 `max_copied_seq + 1`，绝不覆盖已有 `seq`；首条新消息不假设 `seq == fork_from_seq` 或 `== cutoff_seq`；完整无缺口快照绑定诊断 `Readable`，含既有或尾补 `Gap` 的快照为 `Incomplete`（仍可回放与续写；按原生会话浏览器决策 D5，任一会话归属不完整时所有原生会话恢复命令均失败关闭）。
 5. 子会话历史文件完全独立可读，删除父会话不级联删除子会话；来源区间保留在 `session_source_ranges`，父删除后仍可定位原产生会话并标记已删除。
 6. 连续编辑同一条首条替换消息（A→B→C）沿用同一谱系锚点 `fork_from_seq` 与 `parent_session_id` 归为兄弟版本组，同时以当前打开会话文件的 `cutoff_seq` 截取；原会话存在时原消息算第 1 版，原会话删除后仅按存活兄弟重新计数；继承前缀中的编辑与轮后分叉均归属最初产生该消息/轮次的会话；`fork_kind` 区分普通分支新增消息与编辑替换消息。
 7. 发给 Agent 的转写与本地快照分离：仅含允许可见文本、工具名与状态、附件占位与缺口说明，不含工具原始输入输出、thought、plan、权限或隐藏上下文；明确提示工作区可能已有后续改动；空前缀不注入交接块。
@@ -253,7 +253,7 @@ status: approved
 
 1. **工作区不回滚的时间线错觉**：首期不恢复文件，分叉后磁盘可能已含后续改动；依赖创建前条件确认、转写明确提示与 UI 分界条降低误解，彻底解决留给二期工作区隔离/回滚决策。
 2. **交付窗口内重复交付**：请求已接受但 `HandoffDelivered` 落盘前崩溃时，重启后下一条 prompt 可能再带一次转写（安全方向，有意接受）；交付不明时禁止自动重发用户 prompt，需用户手动确认后续动作。
-3. **含 `Gap` 快照的绑定诊断后果**：按流式绑定投影 D1，含既有或尾补 `Gap` 的子快照绑定诊断为 `Incomplete`（并非 `Readable`），会导致原生会话恢复命令失败关闭；从有缺口的会话创建分支会将该状态带到新会话，即使删除父会话后仍然存在。完整无缺口快照才通过 `Readable`。
+3. **含 `Gap` 快照的绑定诊断后果**：按流式绑定投影 D1，含既有或尾补 `Gap` 的子快照绑定诊断为 `Incomplete`（并非 `Readable`）；按原生会话浏览器决策 D5，任一会话归属不完整时，**所有**原生会话的恢复命令都会被拒绝（不只影响这一个会话）；从有缺口的会话创建分支会将该状态带到新会话，即使删除父会话后仍然存在。完整无缺口快照才通过 `Readable`。
 4. **交付后重建/切换的转写不再受 D6 上限约束**：分支转写交付生效后，后续同 Agent 重建或跨 Agent 切换走既有完整转写路径，不受 D6 128 KiB 上限约束；被收敛过的长分支在后续重建或切换时可能因此超出上下文限制。首期接受该限制，留待后续评估。
 5. **字节预算与真实 token 差异**：128 KiB UTF-8 字节硬限是近似护栏而非精确 tokenizer；对不同模型可能偏松或偏紧，已知模型容量只能进一步收紧；超大单轮仍可能在发送前被阻止并要求从更早轮次分叉。
 6. **未纳入首期**：原生分叉（`native_fork`）需验证 ACP 游标协商、绑定与精确轮次映射；工作区隔离与文件/代码回滚另行决策（考虑增量保护快照、冲突预览、保留手改与可撤销恢复）；会话内容搜索去重仅在将来搜索功能落地时适用。
@@ -269,6 +269,6 @@ status: approved
 
 | 里程碑 | 范围 | 完成条件 |
 | --- | --- | --- |
-| M1 谱系与快照 | SQLite `sessions` 列（`fork_from_seq` / `cutoff_seq` 等）与 `session_source_ranges` 迁移；稳定锚点契约（`LoadSessionEvent` 可选/必填 `seq`、实时 `PromptAccepted.user_message_seq` / `Completed.turn_ended_seq`）；快照从当前打开会话按 `cutoff_seq` 复制、自身 `Meta`、剥离父绑定/切换/交付、坏行尾补 `Gap`、拒绝不可读/无效截取点；版本组、版本计数、继承前缀编辑/轮后分叉归属、删父不级联 | 首轮、轮后、连续改同一条（含剥离 `AgentSwitched` 与补 `Gap` 偏移）、跨代编辑/轮后分叉前缀、删除父级、坏行与绑定诊断（含 `Gap` 判 `Incomplete`）全部可独立验证；`SCHEMA_VERSION = 2` 不变 |
+| M1 谱系与快照 | SQLite `sessions` 列（`fork_from_seq` / `cutoff_seq` 等）与 `session_source_ranges` 迁移；稳定锚点契约（`LoadSessionEvent` 的 `TurnEnded`/`SessionUpdate` 可选 `seq`，历史回放 `TurnEnded` 必带；实时 `PromptAccepted.user_message_seq` / `Completed.turn_ended_seq`）；快照从当前打开会话按 `cutoff_seq` 复制、自身 `Meta`、剥离父绑定/切换/交付、坏行尾补 `Gap`、拒绝不可读/无效截取点；版本组、版本计数、继承前缀编辑/轮后分叉归属、删父不级联 | 首轮、轮后、连续改同一条（含剥离 `AgentSwitched` 与补 `Gap` 偏移）、跨代编辑/轮后分叉前缀、删除父级、坏行与绑定诊断（含 `Gap` 判 `Incomplete`）全部可独立验证；`SCHEMA_VERSION = 2` 不变 |
 | M2 运行与恢复 | 运行态互斥与双击防重；异步限时工作区检查与条件确认；`session/new` → 快照 → 来源区间 → 会话行的创建顺序、`PromptAccepted` 信号与创建/首轮分离；分支转写 `HandoffReason::Branch` 与改写后最终文本 128 KiB 预算分级收敛；接受前后失败/取消/崩溃恢复、重启补交、交付前换绑、连续无输出失败重入待交付；标题沿用并锁定；超大仓后台流式处理 | 并发、双击、关窗、创建/创建前中断清理、接受前后失败、重启不重复补交、连续两次无输出失败后重启仍待交付、超限收敛与阻止（含 `quote_handoff_skill_mentions` 临界改写）、标题锁定、大仓无同步扫仓延迟、工作区不回滚与未知提示全部可独立验证 |
 | M3 编辑与导航 | 用户消息编辑入口与 `ComposerEditor` 挂载、原内联图片默认回填与降级、Skill 提示重选、模型/运行中选项继承、`agent_cli`/`mcp_selection` 原样继承（`Explicit` 失败关闭）、不继承 `host_capabilities` 与权限审批；侧边栏根会话折叠与 `< 2 / 3 >` 切换、根会话删除后计数与组标题兜底、分叉点跳转与来源删除自愈；视觉分界条；草稿/滚动/配置/运行态按 `session_id` 隔离 | 版本切换、原会话续写、配置与草稿隔离、MCP 显式失败关闭与权限不扩大、附件与 Skill、来源分界、来源删除自愈、搜索去重规则说明（当前无搜索不验收实现）全部可独立验证 |
