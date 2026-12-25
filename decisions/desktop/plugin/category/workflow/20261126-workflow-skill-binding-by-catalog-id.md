@@ -9,8 +9,8 @@ status: implemented
 > 历史决策：D4 第 1 条的裸名称导出，以及 D2 中 `local:` 引用的解析、展示和缺失处理，已由
 > [导出工作流时本地 Skill 写成 `local:<名称>`](20261216-portable-local-skill-reference.md) 修改，以后者为准。
 
-> 历史决策：D1 中「本地 Skill 删除后重新导入会得到新的 UUID，需要用户重新选择」的边界，以及 D2 中已删除本地 Catalog ID 仅报缺失、不提供恢复路径的边界，已由
-> [本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](20261225-local-skill-reimport-identity-and-stale-binding-recovery.md) 修改；运行时精确解析不回落规则继承。
+> 历史决策：D1 中「本地 Skill 删除后重新导入会得到新的 UUID，需要用户重新选择」的代价，以及 D1 第 4 条中已删除本地 Skill 显示原始引用值的规则，已由
+> [本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](20261225-local-skill-reimport-identity-and-stale-binding-recovery.md) 修改；D2 的解析顺序、缺失判定和不回落规则继承。
 
 Desktop 工作流编辑器为 Agent 节点新选择的 Skill 一律写入 Catalog ID（本地 Skill 是 UUID，插件 Skill 是
 `plugin:<canonical-plugin-id>:<canonical-skill-name>`），用户因此能在同名 Skill 之间指定来源；已有图里的裸
