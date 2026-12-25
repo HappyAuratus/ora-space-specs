@@ -125,13 +125,13 @@ Ora 本机启动的 Agent 留下的原生会话由绑定历史识别归属。它
 
 `Session Branch`（会话分支）是普通聊天会话中由「编辑已发送用户消息并重新生成」或「从历史完整轮次后创建分支」创建的新 `Ora Session`。它与来源会话各自拥有独立身份、绑定与历史快照，不原地截断原会话；原会话历史不可变且仍可继续追加。首期仅作用于普通聊天，所有 Agent 统一按可见历史文本重建上下文（`fork_mode = transcript_rebuild`），沿用当前工作区、不回滚文件。见[会话分支与历史编辑决策](../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`approved`）。
 
-`Inherited Prefix`（继承前缀）是会话分支从来源会话快照中保留的边界前历史，严格取 `seq < fork_from_seq` 的记录（编辑第 k 轮取该用户消息首条记录 `seq`，轮后分叉取该轮 `TurnEnded.seq + 1`）。子会话以自身 `Meta` 开头、剥离父 `Meta`/`AgentSwitched`/`HandoffDelivered` 并保留原 `seq`；坏行在前缀末尾补 `Gap`（`seq = max_copied_seq + 1`），不覆盖已有记录。
+`Inherited Prefix`（继承前缀）是会话分支从**当前打开的会话**快照中按截取点 `cutoff_seq` 保留的边界前历史，严格取 `seq < cutoff_seq`（编辑第 k 轮取当前会话该用户消息首条记录 `seq`，轮后分叉取当前会话该轮 `TurnEnded.seq + 1`）；谱系锚点 `fork_from_seq` 另记该消息最初产生会话中的位置，用于兄弟版本分组。子会话以自身 `Meta` 开头、剥离父 `Meta`/`AgentSwitched`/`HandoffDelivered` 并保留原 `seq`；坏行在前缀末尾补 `Gap`（`seq = max_copied_seq + 1`），不覆盖已有记录。完整无缺口快照绑定诊断为 `Readable`，含 `Gap` 的快照为 `Incomplete`（仍可回放与续写，但原生会话恢复失败关闭）。
 
-`Sibling Version Group`（兄弟版本组）是同一根会话下共享同一 `(root_session_id, parent_session_id, fork_from_seq, fork_kind)` 的兄弟分支集合。连续编辑同一条首条替换消息（A→B→C）沿用同一父会话与锚点归为同组；`fork_kind` 区分普通分支新增首条消息（`after_turn`）与编辑替换消息（`edit`）。该组用于侧边栏折叠、`< 2 / 3 >` 版本切换与分叉点导航。
+`Sibling Version Group`（兄弟版本组）是同一根会话下共享同一 `(root_session_id, parent_session_id, fork_from_seq, fork_kind)` 的兄弟分支集合，其中 `fork_from_seq` 为谱系锚点。原会话中该消息本身算第 1 版（不存分支列），由它派生的兄弟分支共享同一分组键；原会话删除后仅按存活兄弟分支重新计数并标明来源已删除。连续编辑同一条首条替换消息（A→B→C）沿用同一父会话与谱系锚点归为同组；`fork_kind` 区分普通分支新增首条消息（`after_turn`）与编辑替换消息（`edit`）。该组用于侧边栏折叠、`< 2 / 3 >` 版本切换与分叉点导航。
 
-`Session Source Range`（会话来源区间）是记录子会话保留的 `seq` 区间最初由哪个会话产生的独立映射（`session_source_ranges` 表）。用于跨代编辑继承前缀时归属到最初产生该消息的会话，并在来源会话已删除后仍保留定位、禁用跳转但不影响剩余兄弟切换。
+`Session Source Range`（会话来源区间）是记录子会话保留的 `seq` 区间最初由哪个会话产生的独立映射（`session_source_ranges` 表）。创建时按 `cutoff_seq` 裁剪来源区间并补记当前打开会话区间；用于跨代编辑与继承前缀轮后分叉时归属到最初产生该消息/轮次的会话、判断继承前缀是否为空（不按子会话当前历史判断），并在来源会话已删除后仍保留定位、禁用跳转但不影响剩余兄弟切换。
 
-_Avoid_: 把会话分支当作同一 `Ora Session` 内截断历史、当作原生 `session/fork` 或多工作区隔离；用临时 `ChatTurn.id` 代替持久化 `seq` 锚点。
+_Avoid_: 把会话分支当作同一 `Ora Session` 内截断历史、当作原生 `session/fork` 或多工作区隔离；用临时 `ChatTurn.id` 代替持久化 `seq` 锚点；混用谱系锚点 `fork_from_seq` 与快照截取点 `cutoff_seq`。
 
 ## Session MCP
 
