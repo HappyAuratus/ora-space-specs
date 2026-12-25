@@ -4,6 +4,8 @@ status: approved
 
 # Linux 强纳管使用受控 cgroup v2 子树
 
+> 历史决策：本文 2026-09-18 的现状描述（当前生产路线是 Linux rootless BestEffort）所指的 host、guardian、旧 `process-runtime` 和特权 helper 已随[Node 直接执行 Git 决策](../../../git-execution/0-node-runs-git-directly-with-attempt-locks.md)从 desktop 删除；desktop 现在没有 cgroup 纳管实现，Node 自己的 Git 固定为 Linux `BestEffort`（该决策 D8），不依赖 cgroup。这些现状句只作历史记录保留。本决策状态 `approved` 不变，平台方向与未来 ADR 要求不变。
+
 Linux 在实际具备能力且权限正确的 cgroup v2 子树中运行工作负载，业务代码执行前完成纳管。
 封闭启动入口后清理并核实空子树；guardian 位于工作负载子树之外，继续承担记录和收尾责任。
 
@@ -15,7 +17,7 @@ Linux 在实际具备能力且权限正确的 cgroup v2 子树中运行工作负
 
 ## 当前范围与未来 ADR 责任（2026-09-18）
 
-当前生产路线是 Linux rootless BestEffort，不依赖 cgroup 或 helper；Strong 尚未启用。
+2026-09-18 当时的生产路线是 host／guardian 的 Linux rootless BestEffort，不依赖 cgroup 或 helper；Strong 至今尚未启用。
 
 本 ADR 保留 approved，表示平台方向曾获批准，而不是当前版本交付义务或 implemented。
 下文尚未实现的机制、不变量和验收保留为未来 ADR 的设计输入；恢复此路线时，必须在本叶子

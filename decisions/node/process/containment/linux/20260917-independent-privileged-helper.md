@@ -4,12 +4,14 @@ status: approved
 
 # Linux 强纳管通过独立特权 Helper 建立权限边界
 
+> 历史决策：本文 2026-09-18 的现状描述（现有 helper 的部署预检、inspect 管理通道和底层降权能力）所指的 `ora-process-helper`、旧 `process-runtime`、host 和 guardian 已随[Node 直接执行 Git 决策](../../../git-execution/0-node-runs-git-directly-with-attempt-locks.md)从 desktop 删除，特权正向测试从未运行；这些现状句只作历史记录保留。本决策状态 `approved` 与未来 ADR 的要求不变。
+
 Eric 于 2026-09-17 批准先实现独立特权 helper 部署：helper 管理受控 cgroup，业务工作负载以无迁出权限的身份运行。
 本决策确认部署方向，不表示已完成特权安装、平台证明或生产接入。
 
 ## 当前范围与未来 ADR 责任（2026-09-18）
 
-现有 helper 仅有部署预检、inspect 管理通道和底层 exec 前入组／降权能力；没有启动 IPC、持久 Run／Scope 协调或 guardian 交接，特权正向测试未运行。允许实现不等于允许安装或提权。
+2026-09-18 当时的 helper 仅有部署预检、inspect 管理通道和底层 exec 前入组／降权能力，没有启动 IPC、持久 Run／Scope 协调或 guardian 交接，特权正向测试未运行；该 helper 已随 host／guardian 退役删除。允许实现不等于允许安装或提权。
 
 本 ADR 保留 approved，表示平台方向曾获批准，而不是当前版本交付义务或 implemented。
 下文尚未实现的机制、不变量和验收保留为未来 ADR 的设计输入；恢复此路线时，必须在本叶子
@@ -58,5 +60,5 @@ helper 重启恢复必须经过真实特权进程测试后，才能启用生产�
 
 ## 本决策未解决的问题
 
-inspect 管理通道已有实现；完整启动管理协议、启动句柄交接、持久恢复、安装包与服务存续关系
+原有的 inspect 管理通道已随 helper 删除，需要由后续 ADR 重新定义；完整启动管理协议、启动句柄交接、持久恢复、安装包与服务存续关系
 交由未来 ADR 定义并实施；macOS／Windows 不受本决策替代。

@@ -26,7 +26,7 @@ control、lifecycle、recovery、io、protocol、persistence、upgrade、integra
 | [rootless bootstrap](recovery/20260917-rootless-guardian-bootstrap-and-reconnect.md) | superseded | 原锁交接、原实例重连、持久宿主绑定和死亡缺口 |
 | [guarantees](containment/guarantees/0-explicit-containment-and-cleanup-evidence.md) | approved | 不混淆强／尽力的契约；生产只启用 Linux BestEffort |
 | [Linux cgroup](containment/linux/0-cgroup-v2-containment.md) | approved | 获批方向，Strong 后续 ADR 负责实施和验收 |
-| [Linux helper](containment/linux/20260917-independent-privileged-helper.md) | approved | 预检／inspect／底层降权已有部分实现，不是 Strong 闭环 |
+| [Linux helper](containment/linux/20260917-independent-privileged-helper.md) | approved | 获批方向；原 helper 已随 host／guardian 退役删除，恢复前追加后续 ADR |
 | [Windows](containment/windows/0-creation-time-job-containment.md) | approved | 新运行体系无该平台 adapter；未来 ADR 负责 |
 | [macOS](containment/macos/0-native-best-effort-containment.md) | superseded | Desktop 不再支持 macOS；从未实现，不再有未来 ADR |
 | [io](io/0-bounded-output-and-fenced-input.md) | superseded | 丢弃／有界内存输出、偏移读取、控制隔离；stdin 关闭 |

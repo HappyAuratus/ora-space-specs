@@ -7,6 +7,8 @@ status: approved
 > 历史决策：平台实现列表中的 macOS 已由[Ora Desktop 只支持 Windows 和 Linux](../../../../desktop/platform/0-windows-and-linux-only.md) D5 移除，
 > macOS 决策整份被取代，平台实现只剩 Linux 和 Windows。正文以原生 macOS 为例的背景与替代方案理由作为历史记录保留，
 > 不构成平台承诺；D1–D3 与不变量不变，本决策状态 `approved` 不变。
+>
+> 历史决策：host、guardian、旧 `process-runtime` 和特权 helper 已随[Node 直接执行 Git 决策](../../../git-execution/0-node-runs-git-directly-with-attempt-locks.md)从 desktop 删除，desktop 现在没有按请求选择或上报纳管保证的实现，Node 自己的 Git 固定为 Linux `BestEffort`（该决策 D8）。正文中 host／guardian 路线和 `Partial` 证据的现状描述只作历史记录保留；D1–D3 与不变量不变，本决策状态 `approved` 不变。
 
 Scope 在业务启动前确定并保存实际纳管保证。强能力不足时按请求拒绝或预先降级；已按强模式
 启动后不能在清理失败时降低标准。强静止、尽力清理完成和清理未完成／未知分别报告。
@@ -16,8 +18,8 @@ Scope 在业务启动前确定并保存实际纳管保证。强能力不足时�
 [macOS](../macos/0-native-best-effort-containment.md)。它不构成恶意程序安全沙盒或外部服务取消协议，
 也不自动把旧 reaper 运行提升为强纳管。
 
-2026-09-18 收紧范围：当前公开 host／guardian 路线仅交付 Linux BestEffort；内核支持请求策略
-选择与 Strong 能力不足时拒绝，但不存在已验收的生产 Strong adapter。本文保持 approved，
+2026-09-18 收紧范围：当时的公开 host／guardian 路线仅交付 Linux BestEffort（该体系已退役，
+见标题下历史决策）；内核支持请求策略选择与 Strong 能力不足时拒绝，但不存在已验收的生产 Strong adapter。本文保持 approved，
 不以 fake Strong 证据或旧体系跨平台 CI 标记全平台保证实现。
 
 原文中 Strong、macOS、Windows 和受限部署的规则只约束未来启用对应能力的前提；具体机制、
@@ -82,7 +84,7 @@ Scope 内所有 Run 必须符合已保存契约。启动未知时不能更换实
 ## 核心测试用例
 
 [风险与验证义务](../../../../../test-cases/node/process/containment/guarantees/capability-and-evidence.md)记录本决策的核心用例；
-当前 Linux BestEffort 与受控内核已有 `Partial` 证据；Strong 正向与跨平台证明仍为 `Missing`。
+当前 4 行验证义务全部为 `Missing`（原有的 `Partial` 证据随实现删除而失效）；Strong 正向与跨平台证明仍为 `Missing`。
 
 ## 本决策未解决的问题
 

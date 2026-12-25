@@ -4,6 +4,8 @@ status: approved
 
 # Windows 创建时加入 Job，并独立核实清空结果
 
+> 历史决策：本文 2026-09-18 的现状描述（当前新 process host／guardian 没有该平台 adapter）所指的 host 和 guardian 已随[Node 直接执行 Git 决策](../../../git-execution/0-node-runs-git-directly-with-attempt-locks.md)从 desktop 删除；desktop 现在没有该平台的纳管实现，只有通用 `ora-process`／MCP probe 在 spawn 之后加入的 BestEffort Job，不是本决策的创建时入组。这些现状句只作历史记录保留。本决策状态 `approved` 不变，平台方向与未来 ADR 要求不变。
+
 Windows 强纳管在创建进程时使用 `PROC_THREAD_ATTRIBUTE_JOB_LIST` 加入 Job，禁止后代
 breakaway；guardian 不在其清理的工作负载 Job 内。句柄归属与退出证据共同决定清理结果。
 
@@ -14,7 +16,7 @@ breakaway；guardian 不在其清理的工作负载 Job 内。句柄归属与退
 
 ## 当前范围与未来 ADR 责任（2026-09-18）
 
-当前新 process host／guardian 没有该平台 adapter。crates CI 的该平台通过不证明本 ADR 的真实平台纳管和故障恢复已实现。
+2026-09-18 当时的 process host／guardian 没有该平台 adapter；该体系已退役删除，desktop 现在仍没有本决策的纳管实现。crates CI 的该平台通过不证明本 ADR 的真实平台纳管和故障恢复已实现。
 
 本 ADR 保留 approved，表示平台方向曾获批准，而不是当前版本交付义务或 implemented。
 下文尚未实现的机制、不变量和验收保留为未来 ADR 的设计输入；恢复此路线时，必须在本叶子
