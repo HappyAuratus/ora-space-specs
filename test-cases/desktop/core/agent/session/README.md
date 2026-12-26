@@ -26,7 +26,7 @@
 | [options-source-and-order.md](options-source-and-order.md) | 答复与推送的先后、建立和恢复时的旧推送、重建后的旧绑定、设置的返回、在途设置的收尾 |
 | [options-delivery.md](options-delivery.md) | 流开头的选项、广播与查询、取回与流的先后、失去 provider、发起设置的视图 |
 
-[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`approved`）的验证义务：
+[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`implemented`，代表性证据固定于 desktop 合并提交 `45601b53acdfb249b1c81c0738fb43093adf1852`，对应 [desktop#1142](https://github.com/ora-space/desktop/pull/1142) 与 [desktop#1149](https://github.com/ora-space/desktop/pull/1149)）的验证义务：
 
 | 用例文件 | 风险面 |
 | --- | --- |

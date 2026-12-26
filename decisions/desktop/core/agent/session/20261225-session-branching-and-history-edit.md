@@ -1,12 +1,12 @@
 ---
-status: approved
+status: implemented
 ---
 
 # 普通聊天采用独立会话分支，编辑历史提问保留原对话，首期统一文本重建
 
 普通聊天会话支持「编辑已发送用户消息并重新生成」与「从历史完整轮次后创建分支」两个入口。两个入口都不原地截断原会话，而是从**当前打开的会话**创建一个继承前缀快照的独立 `Ora Session`（会话分支）；原会话历史不可变且仍可继续追加新轮次，子会话独立可读、删除父会话不级联。首期采用方案 A，**所有 Agent（包括将来可能声明原生分叉能力的 Agent）统一按可见历史文本重建上下文**（`fork_mode = transcript_rebuild`），不启用 Agent 原生 `session/fork`，不回滚或隔离工作区文件，也不新增会话内容搜索功能。
 
-本 ADR 处于 `approved`：承接依赖本决策的既定结论，落地实现由依赖本决策的 Desktop 实现 task 按 M1–M3 推进。
+本决策处于 `implemented`：M1–M3 主链路已在 desktop#1142 落地，会话分支创建中途崩溃后的启动清理由 desktop#1149 补齐。核心验证义务与代表性证据见 [M1 谱系与快照](../../../../../test-cases/desktop/core/agent/session/session-branch-lineage-and-snapshot.md)、[M2 运行与恢复](../../../../../test-cases/desktop/core/agent/session/session-branch-runtime-and-recovery.md)、[M3 编辑与导航](../../../../../test-cases/desktop/core/agent/session/session-branch-edit-and-navigation.md)；实现边界与已知差异见下文对应决策点及「风险与未解决的问题」。
 
 - **涉及**：`ora-history`（快照复制、剥离规则、`HandoffReason::Branch` 转写与预算收敛）、`ora-agent-runtime`（创建与首轮分离、`PromptAccepted` 信号、分支待交付判定与重启/换绑恢复、运行态互斥）、`ora-db`（`sessions` 谱系列与来源区间表迁移）、`ora-backend`（会话创建/校验/标题锁定/配置继承、异步工作区检查）、`ora-contracts`（`LoadSessionEvent`/`PromptSessionEvent` 的锚点 `seq` 与 `PromptAccepted`、分支元 DTO）、`@ora/chat` 与 `app-shell`（编辑入口、兄弟版本切换、分界条、按会话隔离状态）。
 - **兼容边界**：`HistoryRecord` 保持既有 7 个变体、`SCHEMA_VERSION` 保持 `2`，不新增历史记录变体，不改写既有 JSONL；SQLite `sessions` 表通过新增迁移追加可空列与索引，旧普通会话按根会话兼容读取；工作流节点会话、定时运行会话与只读原生会话浏览器不参与会话分支。
@@ -42,7 +42,7 @@ status: approved
    - **子快照前缀结束位置 `prefix_end_seq`**：子会话历史中所有继承记录（含尾补 `Gap`）的最大 `seq`（由 `session_source_ranges` 最大 `end_seq - 1` 得出，没有区间时为 `0`），用于识别首条新消息，不假设 `first_new_seq == fork_from_seq` 或 `== cutoff_seq`。
    - 两个入口均保留原会话历史不可变、不截断；原会话与子分支均可继续追加新轮次。分支沿用当前工作区，不复制或回滚文件（见 D7）。
 3. **持久化落在 SQLite `sessions` 表**：新增迁移按 main 最新迁移号顺延，向 `sessions` 表追加以下可空列（工作流与定时会话保持 `NULL`）：
-   - `root_session_id TEXT NULL`：谱系根会话 id。新建普通会话写入自身 `id`；旧普通会话迁移后保持 `NULL`，读取时以 `COALESCE(root_session_id, id)` 归一为根。子分支复制根会话 `id`。
+   - `root_session_id TEXT NULL`：谱系根会话 id。新建与迁移的普通会话当前保持 `NULL`，由读取方按空值或自身 `id` 归一为自身根；子分支写入并复制根会话 `id`。
    - `parent_session_id TEXT NULL`：直接父/来源会话 id（即原产生该消息的会话；软外键，不设 `ON DELETE CASCADE`，删除父会话不级联删除子会话）。
    - `fork_from_seq INTEGER NULL`：**谱系锚点**（原产生会话中的位置），用于兄弟版本分组与跨代定位，创建后不可变。
    - `cutoff_seq INTEGER NULL`：**快照截取点**（当前打开会话文件中的排他上界 `seq < cutoff_seq`），用于快照复制、提交校验与审计回溯，创建后不可变。
@@ -62,7 +62,7 @@ status: approved
 
 ### D2：本地快照独立可读，剥离父绑定并在前缀末尾补 Gap
 
-1. **子会话自身 `Meta`**：子会话历史文件写在自己的 `session_id` 路径下，首条记录为 `seq: 0` 的 `Meta(SessionMeta)`，字段 `schemaVersion = 2`、`session_id = 子会话 id`、`workspace_id = 子会话 workspace_id`、`agentRef`/`agentSessionId` 为新分支初始绑定（由 `session/new` 返回后写入，见 D5.1）、`cwd` 为当前工作区目录。满足绑定诊断为 `Readable` 的身份校验前提（[长历史流式绑定投影](20261211-streaming-binding-history-projection.md) 与 `scan.rs` 要求 `seq: 0` 的 `Meta` 与本会话 id、workspace 一致）。**完整且不含 `Gap` 的快照绑定诊断投影为 `Readable`；若前缀含既有 `Gap` 或尾补 `Gap`，子文件仍可正常回放与续写，但绑定诊断按流式投影 D1 返回 `Incomplete`**（后果见「风险与未解决的问题」）。
+1. **子会话自身 `Meta`**：子会话历史文件写在自己的 `session_id` 路径下，首条记录为 `seq: 0` 的 `Meta(SessionMeta)`，字段 `schemaVersion = 2`、`session_id = 子会话 id`、`workspace_id = 子会话 workspace_id`、`agentRef`/`agentSessionId` 为新分支初始绑定（由 `session/new` 返回后写入，见 D5.1）、`cwd` 为当前工作区目录。满足绑定诊断为 `Readable` 的身份校验前提（[长历史流式绑定投影](20261211-streaming-binding-history-projection.md) 与 `scan.rs` 要求 `seq: 0` 的 `Meta` 与本会话 id、workspace 一致）。源会话历史首行 `Meta` 须位于 `seq: 0` 且会话 id、workspace 与源会话一致，并兼容既有 schema 1 与当前 schema 2（子 `Meta` 统一写 `schemaVersion = 2`）；缺失、位置错误或不匹配时按 `SessionHistoryDegraded` 拒绝创建。**完整且不含 `Gap` 的快照绑定诊断投影为 `Readable`；若前缀含既有 `Gap` 或尾补 `Gap`，子文件仍可正常回放与续写，但绑定诊断按流式投影 D1 返回 `Incomplete`**（后果见「风险与未解决的问题」）。
 2. **前缀复制内容**：读取**当前打开会话**历史中 `seq < cutoff_seq` 的**原始记录**并保留原 `seq` 与原 `at`：
    - 保留全部 `Update`（含工具输入输出、`AgentThoughtChunk`、`Plan`、内联图片等完整回放载荷）、`TurnEnded`、`PromptRetried` 与既有 `Gap`。
    - 排除源 `Meta`、全部 `AgentSwitched`（跨 Agent 与同 Agent 重建均不复制）以及全部 `HandoffDelivered`。子会话不得复用父 `agent_session_id`，也不得让父绑定/交付记录进入子会话诊断段或误判分支已交付。
@@ -80,10 +80,10 @@ status: approved
 1. **只承诺两个稳定锚点（用户消息首条 `seq` 与 `TurnEnded` 的 `seq`）**：
    - **历史加载（`LoadSessionEvent`）**：`LoadSessionEvent::TurnEnded` 新增可选 `seq: Option<u32>`：历史回放必带，取该 `TurnEnded` 记录的 `HistoryLine.seq`；跟随进行中的轮次时，只有 `TurnEnded` 已写入历史才带；`LoadSessionEvent::SessionUpdate` 新增可选 `seq: Option<u32>`（历史回放记录取 `HistoryLine.seq`，不写历史的会话元更新不附带）。
    - **实时路径（`PromptSessionEvent`）**：用户消息由前端本地先绘制，后端不为用户消息发送 `PromptSessionEvent::SessionUpdate`（Agent 回显的 `user_message_chunk` 会被前端跳过）。实时路径只通过专门字段提供两个锚点：
-     - `PromptSessionEvent::PromptAccepted { turn_id, user_message_seq, handoff_settled }` 携带后端写入用户 prompt 时分配的首条 `UserMessageChunk` 记录 `seq`（`user_message_seq`），确保「发完马上编辑/分叉」也能拿到稳定锚点；
+     - `PromptSessionEvent::PromptAccepted { turn_id, user_message_seq: Option<u32>, handoff_settled }` 在后端写入用户 prompt 成功时携带首条 `UserMessageChunk` 记录 `seq`（`user_message_seq`），确保「发完马上编辑/分叉」也能拿到稳定锚点；未记录 prompt 或写入失败时省略该字段；
      - `PromptSessionEvent::Completed` 携带可选 `turn_ended_seq: Option<u32>`，作为该轮 `TurnEnded` 的稳定 `seq`（实时路径的唯一来源）；历史写入失败、没有写成 `TurnEnded` 时不带。
      - `PromptSessionEvent::SessionUpdate` 如携带 `seq` 亦为可选字段：仅来自已落盘历史行的更新附带；会话选项、可用命令、用量等未写历史（`assembler.rs` 返回空）的更新没有 `seq`。
-   - **没有拿到实时锚点时**：用户 prompt 在发送之前就已写入历史，发送失败也会写入 `TurnEnded`，所以未收到 `PromptAccepted` 不代表未落盘。凡是未收到 `PromptAccepted`、轮次以错误结束或事件未带 `seq` 的，前端在允许编辑该轮或对其轮后分叉前，须重新加载会话历史（走 `LoadSessionEvent`）取得该轮用户消息首条 `seq` 与 `TurnEnded.seq`；历史中没有对应记录的，不能编辑或分叉。用户取消也以 `Completed` 结束，带有 `turn_ended_seq` 时可直接使用。
+   - **没有拿到实时锚点时**：用户 prompt 在发送之前就已写入历史，发送失败也会写入 `TurnEnded`，所以未收到 `PromptAccepted` 不代表未落盘。凡是未收到 `PromptAccepted`、轮次以错误结束或事件未带 `seq` 的，前端在允许编辑该轮或对其轮后分叉前，须重新加载会话历史（走 `LoadSessionEvent`）取得该轮用户消息首条 `seq` 与 `TurnEnded.seq`；实现中重载后仅在稳定锚点无冲突且消息内容与相邻轮次边界一致、能唯一确认同一轮时才继续，找不到目标、重载失败或无法唯一确认时提示锚点不可用并拒绝编辑或分叉，不回退末轮或仅按数组位置猜测。用户取消也以 `Completed` 结束，带有 `turn_ended_seq` 时可直接使用。
    - `@ora/chat` 的 `ChatTurn` 增加 `userMessageSeq?: number`、`turnEndedSeq?: number` 及谱系展示字段（如 `parentSessionId`、`forkFromSeq`、`cutoffSeq`、`forkKind`、`sourceSessionId`），前端提交编辑或轮后分叉时使用稳定锚点，不再使用临时 `ChatTurn.id`。
 2. **提交时后端校验**：创建分支请求在**当前打开会话**锁/actor 协调边界内再次核验：
    - 源会话存在、未删除且为普通聊天会话；
@@ -130,7 +130,7 @@ status: approved
    - 交付不明（如发送后尚未确认接受或落盘前崩溃）时，**禁止自动重发用户的 prompt**，也**禁止自动删除分支**；持久化已记录的记录与轮次状态保留，由用户决定后续操作（继续或手动删除）。
 5. **视图切换时机**：
    - 单独分叉：创建完成后切换视图。
-   - 编辑并重新生成：以**请求被接受**（收到 `PromptAccepted`）作为「成功」与切换视图的界定点。接受前明确失败、超时或取消：清理新分支、不切换视图，原编辑框原样恢复用户编辑后的文字和附件；接受后即使首轮失败或用户取消，也切换视图并保留新分支，按普通失败/取消轮次处理，避免丢失可能已发生的副作用记录。
+   - 编辑并重新生成：以**请求被接受**（收到 `PromptAccepted`）作为「成功」与切换视图的界定点。接受前明确失败、超时或取消：清理新分支、不切换视图，原编辑框原样恢复用户编辑后的文字和附件；接受后即使首轮失败或用户取消，也切换视图并保留新分支，按普通失败/取消轮次处理，避免丢失可能已发生的副作用记录。首轮接受结果不明或前段失败时，前端调用 `discardUnacceptedBranch` 由后端在会话锁内确认尚未接受任何 prompt 且无自身历史活动后才软删除并恢复编辑框；后端无法确认未发送时保留分支（按 D5.4）。
 6. **接受后 Agent 报错且无输出**：
    - **定义**：该轮以 `TurnEnded` 带 `failure` 且没有任何输出（`saw_output == false`，即该轮 `UserMessageChunk` 与 `TurnEnded` 之间没有任何 `AgentMessageChunk`/`ToolCall`/`AgentThoughtChunk` 更新）结束。**用户取消不算失败**（不使 `HandoffDelivered` 失效）。
    - 若某次**携带分支转写的轮次**在 `PromptAccepted` 后以此类失败结束，该次 `HandoffDelivered` 视为未生效，分支重新处于待交付状态；该规则适用于每一次携带分支转写的轮次，连续多次此类失败后重启仍保持待交付。下一次发送仍按分支转写规则并重新应用 D6 预算/收敛，若仍超限则在发送前阻止并保留输入、建议从更早轮次分叉。直到某次携带分支转写的轮次正常结束或产生输出（不满足上述失败条件）且 `HandoffDelivered` 生效，再结算交付。
@@ -147,7 +147,7 @@ status: approved
    - **结构化摘要收敛（较早轮次）**：剩余预算不足以容纳更早完整轮次时，按可解释、确定性规则收敛：
      1. 保留较早期轮次的用户消息前缀（按固定单轮上限如 512 UTF-8 字节、在 UTF-8 字符边界截断并标明省略），工具调用仅保留名称与结果状态摘要，省略的助手正文标注 `[earlier assistant response omitted]`。
      2. 若仍超出预算，把更早若干连续轮次折叠为一条范围声明（如 `Turns X–Y omitted by branch transcript budget`），仅保留最近完整轮次。
-   - **透明展示**：转写前言与回路中明确写明收敛规则、完整保留的回合范围、摘要/省略的回合范围；UI 在分界条/可折叠说明中同步展示遗漏范围，禁止无提示静默截断。
+   - **透明展示**：转写前言与转写正文中明确写明收敛规则、完整保留/摘要/省略的回合范围，禁止无提示静默截断。实现边界：分界条当前只提示继承前缀与来源，暂未单独展开收敛/遗漏回合明细；用户可从转写正文与收敛说明获知范围，该 UI 细化留待后续处理。
    - **仍超限则发送前阻止**：若保留分叉点最近必要轮次（及前言/分界必要内容）经发送前改写后仍超过 128 KiB 硬限，发送前阻止请求，不发送超限 prompt，保留编辑框文字和附件，并提示用户「从更早轮次分叉以减少继承前缀」或精简内容。
 4. **字节估算与性能**：按 UTF-8 字节长度精确计算，截断只在合法 UTF-8 字符边界进行；快照拷贝与转写收敛在后台线程流式处理，不阻塞前端渲染与滚动（见 D7）。
 
@@ -168,7 +168,9 @@ status: approved
 | 编辑重发：接受后失败/取消 | 切换视图并保留分支，按普通失败/取消轮次记录 `TurnEnded` | 保留副作用记录，不删分支 |
 | 交付不明（发送中/接受后未落 `HandoffDelivered` 前崩溃） | 保留已记录状态；**禁止自动重发用户 prompt 或自动删除**；恢复后按 D5 规则继续 | 保留用户消息与持久记录，交用户决定 |
 | 中途关窗或切换会话 | 安全取消或完成当前创建；迟到响应按 `session_id` 丢弃，不污染其他会话 | 不串台、不丢原草稿 |
-| 创建前崩溃（未写任何首轮记录且属于未完成临时创建） | 恢复时清理未完成临时文件/未提交记录 | 无残留幽灵分支 |
+| 创建前崩溃（已写 `.jsonl.pending` 但会话行尚未提交） | 启动时清理派生的 `.jsonl.tmp` 暂存文件；仅当 `<session-id>.jsonl.pending` 存在且会话无可见行时删除 `.jsonl` 与标记；已提交会话的遗留标记只删标记；无标记历史不删；读取会话失败时 fail closed；单文件删除失败继续扫描并保留标记待下次重试 | 无残留幽灵快照/标记；数据库丢失或恢复旧备份时不误删已提交历史 |
+
+实现边界：会话分支创建先写 `<session-id>.jsonl.pending` 标记，提交会话行后清除。启动清理只覆盖派生历史路径下可识别的本地未提交产物；以下两种崩溃窗口不清理——① `session/new` 已建立 provider 会话后崩溃，Agent 侧可能残留未使用的 provider 会话；② 编辑重发在会话行提交后、替换消息写入前崩溃，会留下尚无新消息的子分支行，用户可继续使用或按正常删除流程删除。已软删除会话的残留历史不由启动清理删除（仅影响磁盘占用），仍由正常删除路径处理。
 
 3. **工作区状态提示（一次确认）**：
    - 首期分支沿用当前工作区，**不修改 Git 分支、不回滚文件、不改数据库业务数据或外部服务**。
@@ -177,7 +179,7 @@ status: approved
 4. **超大仓性能与异步检查**：
    - 工作区 dirty 检查**禁止**在 UI 主线程或同步路径做全仓扫描；必须在后台异步执行并带超时保护（超时上限 2 秒）。检查超时或不可判定时，状态标为「工作区状态未知」并如实提示/确认，绝不静默按干净放行。
    - 检查路径采用轻量快速路径（如限定额度/忽略大体积构建与未跟踪目录），不因十万级文件 monorepo 阻塞 UI。
-   - 历史快照拷贝与转写收敛在后台流式处理，不阻塞消息渲染、滚动与输入；大历史文件（如数十 MiB 前缀）按行/分块流式拷贝，主线程无同步 IO。
+   - 历史快照拷贝、风险探测与转写收敛在后端异步任务中执行，前端 UI 主线程不做同步 IO，不阻塞消息渲染、滚动与输入；实现中风险探测使用 `spawn_blocking` 并在 2 秒超时内返回，当前快照前缀为整体读取写入（未按行分块流式），大文件场景以异步边界隔离 UI。
    - 并发创建同一源会话时复用/合并进行中的检查与互斥锁，离开页面或取消后释放。
 
 为什么：不回滚工作区是首期取舍，必须按条件一次性确认并在转写里提示 Agent 以磁盘现状为准；超大仓禁止同步扫仓是硬性能红线，超时标「未知」避免把不确定伪装成安全；把失败矩阵按接受点切分既保证不丢副作用记录，又保证无失败草稿。
@@ -190,7 +192,7 @@ status: approved
    - **根会话删除后的组标题**：根会话被删除后，折叠组不得从侧边栏消失，由该组最早创建的存活兄弟分支担任折叠组标题，并标明「来源已删除」。
    - 普通分支（`after_turn`）与编辑分支（`edit`）按 `fork_kind` 分别归组展示，不混淆。
 2. **分叉点导航**：
-   - 分叉点可左右切换同组兄弟版本（`< 2 / 3 >`）并显示跳转到父/来源会话的入口。
+   - 分叉点可左右切换同组兄弟版本（`< 2 / 3 >`）并显示跳转到父/来源会话的入口。实现边界：版本切换器只在分支会话顶部显示，原会话本身不显示兄弟版本切换器；从分支回到第 1 版通过侧边栏原会话入口。
    - 来源会话已删除（软删除）时，标记「来源已删除」并禁用跳转到父级；同组剩余兄弟版本仍可正常切换，不出现死链或空白。
 3. **视觉分界**：聊天区在继承前缀与当前分支新轮次之间显示分界条，标明继承范围（来源会话、前几轮或收敛/遗漏提示）与当前分支起点。
 4. **状态严格按 `session_id` 隔离**：未发送草稿、附件、滚动位置、模型/mode 配置显示、MCP 选择、流式运行态、未决权限/提问、错误与诊断状态均按 `session_id` 隔离存储与更新；切换分支不串台、不丢失原会话草稿。
@@ -258,10 +260,12 @@ status: approved
 5. **字节预算与真实 token 差异**：128 KiB UTF-8 字节硬限是近似护栏而非精确 tokenizer；对不同模型可能偏松或偏紧，已知模型容量只能进一步收紧；超大单轮仍可能在发送前被阻止并要求从更早轮次分叉。
 6. **未纳入首期**：原生分叉（`native_fork`）需验证 ACP 游标协商、绑定与精确轮次映射；工作区隔离与文件/代码回滚另行决策（考虑增量保护快照、冲突预览、保留手改与可撤销恢复）；会话内容搜索去重仅在将来搜索功能落地时适用。
 7. **迁移编号顺延**：桌面 SQLite 迁移在实现合并前按 `main` 最新迁移编号顺延，不预占号段。
+8. **D7.2 启动清理未覆盖的崩溃窗口**：见 D7.2 实现边界——`session/new` 后崩溃可能在 Agent 侧残留未使用的 provider 会话；编辑重发在会话行提交后、替换消息写入前崩溃会留下尚无新消息的子分支。已软删除会话的残留历史也不会被启动清理回收（只影响磁盘占用）。
+9. **UI 未单独展开转写收敛明细**：见 D6.3 实现边界——分支转写正文与前言已包含完整/摘要/省略回合范围，分界条当前只提示继承前缀与来源，未单独展示收敛明细，留待后续 UI 细化。
 
 ## 落地顺序与验收
 
-落地实现由依赖本决策的 Desktop 实现 task 承接，按以下三个可独立验收的阶段推进；每阶段都保持既有非分支会话行为、原会话历史与工作流/定时运行不变。核心验证义务与代表性证据见：
+落地实现已在 Desktop 完成（desktop#1142 主链路、desktop#1149 D7.2 启动清理），按以下三个可独立验收的阶段划分职责；每阶段保持既有非分支会话行为、原会话历史与工作流/定时运行不变。核心验证义务与代表性证据见：
 
 - M1 谱系与快照：[session-branch-lineage-and-snapshot.md](../../../../../test-cases/desktop/core/agent/session/session-branch-lineage-and-snapshot.md)
 - M2 运行与恢复：[session-branch-runtime-and-recovery.md](../../../../../test-cases/desktop/core/agent/session/session-branch-runtime-and-recovery.md)
