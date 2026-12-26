@@ -72,6 +72,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 | [debug-dispatch-scope.md](debug-dispatch-scope.md) | 局部调试共用可能派发范围、旧分支改道、复合重放、精确 Skill 原子冻结、旧预览兼容 |
 | [node-context-handoff.md](node-context-handoff.md) | 交接说明配置与严格版本门禁、宿主工具与能力持久化/降级迁移、最终尝试与阻塞强制放行封存、独立落盘与孤儿清理、直接前驱客观事实（重试链/并行观测/节点类型边界）、出处外壳转义与随机 nonce 定界、重试注入预算、U1 观察口径与界面提示 |
 | [runtime-deliverable-checklist.md](runtime-deliverable-checklist.md) | 运行时交付物清单配置与 v10 版本门禁、清单项形状/路径与整份清单 4096 匹配上限、宿主声明工具与 token、封存修订与人工确认并发、payload `observation` 与 `missing`/`invalid`/`unconfirmed` 边界、未确认项检查与完成门禁、`force`/auto-accept/首轮收窄、判定绑定与 `mustChange` 降级、卡片分支与确认 diff、能力迁移降级与范围排除 |
+| [workflow-stage-layout.md](workflow-stage-layout.md) | 阶段布局跨格式往返与外来数据容错、按执行位置统计进度、跳过判定与分母、换快照及历史定位 |
 
 根决策“后果与后续边界”中的预留项（并行迭代、嵌套循环、Code 沙箱、远程子工作流细节）
 不登记核心用例：它们尚未构成系统承诺，待各自后续 ADR 批准后随其义务登记。节点级错误策略的
