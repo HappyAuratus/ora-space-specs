@@ -1,7 +1,5 @@
 # Workflow 核心测试用例
 
-[运行者模型选择、重试与实际绑定](runner-model-fallback.md)
-
 本目录是工作流编排领域的 reviewer 风险导航图，与
 [决策目录](../../../../decisions/desktop/core/workflow) 镜像。
 
@@ -41,6 +39,7 @@ while-Loop 已实现独立轮池、上限两策略与早退清理；普通执行
 
 | 文件 | 覆盖的风险面 |
 | --- | --- |
+| [runner-model-fallback.md](runner-model-fallback.md) | 运行者模型选择、重试与实际绑定 |
 | [engine-parity.md](engine-parity.md) | 平图兼容；注册表分发及核心扫描范围的静态约束 |
 | [region-and-loop.md](region-and-loop.md) | 区域黑盒与结构校验；DAG 不变量；轮次持久化；while 默认上限失败 |
 | [while-loop.md](while-loop.md) | 独立轮池、同时 feedback、上限成功/失败、早退清理、恢复和显式 resume |
