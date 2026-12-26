@@ -16,7 +16,7 @@ desktop#994 的提交 [`0f23fbd3`](https://github.com/ora-space/desktop/commit/0
 
 本地 Skill 重新导入恢复原 Catalog ID 与失效绑定修复依据
 [本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](../../../../../decisions/desktop/plugin/category/workflow/20261225-local-skill-reimport-identity-and-stale-binding-recovery.md)（desktop 范围
-`implemented`）。无冻结 ID 的本地引用证据固定在 desktop 合并提交 [`c1f7050b`](https://github.com/ora-space/desktop/commit/c1f7050b89eac770533f6bd022312aa9d247f441)。冻结本地 Skill 缺失时的身份校验证据固定在 desktop 合并提交
+`implemented`）。无冻结 ID 时的四种引用预检和 `local:<名称>` 重启提示证据固定在 desktop 提交 [`e2553697`](https://github.com/ora-space/desktop/commit/e2553697c5b786b5711f4639fe81639889865418)。本地名称判定与续跑提示证据固定在 desktop 合并提交 [`c1f7050b`](https://github.com/ora-space/desktop/commit/c1f7050b89eac770533f6bd022312aa9d247f441)。冻结本地 Skill 缺失时的身份校验证据固定在 desktop 合并提交
 [`0a2e211d`](https://github.com/ora-space/desktop/commit/0a2e211d6082a972062541b14788293360af1b2c)，读取失败和重启提示证据固定在 desktop 合并提交
 [`40feec74`](https://github.com/ora-space/desktop/commit/40feec74a88727086ac6e6bba0a5bc1eb20c1b48)，其余证据固定在 desktop#1140 的合并提交
 [`1d1b690e`](https://github.com/ora-space/desktop/commit/1d1b690e179393f88d482451685617f4d8e115af)。
@@ -696,17 +696,17 @@ Skill，又会执行错误的说明。
 ### 前置状态
 
 - 已创建的冻结运行绑定了本地 Skill 的 Catalog ID，运行处于可续跑或可重启状态。
-- 分别使用 `local:<名称>`、裸名称、历史 `ns:name` 和 UUID 发布节点，创建运行并冻结绑定后移除包内的 `SKILL.md`，保留原目录记录。另准备绑定 `local:<名称>` 且没有冻结 Catalog ID 的旧回执，以及一个用 `local:<名称>` 引用不可用本地 Skill 的新发布快照。
+- 分别使用 `local:<名称>`、裸名称、历史 `ns:name` 和 UUID 发布节点，创建运行并冻结绑定后移除包内的 `SKILL.md`，保留原目录记录。对每种引用另准备一个更改了节点标题的目标快照，保留原运行的冻结 ID 直至切换预检结束。
 - 分别准备以下 Skill 目录状态：存在同名但 Catalog ID 不同的可用本地 Skill；没有同名本地 Skill；同名本地 Skill 就是冻结 ID 但不可用；冻结 ID 是更早删除的同名记录（最近删除记录是另一条），分别检查重新导入前和导入恢复另一个 ID 后的状态。
-- 读取失败分两组验证。第一组让冻结 ID 对应的本地 Skill 包存在但无法读取，界面收到 `workflow_local_skill_read_failed`，即使目录为空也应提示读取失败。第二组让界面收到带 `localSkillName` 的 `workflow_skill_not_found`，目录中有与错误 `skillId` 匹配的 `unknown` 本地 Skill，且没有不同 ID 的同名本地 Skill。
+- 读取失败分两组验证。第一组让冻结 ID 对应的本地 Skill 包存在但无法读取，界面收到 `workflow_local_skill_read_failed`，即使目录为空也应提示读取失败。第二组让界面收到带 `localSkillName` 的 `workflow_skill_not_found`，分别用精确 ID 和 `local:<名称>` 匹配目录中的 `unknown` 本地 Skill。精确 ID 场景没有不同 ID 的同名本地项。
 
 ### 触发
 
-在以上各目录状态下，分别触发原快照续跑或重启冻结运行。另在续跑时切换到新发布的快照。
+在以上各目录状态下，分别触发原快照续跑或重启。验证四种原引用时，先切换到目标快照续跑，预检拒绝后再移除原回执中的冻结 ID，分别尝试原快照续跑和重启。
 
 ### 必须成立
 
-- 重启或原快照续跑时，已有冻结 ID 的本地 Skill 不可用，`workflow_skill_not_found` 的 `skillId` 为冻结 Catalog ID，`localSkillName` 为本地名称。旧回执没有冻结 ID 时返回原引用。切换快照续跑时，可能再次执行的节点按目标图预检，缺失错误也返回目标图原引用。
+- 重启或原快照续跑时，已有冻结 ID 的本地 Skill 不可用，`workflow_skill_not_found` 的 `skillId` 为冻结 Catalog ID，`localSkillName` 为本地名称。旧回执没有冻结 ID 时返回原引用。切换快照续跑时，可能再次执行的节点按目标图预检，缺失错误也返回目标图原引用。在上述保留目录记录且不使用冻结 ID 的测试中，`local:<名称>` 和 UUID 返回本地名称，裸名称和历史 `ns:name` 不带 `localSkillName`。
 - 当缺失错误返回 `local:<名称>` 时，按名称匹配本地项，忽略 ASCII 大小写和同名插件。缺失或不可用时提示重新导入，`unknown` 时提示恢复读取。
 - 在原快照续跑或重启时，已冻结 Catalog ID 的运行按精确 Catalog ID 解析，命中已删除本地 Skill 旧 ID 时不自动切换到其他 ID，也不改写冻结绑定。
 - 错误返回精确 ID 且存在同名但不同 Catalog ID 的本地 Skill 时（含重新导入后恢复出另一个 ID），提示「不会自动切换，请在编辑器更新节点后启动新运行」，并把受影响节点定位到编辑器。
@@ -728,10 +728,9 @@ Skill，又会执行错误的说明。
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | 四种引用冻结后，同一条本地 Skill 不可用时，原快照续跑和重启预检均返回冻结 Catalog ID 和本地名称 | [保留目录记录并移除清单，逐一断言两个入口的错误参数](https://github.com/ora-space/desktop/blob/0a2e211d6082a972062541b14788293360af1b2c/crates/backend/src/workflow/run/operations/precheck_tests.rs#L903) | `Covered` |
-| 切换快照续跑时，目标图的 `local:<名称>` 不可用，缺失错误返回目标节点、原引用和本地名称 | [切换到新快照后核对目标节点与错误参数](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/crates/backend/src/workflow/run/operations/precheck_tests.rs#L968-L1017) | `Covered` |
-| 旧回执没有冻结 ID 时，原快照续跑和重启对不可用的 `local:<名称>` 返回原引用和本地名称 | [移除回执中的冻结 ID 后分别断言两个入口](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/crates/backend/src/workflow/run/operations/precheck_tests.rs#L1005-L1036) | `Covered` |
-| 切换快照续跑或使用无冻结 ID 的旧回执续跑、重启时，裸名称、历史 `ns:name` 和 UUID 引用的本地 Skill 缺失错误保留图中原引用 | 尚缺上述入口对这些引用的 `skillId` 直接断言 | `Missing` |
-| 缺失错误带 `local:<名称>` 时，仅按本地名称判断恢复提示。不可用时续跑与重启提示重新导入，目录为 `unknown` 时续跑提示恢复读取 | [名称匹配与排除同名插件](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L224)、[续跑不可用](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L276)、[重启不可用](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2325)、[续跑读取失败](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L334)。界面测试使用模拟错误，与预检分层验证 | `Covered` |
+| 切换快照续跑时，缺失错误指出目标节点，保留目标图的 `local:<名称>`、裸名称、历史 `ns:name` 或 UUID 原引用，仅 `local:<名称>` 和 UUID 附带本地名称 | [四种引用及目标快照的完整错误参数](https://github.com/ora-space/desktop/blob/e2553697c5b786b5711f4639fe81639889865418/crates/backend/src/workflow/run/operations/precheck_tests.rs#L973-L1045) | `Covered` |
+| 旧回执没有冻结 ID 时，原快照续跑和重启的缺失错误均保留上述四种原引用及对应的名称字段语义 | [四种引用的期望值](https://github.com/ora-space/desktop/blob/e2553697c5b786b5711f4639fe81639889865418/crates/backend/src/workflow/run/operations/precheck_tests.rs#L973-L995)、[移除冻结 ID 后分别断言续跑与重启](https://github.com/ora-space/desktop/blob/e2553697c5b786b5711f4639fe81639889865418/crates/backend/src/workflow/run/operations/precheck_tests.rs#L1033-L1064) | `Covered` |
+| 缺失错误带 `local:<名称>` 时，仅按本地名称判断恢复提示。不可用时续跑与重启提示重新导入，目录为 `unknown` 时续跑与重启均提示恢复读取 | [名称匹配与排除同名插件](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L224)、[续跑不可用](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L276)、[重启不可用与读取失败提示、无编辑器操作且不显示 UUID](https://github.com/ora-space/desktop/blob/e2553697c5b786b5711f4639fe81639889865418/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2324-L2459)、[续跑读取失败](https://github.com/ora-space/desktop/blob/c1f7050b89eac770533f6bd022312aa9d247f441/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L334)。界面测试使用模拟错误，与预检分层验证 | `Covered` |
 | 已有冻结 ID 时原快照续跑和重启按精确 Catalog ID，不自动切换，也不改写冻结绑定 | [启动预检按精确 ID 拒绝已删除或不可用本地 Skill](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L167)；[精确 ID 不回落同名本地 Skill](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L311)；[续跑报错保留旧 ID 语义并定位节点](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)。尚缺冻结回执绑定已删除的本地 Catalog ID、同时存在不同 ID 的同名本地 Skill 时，续跑与重启被拒绝且冻结绑定不变的直接断言（现有冻结回执用例覆盖的是已卸载的插件 Skill） | `Partial` |
 | 存在不同 ID 同名本地 Skill 时提示不自动切换并定位编辑器节点；无同名本地 Skill 或同 ID 不可用时提示重新导入同名本地 Skill 后继续本次运行 | [不同 ID 返回编辑器引导](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L224)；[无同名或同 ID 不可用返回重新导入引导](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L232)；[续跑弹窗不同 ID 提示与节点定位](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)；[续跑弹窗缺失或同 ID 不可用提示重新导入](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L276)；[重启提示及编辑器入口](https://github.com/ora-space/desktop/blob/40feec74a88727086ac6e6bba0a5bc1eb20c1b48/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2338)。尚缺点击重启提示的编辑器入口后定位节点的直接断言 | `Partial` |
 | 冻结绑定的本地 Skill 包读取失败时，续跑与重启预检指出节点和本地 Skill 名称，两处界面均显示恢复读取提示，不引导重新导入或去编辑器，不露出原始 UUID | [真实文件读取失败时的续跑与重启预检](https://github.com/ora-space/desktop/blob/40feec74a88727086ac6e6bba0a5bc1eb20c1b48/crates/backend/src/workflow/run/operations/precheck_tests.rs#L904)；[续跑弹窗的后端错误与目录回退](https://github.com/ora-space/desktop/blob/40feec74a88727086ac6e6bba0a5bc1eb20c1b48/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L332)；[重启提示的后端错误与目录回退](https://github.com/ora-space/desktop/blob/40feec74a88727086ac6e6bba0a5bc1eb20c1b48/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2338) | `Covered` |
