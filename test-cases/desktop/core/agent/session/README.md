@@ -46,3 +46,9 @@
 | [skill/workflow-skill-resolution.md](skill/workflow-skill-resolution.md) | 工作流只冻结 skill ID 与调用名、同名裸名 `workflow_skill_ambiguous` 拒绝、派发时精确 ID 解析、缺失时的 Skill 依赖错误 |
 | [skill/chat-selected-skill.md](skill/chat-selected-skill.md) | 聊天中选中的 Skill 按 Catalog ID 解析、带序号标记与路径对应、历史保留原文、不可用时拒绝整条消息并保留草稿 |
 | [skill/legacy-effect-cleanup.md](skill/legacy-effect-cleanup.md) | 升级时只删除与账本完全匹配的旧受管目录、pre-0025 原子备份与不可逆降级拒绝 |
+
+[对话入口与编辑版本决策](../../../../../decisions/desktop/core/agent/session/20261226-session-entry-edit-versions.md)（`approved`）的验证义务：
+
+| 用例文件 | 风险面 |
+| --- | --- |
+| [session-entry-edit-versions.md](session-entry-edit-versions.md) | 嵌套编辑、标题与手动名、旧库归属、分支编号、运行隔离和入口删除恢复 |
