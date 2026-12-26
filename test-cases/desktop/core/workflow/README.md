@@ -1,5 +1,7 @@
 # Workflow 核心测试用例
 
+[运行者模型选择、重试与实际绑定](runner-model-fallback.md)
+
 本目录是工作流编排领域的 reviewer 风险导航图，与
 [决策目录](../../../../decisions/desktop/core/workflow) 镜像。
 
