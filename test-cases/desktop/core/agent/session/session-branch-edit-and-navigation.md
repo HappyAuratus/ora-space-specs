@@ -1,6 +1,6 @@
 # 会话分支编辑与导航核心用例（M3）
 
-本文件依据[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`approved`）D4、D8、D9 维护验证义务。实现由依赖本决策的 Desktop 实现 task 承接，当前尚无实现证据，以下状态均如实标为 `Missing`。
+本文件依据[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`implemented`）D4、D8、D9 维护验证义务。代表性证据固定于 desktop 合并提交 `45601b53acdfb249b1c81c0738fb43093adf1852`（对应 [desktop#1142](https://github.com/ora-space/desktop/pull/1142) 与 [desktop#1149](https://github.com/ora-space/desktop/pull/1149)）；已覆盖路径与尚缺缺口按 `Covered`/`Partial`/`Missing` 如实记录。
 
 ## Edit Entry Enforces User Message Only Validation Attachment Restore And Skill Re Pick
 
@@ -17,7 +17,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证仅普通聊天用户消息可编辑、空/无变化拦截、原内联图片回填与失效降级不继承授权、Skill 不按名猜而提示重选。 | Missing | 无 |
+| 验证仅普通聊天用户消息可编辑、空/无变化拦截、原内联图片回填与失效降级不继承授权、Skill 不按名猜而提示重选。 | `Partial` | [空/无变化检测与内容块拼装](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/branch-helpers.test.ts#L113)；[不可还原文件附件检测](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/branch-helpers.test.ts#L145)；[无锚点失败消息按需重载并保守拒绝](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L2704)。尚缺仅普通聊天用户消息可编辑（助手/工作流/原生浏览器无入口或后端拒绝）、内联图片默认回填与损坏降级不继承授权、Skill 提示重选的组件/集成断言（`InlineMessageEditor` 无直接测试） |
 
 ## Branch Config Inheritance Keeps Mcp Selection And Drops Privileged Capabilities
 
@@ -36,7 +36,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证 `mcp_selection` 原样继承（`Automatic` 自动发现，`Explicit` 正常解析或在缺成员/不可用时失败关闭，不回退默认不缩权）；验证不继承 `host_capabilities`、历史权限审批结果与自动放行规则；验证 `agent_cli` 不可用提示/失败、运行中模型/mode 继承与停止回退、Skill 提示重选且轻量提示。 | Missing | 无 |
+| 验证 `mcp_selection` 原样继承（`Automatic` 自动发现，`Explicit` 正常解析或在缺成员/不可用时失败关闭，不回退默认不缩权）；验证不继承 `host_capabilities`、历史权限审批结果与自动放行规则；验证 `agent_cli` 不可用提示/失败、运行中模型/mode 继承与停止回退、Skill 提示重选且轻量提示。 | `Partial` | [显式 MCP 缺成员/不完整失败关闭，自动模式忽略不完整](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session_setup/mcp/selection_tests.rs#L85)；[子会话显式 mcp_selection 持久化回读](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/db/src/repository_tests.rs#L403)。尚缺分支创建直接继承 `mcp_selection`、不继承 `host_capabilities`/历史权限审批/自动放行/附件授权、`agent_cli` 不可用失败、运行中模型/mode 继承与停止回退、轻量提示及 Skill 重选的直接用例 |
 
 ## Navigation Groups Siblings Under Root With Version Switcher Boundary And Deleted Source Self Healing
 
@@ -53,7 +53,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证根会话折叠与 `< 2 / 3 >` 版本切换、原会话第 1 版计数与删除后存活兄弟重计数及组标题兜底、`edit`/`after_turn` 分组分离、来源删除禁用跳父但剩余兄弟可切换、分界条与收敛范围说明。 | Missing | 无 |
+| 验证根会话折叠与 `< 2 / 3 >` 版本切换、原会话第 1 版计数与删除后存活兄弟重计数及组标题兜底、`edit`/`after_turn` 分组分离、来源删除禁用跳父但剩余兄弟可切换、分界条与收敛范围说明。 | `Partial` | [兄弟版本分组、原会话第 1 版与删除后重计数](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/branch-helpers.test.ts#L52)；[侧边栏父级分组、按分叉点分组与孤支兜底](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/branch-helpers.test.ts#L174)；[半开来源区间继承轮次计数](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/branch-helpers.test.ts#L89)。尚缺分支条/分支组组件直接测试（版本切换、跳父/来源删除禁用跳转、分界条与收敛范围说明），以及根会话删除后组标题兜底与 `edit`/`after_turn` 分组的界面断言 |
 
 ## Drafts Scroll Config And Runtime State Isolate By Session Id
 
@@ -69,4 +69,4 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证按 `session_id` 隔离草稿/滚动/配置/运行态与未决交互，原会话创建分支后仍可不可变回放并继续追加；明确搜索去重为将来适用范围。 | Missing | 无 |
+| 验证按 `session_id` 隔离草稿/滚动/配置/运行态与未决交互，原会话创建分支后仍可不可变回放并继续追加；明确搜索去重为将来适用范围。 | `Partial` | [按 session 移除会话状态](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/chat/tests/session-branch.test.ts#L110)；[切换会话保留未发送草稿](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/chat-view.test.tsx#L1480)；[切换会话隔离已暂存图片](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/chat-view.test.tsx#L1655)。尚缺分支间切换时滚动位置、模型/mode/MCP 配置显示、运行态与未决交互隔离，原会话创建分支后继续追加新轮次并不可变回放，以及搜索去重预留的直接断言 |

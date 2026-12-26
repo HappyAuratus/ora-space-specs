@@ -1,6 +1,6 @@
 # 会话分支运行与恢复核心用例（M2）
 
-本文件依据[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`approved`）D4–D7 维护验证义务。实现由依赖本决策的 Desktop 实现 task 承接，当前尚无实现证据，以下状态均如实标为 `Missing`。
+本文件依据[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`implemented`）D4–D7 维护验证义务。代表性证据固定于 desktop 合并提交 `45601b53acdfb249b1c81c0738fb43093adf1852`（对应 [desktop#1142](https://github.com/ora-space/desktop/pull/1142) 与 [desktop#1149](https://github.com/ora-space/desktop/pull/1149)）；已覆盖路径与尚缺缺口按 `Covered`/`Partial`/`Missing` 如实记录。
 
 ## Runtime Mutex And Idempotency Prevent Forks During Active Or Interactive Turns
 
@@ -16,7 +16,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证四种运行态前后端均拒绝分叉且无残留；验证并发/双击至多创建一个分支；验证中途关窗/切会话释放资源、迟到响应按 `session_id` 丢弃且不丢原草稿。 | Missing | 无 |
+| 验证四种运行态前后端均拒绝分叉且无残留；验证并发/双击至多创建一个分支；验证中途关窗/切会话释放资源、迟到响应按 `session_id` 丢弃且不丢原草稿。 | `Partial` | [运行中拒绝分支、并发合并至多一个、失败清理与丢弃未接受分支](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L455)。尚缺未决权限/未决提问/取消结算中拒绝分叉、前端禁用入口与双击防重、创建中途关窗/切会话安全取消与迟到响应丢弃的直接断言 |
 
 ## Create And First Turn Are Separated With Observable Prompt Acceptance
 
@@ -35,7 +35,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证创建顺序（`session/new` → 含 `agentSessionId` 的 `Meta` 快照 → 来源区间 → 会话行）及单独分叉不发 prompt；验证 `PromptAccepted`/`Completed.turn_ended_seq` 接受点、接受前清理恢复编辑框、接受后保留分支、有界重试与创建前崩溃清理残留。 | Missing | 无 |
+| 验证创建顺序（`session/new` → 含 `agentSessionId` 的 `Meta` 快照 → 来源区间 → 会话行）及单独分叉不发 prompt；验证 `PromptAccepted`/`Completed.turn_ended_seq` 接受点、接受前清理恢复编辑框、接受后保留分支、有界重试与创建前崩溃清理残留。 | `Partial` | [创建失败清理、并发互斥与未接受分支丢弃](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L455)；[创建期间来源绑定变化拒绝](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L567)；[来源 Meta 校验与 schema 1 兼容](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L630)；[PromptAccepted 与 turnEndedSeq 锚点](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/chat/tests/session-branch.test.ts#L66)；[pending 标记与提交后清除/删除清理](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L481)；[启动清理中断分支产物并保留已提交快照](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session_history_tests.rs#L141)。尚缺瞬时 `session/new` 失败后重试成功的直接断言、编辑重发以 `PromptAccepted` 切换视图/接受前恢复编辑框/接受后保留分支的前端流程用例，以及 D7.2 两处未清理崩溃窗口的用例（ADR D7.2 已写明边界） |
 
 ## Branch Handoff Debt Covers Restart Rebuild And Pre Delivery Agent Switch
 
@@ -55,7 +55,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证非空前缀分支在重启、同 Agent 重建、普通发送与交付前换 Agent 均使用 `HandoffReason::Branch` 并受 D6 约束；验证交付失效判定为 `TurnEnded.failure && !saw_output`（用户取消不算失败）、覆盖每一次携带分支转写的轮次、连续两次无输出失败后重启仍待交付并重发分支转写；验证空前缀不因分支交付写 `HandoffDelivered`（但后续同 Agent 重建/切换按既有规则写入）；验证交付不明不自动重发/删除。 | Missing | 无 |
+| 验证非空前缀分支在重启、同 Agent 重建、普通发送与交付前换 Agent 均使用 `HandoffReason::Branch` 并受 D6 约束；验证交付失效判定为 `TurnEnded.failure && !saw_output`（用户取消不算失败）、覆盖每一次携带分支转写的轮次、连续两次无输出失败后重启仍待交付并重发分支转写；验证空前缀不因分支交付写 `HandoffDelivered`（但后续同 Agent 重建/切换按既有规则写入）；验证交付不明不自动重发/删除。 | `Partial` | [重启/交付前换绑/连续无输出失败后仍待交付](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L796)；[交付结算/无输出失败重开/用户取消结算与 damaged 分支](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L156)。尚缺同 Agent 重建路径携带分支转写、空前缀分支不因分支交付写 `HandoffDelivered` 及后续重建/切换写一条、交付不明不自动重发/删除的直接断言 |
 
 ## Branch Transcript Budget Converges Transparently And Blocks Oversized Sends
 
@@ -73,7 +73,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证满载/分级收敛与透明范围说明、UTF-8 字符边界安全、超限发送前阻止并保留输入；验证临界历史 Skill 引用经 `quote_handoff_skill_mentions` 改写后的最终文本与实际 ACP `session/prompt` 帧均 ≤ 128 KiB；验证普通跨 Agent 切换与同 Agent 重建不受影响。 | Missing | 无 |
+| 验证满载/分级收敛与透明范围说明、UTF-8 字符边界安全、超限发送前阻止并保留输入；验证临界历史 Skill 引用经 `quote_handoff_skill_mentions` 改写后的最终文本与实际 ACP `session/prompt` 帧均 ≤ 128 KiB；验证普通跨 Agent 切换与同 Agent 重建不受影响。 | `Partial` | [分级收敛/显式范围/超限拒绝](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L406)；[发送前 Skill 改写收敛](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L436)；[端到端 ACP session/prompt 帧 ≤128 KiB 且含收敛说明](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/skill_catalog_runtime_tests.rs#L2015)。尚缺多字节 UTF-8 字符边界、超限发送前阻止并保留输入、UI 收敛范围展示（当前分界条未展开明细）及普通切换/重建对照的直接断言 |
 
 ## Workspace Confirmation And Large Repo Background Check Do Not Block UI
 
@@ -91,7 +91,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证 Git dirty/分叉点后有工具调用的一次确认、非 Git 仅按工具调用、后台限时 ≤2s dirty 检查且超时标「工作区状态未知」、十万级文件大仓无主线程阻塞及大历史后台流式处理。 | Missing | 无 |
+| 验证 Git dirty/分叉点后有工具调用的一次确认、非 Git 仅按工具调用、后台限时 ≤2s dirty 检查且超时标「工作区状态未知」、十万级文件大仓无主线程阻塞及大历史后台流式处理。 | `Partial` | [后端风险检查覆盖 NotGit/Clean/Dirty、分叉点后工具调用与一次确认判定](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L924)。尚缺 2s 超时/未知状态、十万级文件大仓无主线程阻塞、条件确认对话框与转写工作区提示（`branch-risk-dialog` 无组件测试），以及大历史快照/转写后台处理性能的直接证据 |
 
 ## Branch Inherits And Locks Source Title
 
@@ -107,4 +107,4 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证非空/空来源标题原样沿用、`TitleAcquisition::locked()` 阻止 Agent 按分支转写生成或覆盖标题、用户手动重命名仍可用。 | Missing | 无 |
+| 验证非空/空来源标题原样沿用、`TitleAcquisition::locked()` 阻止 Agent 按分支转写生成或覆盖标题、用户手动重命名仍可用。 | `Missing` | 无分支路径直接证据（现有 `rename_persists_a_trimmed_title` 只覆盖普通会话重命名），尚缺分支创建沿用来源标题、`TitleAcquisition::locked()` 保护与分支后手动重命名的直接用例 |

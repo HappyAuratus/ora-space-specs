@@ -1,6 +1,6 @@
 # 会话分支谱系与快照核心用例（M1）
 
-本文件依据[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`approved`）D1–D3 维护验证义务。实现由依赖本决策的 Desktop 实现 task 承接，当前尚无实现证据，以下状态均如实标为 `Missing`。
+本文件依据[会话分支与历史编辑决策](../../../../../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`implemented`）D1–D3 维护验证义务。代表性证据固定于 desktop 合并提交 `45601b53acdfb249b1c81c0738fb43093adf1852`（对应 [desktop#1142](https://github.com/ora-space/desktop/pull/1142) 与 [desktop#1149](https://github.com/ora-space/desktop/pull/1149)）；已覆盖路径与尚缺缺口按 `Covered`/`Partial`/`Missing` 如实记录。
 
 ## Branches Persist Separate Cutoff And Lineage Anchors And Independent Snapshots
 
@@ -22,9 +22,9 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证编辑（k > 1 与 k = 1）与轮后分叉的 `fork_from_seq`/`cutoff_seq` 分离与排他边界；验证场景 ①（剥离 `AgentSwitched` 后再次编辑不复制旧替换消息）与场景 ②（尾补 `Gap` 后再次编辑保留 `Gap`）且后端校验通过；验证子快照从当前打开会话复制、自身 `Meta`、保留 `Update`/`TurnEnded`/`PromptRetried`/`Gap` 并剥离父 `Meta`/`AgentSwitched`/`HandoffDelivered`、不复用父 `agent_session_id`。 | Missing | 无 |
-| 验证 `LoadSessionEvent` 可选 `seq`（历史回放的 `TurnEnded` 必带）与实时路径 `PromptAccepted.user_message_seq`、`Completed.turn_ended_seq` 两个锚点；验证选项/命令/用量等未写历史更新无 `seq`、无用户消息 `SessionUpdate`；验证未收到 `PromptAccepted`、以错误结束或历史写入失败时重新加载历史取得锚点；验证刚发送消息可立即编辑且 `SCHEMA_VERSION == 2`。 | Missing | 无 |
-| 验证完整快照绑定诊断 `Readable`、含 `Gap` 快照仍可回放/续写但绑定诊断为 `Incomplete`；验证工作流/定时/原生会话浏览器不能触发分支。 | Missing | 无 |
+| 验证编辑（k > 1 与 k = 1）与轮后分叉的 `fork_from_seq`/`cutoff_seq` 分离与排他边界；验证场景 ①（剥离 `AgentSwitched` 后再次编辑不复制旧替换消息）与场景 ②（尾补 `Gap` 后再次编辑保留 `Gap`）且后端校验通过；验证子快照从当前打开会话复制、自身 `Meta`、保留 `Update`/`TurnEnded`/`PromptRetried`/`Gap` 并剥离父 `Meta`/`AgentSwitched`/`HandoffDelivered`、不复用父 `agent_session_id`。 | `Partial` | [锚点边界校验](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L126)；[快照剥离父绑定与子 Meta](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L156)；[连续编辑与继承前缀编辑谱系](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L373)；[谱系与来源区间持久化](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/db/src/repository_tests.rs#L403)。尚缺场景 ①/② 的端到端用例，以及快照保留 `PromptRetried`/工具/thought/内联图片载荷的直接断言 |
+| 验证 `LoadSessionEvent` 可选 `seq`（历史回放的 `TurnEnded` 必带）与实时路径 `PromptAccepted.user_message_seq`、`Completed.turn_ended_seq` 两个锚点；验证选项/命令/用量等未写历史更新无 `seq`、无用户消息 `SessionUpdate`；验证未收到 `PromptAccepted`、以错误结束或历史写入失败时重新加载历史取得锚点；验证刚发送消息可立即编辑且 `SCHEMA_VERSION == 2`。 | `Partial` | [loadSession 记录稳定 seq 锚点](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/chat/tests/session-branch.test.ts#L25)；[sendMessage 报告 PromptAccepted 并保存 seq 锚点](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/chat/tests/session-branch.test.ts#L66)；[无锚点失败消息重载历史并按轮次边界保守拒绝](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L2704)；[父 Meta 兼容 schema 1 并写子 Meta schema 2](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L741)。尚缺未写历史更新不带 `seq`、不为用户消息发送 `SessionUpdate`、历史写入失败不带 `seq` 及刚发送消息立即编辑的直接断言 |
+| 验证完整快照绑定诊断 `Readable`、含 `Gap` 快照仍可回放/续写但绑定诊断为 `Incomplete`；验证工作流/定时/原生会话浏览器不能触发分支。 | `Partial` | [含 Gap 历史绑定投影为 Incomplete](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session/binding_anomaly_tests.rs#L40)；[foreign/corrupt 历史为 Incomplete](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session/binding_tests.rs#L129)；[缺失有效 Meta 失败关闭](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session/binding_tests.rs#L363)；[session_owner 区分 standalone 与工作流会话](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/db/src/repository_tests.rs#L645)。尚缺由分支快照（完整/含既有或尾补 `Gap`）直接调用绑定诊断的端到端断言，以及工作流/定时/原生会话调用 `branchSession` 被拒绝的直接用例 |
 
 ## Consecutive Edits And Cross Generation Prefix Attribution Form Sibling Groups
 
@@ -43,8 +43,8 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证连续编辑 A→B→C 与 B' 共享分组键归为同组，并验证 A 存在/删除后的版本计数（原消息第 1 版、删除后存活兄弟重新计数且侧边栏组不消失）。 | Missing | 无 |
-| 验证继承前缀编辑 D 与继承前缀轮后分叉 N' 均按 `session_source_ranges` 归属最初产生会话、正确填写 `fork_from_seq`/`cutoff_seq`、区分 `edit` 与 `after_turn`；验证删除 A 后前缀定位与再次编辑仍成功；验证旧会话 `root_session_id = NULL` 兼容归一。 | Missing | 无 |
+| 验证连续编辑 A→B→C 与 B' 共享分组键归为同组，并验证 A 存在/删除后的版本计数（原消息第 1 版、删除后存活兄弟重新计数且侧边栏组不消失）。 | `Partial` | [连续编辑共享根/父/谱系锚点](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L373)；[兄弟版本分组与原会话第 1 版/删除后重计数](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/branch-helpers.test.ts#L52)；[侧边栏折叠与孤支可见](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/branch-helpers.test.ts#L174)。尚缺侧边栏与版本切换器组件的直接界面断言 |
+| 验证继承前缀编辑 D 与继承前缀轮后分叉 N' 均按 `session_source_ranges` 归属最初产生会话、正确填写 `fork_from_seq`/`cutoff_seq`、区分 `edit` 与 `after_turn`；验证删除 A 后前缀定位与再次编辑仍成功；验证旧会话 `root_session_id = NULL` 兼容归一。 | `Partial` | [继承前缀编辑归属原产生会话](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L373)；[来源区间归属解析](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L386)；[父会话软删除后子会话与来源区间保留](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/db/src/repository_tests.rs#L403)；[v0039 迁移带旧会话行升级与约束校验](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/db/src/migration/schema/schema_v0039.rs#L45)。尚缺继承前缀轮后分叉归属原产生会话、删除 A 后再次编辑前缀，以及旧会话 `root_session_id = NULL` 读取/分组兼容的直接断言 |
 
 ## Damaged Prefix Appends Tail Gap Without Overwriting Existing Seq
 
@@ -62,7 +62,7 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证坏行尾补 `Gap` 的 `seq = max_copied_seq + 1` 不覆盖已有记录；验证含 `Gap` 子会话回放、续写、再次派生均正常，且绑定诊断返回 `Incomplete`、按原生浏览器决策 D5 所有原生会话恢复命令失败关闭、删除父会话后仍保持 `Incomplete`；验证转写与回放 `HistoryNotice` 缺口标注、首条新消息按 `prefix_end_seq` 正确识别；验证整体不可读/缺失 `Meta`/无效 `cutoff_seq` 拒绝创建并清理。 | Missing | 无 |
+| 验证坏行尾补 `Gap` 的 `seq = max_copied_seq + 1` 不覆盖已有记录；验证含 `Gap` 子会话回放、续写、再次派生均正常，且绑定诊断返回 `Incomplete`、按原生浏览器决策 D5 所有原生会话恢复命令失败关闭、删除父会话后仍保持 `Incomplete`；验证转写与回放 `HistoryNotice` 缺口标注、首条新消息按 `prefix_end_seq` 正确识别；验证整体不可读/缺失 `Meta`/无效 `cutoff_seq` 拒绝创建并清理。 | `Partial` | [坏行尾补 Gap 不覆盖已有 seq 并追加来源区间](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L316)；[含 Gap 历史绑定诊断 Incomplete](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session/binding_anomaly_tests.rs#L40)；[缺失/错误 Meta 等历史拒绝创建](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L630)。尚缺含 `Gap` 子会话回放 `HistoryNotice`、续写并再次派生、原生恢复失败关闭与删父后保持 `Incomplete`，以及首条新消息按 `prefix_end_seq` 识别的直接断言；无效 `cutoff_seq` 拒绝仅在历史层校验用例覆盖 |
 
 ## Deleting Parent Does Not Cascade Or Break Independent Child Snapshot
 
@@ -79,4 +79,4 @@
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证删除父会话 A 后 B/C（含含 `Gap` 子分支）仍独立可读、可续写、谱系与来源区间保留、侧边栏不消失且仅禁用跳父子，剩余兄弟可正常切换。 | Missing | 无 |
+| 验证删除父会话 A 后 B/C（含含 `Gap` 子分支）仍独立可读、可续写、谱系与来源区间保留、侧边栏不消失且仅禁用跳父子，剩余兄弟可正常切换。 | `Partial` | [谱系/来源区间回读与软删除父不级联](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/db/src/repository_tests.rs#L403)；[子快照独立剥离父绑定](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L156)；[侧边栏孤支保留与折叠](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/app-shell/src/features/chat/branch-helpers.test.ts#L174)。尚缺删除父 JSONL 文件后子分支回放/续写、含 `Gap` 子分支删父后的绑定状态，以及 UI 标记「来源已删除」、禁用跳父但剩余兄弟可切换的直接断言 |
