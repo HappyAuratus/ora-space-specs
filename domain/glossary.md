@@ -123,7 +123,7 @@ Ora 本机启动的 Agent 留下的原生会话由绑定历史识别归属。它
 完整集合。它属于当前 `Agent Binding`，不写入会话历史；没有 provider 时用户选择的模型只是下次附着的意图，不是会话选项，推理强度不记意图。规则见
 [会话选项的唯一来源](../decisions/desktop/core/agent/session/20261125-session-options-single-source.md)（`implemented`）。
 
-`Session Branch`（会话分支）是普通聊天会话中由「编辑已发送用户消息并重新生成」或「从历史完整轮次后创建分支」创建的新 `Ora Session`。它与来源会话各自拥有独立身份、绑定与历史快照，不原地截断原会话；原会话历史不可变且仍可继续追加。首期仅作用于普通聊天，所有 Agent 统一按可见历史文本重建上下文（`fork_mode = transcript_rebuild`），沿用当前工作区、不回滚文件。见[会话分支与历史编辑决策](../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`approved`）。
+`Session Branch`（会话分支）是普通聊天会话中由「编辑已发送用户消息并重新生成」或「从历史完整轮次后创建分支」创建的新 `Ora Session`。它与来源会话各自拥有独立身份、绑定与历史快照，不原地截断原会话；原会话历史不可变且仍可继续追加。首期仅作用于普通聊天，所有 Agent 统一按可见历史文本重建上下文（`fork_mode = transcript_rebuild`），沿用当前工作区、不回滚文件。见[会话分支与历史编辑决策](../decisions/desktop/core/agent/session/20261225-session-branching-and-history-edit.md)（`implemented`）。
 
 `Inherited Prefix`（继承前缀）是会话分支从**当前打开的会话**快照中按截取点 `cutoff_seq` 保留的边界前历史，严格取 `seq < cutoff_seq`（编辑第 k 轮取当前会话该用户消息首条记录 `seq`，轮后分叉取当前会话该轮 `TurnEnded.seq + 1`）；谱系锚点 `fork_from_seq` 另记该消息最初产生会话中的位置，用于兄弟版本分组。子会话以自身 `Meta` 开头、剥离父 `Meta`/`AgentSwitched`/`HandoffDelivered` 并保留原 `seq`；坏行在前缀末尾补 `Gap`（`seq = max_copied_seq + 1`），不覆盖已有记录。完整无缺口快照绑定诊断为 `Readable`，含 `Gap` 的快照为 `Incomplete`（仍可回放与续写；按原生会话浏览器决策 D5，任一会话归属不完整时所有原生会话恢复命令均失败关闭）。
 
