@@ -21,21 +21,23 @@
 ## Create And First Turn Are Separated With Observable Prompt Acceptance
 
 - 风险：若把创建与首轮揉在一起或把发送前发出的 `TurnStarted` 当作接受点，接受前失败会误留幽灵分支或误切换视图，接受后失败/取消又会误删可能已产生副作用的记录；若创建顺序先写快照 `Meta` 再调 `session/new`，`Meta.agentSessionId` 尚不存在会写入无效值；若所有瞬时错误无界重试或失败留下草稿、创建前崩溃不清理临时产物，会破坏原子性与可恢复性；单独分叉若自动发 prompt 会违背语义。
-- 前置状态：普通聊天会话 S（含多轮历史）；可注入故障的 provider 适配层支持：`session/new` 瞬时失败后成功、`session/new` 确定性失败、ACP `session/prompt` 发送前失败、发送成功返回 `PromptAccepted` 后立即返回错误或用户取消；另准备「创建前崩溃」场景（尚未写首轮记录但残留未完成临时文件/未提交记录）。
-- 触发：分别执行「从第 k 轮后创建分支」与「编辑第 k 轮并重新生成」；在创建各阶段注入失败、超时、取消、瞬时错误与创建前崩溃；观察 `PromptSessionEvent`、会话行、子文件写入顺序、视图切换与编辑框状态。
+- 前置状态：普通聊天会话 S（含多轮历史）；可注入故障的 provider 适配层支持：`session/new` 瞬时失败后成功、`session/new` 确定性失败、ACP `session/prompt` 发送前失败、发送成功返回 `PromptAccepted` 后立即返回错误或用户取消；另准备创建中途崩溃遗留的派生暂存文件与带 pending 标记的快照，以及有可见行的带标记快照、无标记的已提交历史、数据库被移走或恢复旧备份、可见会话集合读取失败等启动场景。
+- 触发：分别执行「从第 k 轮后创建分支」与「编辑第 k 轮并重新生成」；在创建各阶段注入失败、超时、取消与瞬时错误，并在崩溃或数据库状态变化后启动后端；观察 `PromptSessionEvent`、会话行、子文件写入顺序、视图切换与编辑框状态。
 - 必须成立：
-  - 创建阶段按序执行：校验锚点 → `session/new` 获取新 `agent_session_id` → 写入子会话快照（首条 `seq: 0` `Meta` 含新 `agent_session_id`）→ 写入来源区间 → 写入 SQLite 子会话行；单独分叉不发送任何 prompt，成功后切换视图并保留，失败则原子清理不留草稿。
+  - 创建阶段按序执行：校验锚点 → `session/new` 获取新 `agent_session_id` → 写入子会话快照（首条 `seq: 0` `Meta` 含新 `agent_session_id`）→ 持久化 SQLite 子会话行与来源区间；单独分叉不发送任何 prompt，成功后切换视图并保留，失败则原子清理不留草稿。
   - 编辑重发在创建阶段完成后再发送首轮消息；`TurnStarted` 不用于判定接受，只有收到后端 `PromptAccepted { turn_id, user_message_seq, handoff_settled }` 才视为创建成功并触发切换视图，轮次结束由 `Completed.turn_ended_seq` 给出稳定 `TurnEnded.seq`；不写历史的 `SessionUpdate` 无 `seq`。
-  - 接受前明确失败/超时/取消：原子清理临时文件、会话行与可释放资源，不切换视图，原会话编辑框原样恢复用户编辑后的文字和附件，无失败草稿。
+  - 接受前明确失败/超时/取消：有 actor 时，只有空闲且尚未接受 prompt 才允许丢弃，即便失败的 prompt 已写入历史。无 actor 时，只有历史可读且无子会话自身活动才允许丢弃。清理后留在原视图并恢复编辑文字和附件。
   - 接受后失败或用户取消：切换视图并保留分支，按普通失败/取消轮次记录 `TurnEnded`，不删除分支。
   - 仅对确认未生效的瞬时错误（如 `session/new` 临时失败）做有界自动重试（最多 2 次短退避）；确定性错误不重试。
-  - 创建前崩溃（未写任何首轮记录且属于未完成临时创建）恢复时清理未完成临时文件与未提交记录，不留下幽灵分支。
-- 禁止结果：把 `TurnStarted` 当作请求接受信号；在 `session/new` 返回前写 `Meta` 导致 `agentSessionId` 缺失/错误；单独分叉自动发送 prompt；接受前失败残留幽灵会话/文件或切换视图；接受后失败/取消删除分支；编辑框恢复时丢失用户编辑文字或附件；无限重试；创建前崩溃遗留临时文件/半成品会话。
+  - 启动清理回收派生的暂存文件，以及带 pending 标记且没有可见会话行的未完成快照。
+  - 保留有可见会话行的快照及无标记的正式历史。数据库丢失或恢复旧备份后仍保留无标记的已提交历史。可见会话集合读取失败时跳过清理。已提交快照若仍带标记且可见行缺失，适用 D7.2 的已知限制。
+- 禁止结果：把 `TurnStarted` 当作请求接受信号；在 `session/new` 返回前写 `Meta` 导致 `agentSessionId` 缺失/错误；单独分叉自动发送 prompt；确认允许丢弃的分支清理后仍残留会话/文件，或接受前失败就切换视图；接受后失败/取消删除分支；编辑框恢复时丢失用户编辑文字或附件；无限重试；启动清理遗漏可识别的中断产物、误删仍有可见会话行的快照或无标记历史，或在读取可见会话集合失败时删除任何产物。
 - 决策依据：会话分支与历史编辑决策 D3.1、D5.1–D5.2、D5.5、D7.2，不变量 3、8。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证创建顺序（`session/new` → 含 `agentSessionId` 的 `Meta` 快照 → 来源区间 → 会话行）及单独分叉不发 prompt；验证 `PromptAccepted`/`Completed.turn_ended_seq` 接受点、接受前清理恢复编辑框、接受后保留分支、有界重试与创建前崩溃清理残留。 | `Partial` | [创建失败清理、并发互斥与未接受分支丢弃](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L455)；[创建期间来源绑定变化拒绝](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L567)；[来源 Meta 校验与 schema 1 兼容](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L630)；[PromptAccepted 与 turnEndedSeq 锚点](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/chat/tests/session-branch.test.ts#L66)；[pending 标记与提交后清除/删除清理](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L481)；[启动清理中断分支产物并保留已提交快照](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session_history_tests.rs#L141)。尚缺瞬时 `session/new` 失败后重试成功的直接断言、编辑重发以 `PromptAccepted` 切换视图/接受前恢复编辑框/接受后保留分支的前端流程用例，以及 D7.2 两处未清理崩溃窗口的用例（ADR D7.2 已写明边界） |
+| 验证创建顺序（`session/new` → 含 `agentSessionId` 的 `Meta` 快照 → 持久化会话行与来源区间）及单独分叉不发 prompt；验证 `PromptAccepted`/`Completed.turn_ended_seq` 接受点、接受前清理恢复编辑框、接受后保留分支、有界重试与创建中途崩溃后清理残留。 | `Partial` | [创建失败清理、并发互斥与未接受分支丢弃](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L455)；[创建期间来源绑定变化拒绝](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L567)；[拒绝无效来源 Meta](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L630)；[兼容来源 schema 1](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L741)；[PromptAccepted 与 turnEndedSeq 锚点](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/packages/chat/tests/session-branch.test.ts#L66)；[pending 标记与提交后清除/删除清理](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L481)；[启动清理中断分支产物并保留已提交快照](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session_history_tests.rs#L141)。尚缺瞬时 `session/new` 失败后重试成功的直接断言、编辑重发以 `PromptAccepted` 切换视图/接受前恢复编辑框/接受后保留分支的前端流程用例。交付不明与未覆盖的崩溃窗口见 ADR D5.4、D7.2 |
+| 验证启动清理保留有可见会话行的快照及无标记历史（含数据库被移走或恢复旧备份后的较新历史），以及可见会话集合读取失败时跳过所有清理。 | `Covered` | [移走数据库后保留无标记历史](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session_history_tests.rs#L263)；[恢复旧数据库后保留较新的无标记历史](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session_history_tests.rs#L295)；[可见会话读取失败时跳过清理](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/backend/src/session_history_tests.rs#L350)；[保留可见及无标记快照，仅回收符合条件的中断产物](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/cleanup_tests.rs#L30) |
 
 ## Branch Handoff Debt Covers Restart Rebuild And Pre Delivery Agent Switch
 
@@ -59,21 +61,21 @@
 
 ## Branch Transcript Budget Converges Transparently And Blocks Oversized Sends
 
-- 风险：若分支转写无字节上限，长会话靠后分叉会拼出超大 prompt 导致首字延迟、费用暴涨或上下文超限；若只按渲染结果计量而忽略发送前文本改写（如 `quote_handoff_skill_mentions` 把 `$review` 扩写为 `[skill: review]`），刚好 128 KiB 的块会在发送时超限；若静默截断最早轮次，Agent 与 UI 对继承范围认知不一致；若截断破坏 UTF-8 多字节字符，文本会损坏；若预算规则误作用到普通跨 Agent 切换或同 Agent 重建，会破坏既有行为变化；若最靠近分叉点的必要内容仍超限时仍发送，则必然失败或超限。
+- 风险：若分支转写无字节上限，长会话靠后分叉会拼出超大 prompt 导致首字延迟、费用暴涨或上下文超限；若只按渲染结果计量而忽略发送前文本改写（如 `quote_handoff_skill_mentions` 把 `$review` 扩写为 `[skill: review]`），刚好 128 KiB 的块会在发送时超限；若静默截断最早轮次，Agent 无法得知上下文缺失；若截断破坏 UTF-8 多字节字符，文本会损坏；若预算规则误作用到普通跨 Agent 切换或同 Agent 重建，会破坏既有行为变化；若最靠近分叉点的必要内容仍超限时仍发送，则必然失败或超限。
 - 前置状态：长会话源码含多轮包含中文/英文/多字节字符、内联图片、工具调用与 thought 的历史；另含带 `$review` 等历史 Skill 引用且渲染接近 128 KiB、经 `quote_handoff_skill_mentions` 改写后超过 128 KiB 的临界用例。分别构造：① 总转写略超 128 KiB 但近端完整轮次可保留；② 近端多轮本身较大需对较早轮次结构收敛；③ 需将更早多轮折叠为范围声明；④ 最近必要轮次单块仍超 128 KiB；⑤ 临界长度历史 Skill 引用改写场景；另准备普通跨 Agent 切换与同 Agent 重建对照场景。
 - 触发：分别在分支首条/后续携带分支转写的轮次发送前渲染转写并检查发给 provider 的实际 `session/prompt` 帧前缀块、UI 收敛提示与超限阻止行为；执行普通切换/同 Agent 重建对照。
 - 必须成立：
   - 分支转写整块（含 `<ora_session_handoff>` 前言、收敛说明与结束标记）在发送前所有改写完成后（含 `quote_handoff_skill_mentions` 等扩写）的最终 UTF-8 字节数不超过 128 KiB；实际发给 provider 的 ACP 帧中该块字节数亦 ≤ 128 KiB；已知模型容量更小时只收紧不突破。
   - 优先保留分叉点附近最近完整轮次（完整可见文本 + 工具名/状态）；超出预算时对较早轮次执行可解释结构化收敛（保留用户前缀并在 UTF-8 字符边界截断省略、省略助手正文显式标注、工具仅名称/状态），仍超限则折叠更早连续轮次为范围声明（标明省略回合范围）。
-  - 转写前言与 UI 可折叠说明透明展示完整保留、摘要收敛与省略的回合范围；禁止无提示静默截断，截断不破坏 UTF-8 字符。
+  - 转写向 Agent 说明完整保留、摘要收敛与省略的轮次范围。截断不破坏 UTF-8 字符。用户可见的收敛说明未实现，见 M3。
   - 若最靠近分叉点必要轮次经发送前改写后仍超过硬限，发送前阻止请求，保留编辑框文字与附件，并提示从更早轮次分叉或精简内容。
   - 普通跨 Agent 切换与同 Agent 重建的转写行为不受本预算规则影响。
-- 禁止结果：分支转写超过 128 KiB 硬限仍发送；仅按渲染文本计量未计入发送前改写导致实际 ACP 帧超限；静默截断无范围说明；UTF-8 字符被截断成乱码；超限时清空用户编辑框或自动发送未经验证的截断转写；改变普通切换/同 Agent 重建转写行为。
+- 禁止结果：分支转写超过 128 KiB 硬限仍发送；仅按渲染文本计量未计入发送前改写导致实际发送的转写块超限；向 Agent 静默截断且无范围说明；UTF-8 字符被截断成乱码；超限时清空用户编辑框或自动发送未经验证的截断转写；改变普通切换/同 Agent 重建转写行为。
 - 决策依据：会话分支与历史编辑决策 D6，不变量 10。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证满载/分级收敛与透明范围说明、UTF-8 字符边界安全、超限发送前阻止并保留输入；验证临界历史 Skill 引用经 `quote_handoff_skill_mentions` 改写后的最终文本与实际 ACP `session/prompt` 帧均 ≤ 128 KiB；验证普通跨 Agent 切换与同 Agent 重建不受影响。 | `Partial` | [分级收敛/显式范围/超限拒绝](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L406)；[发送前 Skill 改写收敛](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L436)；[端到端 ACP session/prompt 帧 ≤128 KiB 且含收敛说明](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/skill_catalog_runtime_tests.rs#L2015)。尚缺多字节 UTF-8 字符边界、超限发送前阻止并保留输入、UI 收敛范围展示（当前分界条未展开明细）及普通切换/重建对照的直接断言 |
+| 验证满载/分级收敛与透明范围说明、UTF-8 字符边界安全、超限发送前阻止并保留输入；验证临界历史 Skill 引用经 `quote_handoff_skill_mentions` 改写后实际 ACP `session/prompt` 请求中的转写文本块 ≤ 128 KiB；验证普通跨 Agent 切换与同 Agent 重建不受影响。 | `Partial` | [分级收敛/显式范围/超限拒绝](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L406)；[发送前 Skill 改写收敛](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/history/src/branch_tests.rs#L436)；[实际 ACP 请求中的转写文本块 ≤ 128 KiB 且含收敛说明](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/skill_catalog_runtime_tests.rs#L2015)。尚缺多字节 UTF-8 字符边界、超限发送前阻止并保留输入及普通切换/重建对照的直接断言 |
 
 ## Workspace Confirmation And Large Repo Background Check Do Not Block UI
 
@@ -84,14 +86,14 @@
   - Git dirty 或分叉点之后存在工具调用时（两者任一），创建前给出一次确认，明确告知文件不会回滚、Agent 在当前文件状态继续且后续工具操作仍可能改动文件；干净且无后续调用时不打断。
   - 非 Git 工作区仅按分叉点后是否含工具调用判断，不尝试读取 Git dirty。
   - dirty 检查在后台异步执行且限时（超时上限 ≤ 2 秒），禁止在 UI 主线程或同步路径扫描工作区；超时或无法判定时标为「工作区状态未知」并如实提示/确认，不按干净放行。
-  - 十万级文件大仓下 UI 主线程无可感知阻塞（输入、渲染、滚动保持流畅）；大历史前缀快照拷贝与转写收敛在后台流式处理，不阻塞主线程。
+  - 十万级文件大仓下风险检查不阻塞 UI 主线程。快照读写在后端持全局生命周期锁同步处理，大历史会让其他会话的发送、加载和停止等待（D7.4）。
   - 分支转写前言明确提示工作区可能已含后续改动、请以实际文件现状为准。
-- 禁止结果：无条件每次强弹窗；非 Git 工作区错误按 dirty 处理或阻塞；UI 线程同步执行全仓 dirty 扫描；超时静默当作干净；不提示不回滚文件；超大仓/大历史导致 UI 卡死。
+- 禁止结果：无条件每次强弹窗；非 Git 工作区错误按 dirty 处理或阻塞；UI 线程同步执行全仓 dirty 扫描；超时静默当作干净；不提示不回滚文件；超大仓风险检查阻塞 UI 主线程。
 - 决策依据：会话分支与历史编辑决策 D4.2、D7.3–D7.4，不变量 7、11。
 
 | 验证义务 | 状态 | 代表性证据 |
 | --- | --- | --- |
-| 验证 Git dirty/分叉点后有工具调用的一次确认、非 Git 仅按工具调用、后台限时 ≤2s dirty 检查且超时标「工作区状态未知」、十万级文件大仓无主线程阻塞及大历史后台流式处理。 | `Partial` | [后端风险检查覆盖 NotGit/Clean/Dirty、分叉点后工具调用与一次确认判定](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L924)。尚缺 2s 超时/未知状态、十万级文件大仓无主线程阻塞、条件确认对话框与转写工作区提示（`branch-risk-dialog` 无组件测试），以及大历史快照/转写后台处理性能的直接证据 |
+| 验证 Git dirty/分叉点后有工具调用的一次确认、非 Git 仅按工具调用、后台限时 ≤2s dirty 检查且超时标「工作区状态未知」、十万级文件大仓风险检查无主线程阻塞。 | `Partial` | [后端风险检查覆盖 NotGit/Clean/Dirty、分叉点后工具调用与一次确认判定](https://github.com/ora-space/desktop/blob/45601b53acdfb249b1c81c0738fb43093adf1852/crates/agent-runtime/src/restored_sessions/branch_tests.rs#L924)。尚缺 2s 超时/未知状态、十万级文件大仓无主线程阻塞、条件确认对话框与转写工作区提示（`branch-risk-dialog` 无组件测试）的直接证据。快照同步持锁是已知并发限制 |
 
 ## Branch Inherits And Locks Source Title
 
