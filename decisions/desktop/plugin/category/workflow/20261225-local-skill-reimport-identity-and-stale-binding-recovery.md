@@ -65,13 +65,14 @@ Desktop 保持工作流按 Catalog ID 精确绑定、运行冻结不切换、解
 
 ### D4：冻结运行与续跑按同名本地 Skill 的当前状态给出准确提示
 
-1. 冻结运行始终按精确 Catalog ID 解析，命中已删除本地 Skill 的旧 ID 时不会自动切换到其他 ID。
+1. 重启或在原快照续跑时，已有冻结 Catalog ID 的绑定按该 ID 精确解析，命中已删除本地 Skill 的旧 ID 时不会自动切换到其他 ID。
 2. 续跑和重启界面收到 `workflow_local_skill_read_failed` 时直接提示读取失败，即使目录为空也不提示重新导入。只有收到带 `localSkillName` 的 `workflow_skill_not_found` 时，才按第 3 条查询当前目录。提示分为三种：
    - 当前存在同名但 Catalog ID 不同的本地 Skill：保留「不会自动切换，请在编辑器更新节点后启动新运行」的提示并定位节点；
    - 当前没有同名本地 Skill，或同名本地 Skill 就是同一个 ID 但不可用：提示重新导入同名本地 Skill 后继续本次运行，不引导用户放弃可恢复的运行。
    - 冻结绑定的本地 Skill 包读取失败：预检返回 `workflow_local_skill_read_failed`，携带节点 ID、节点标题和本地 Skill 名称。创建和启动运行时的 Skill 校验也会返回此错误码。D3 的 `full_skill_preflight` 在整图校验中遇到该错误时返回 `preflight_failed`，并通过 `errorCode` 传递该错误码。续跑和重启界面提示检查磁盘或权限，恢复读取后再重试原运行。读取失败提示不提供重新导入或前往编辑器的引导，也不显示原始 UUID。
 3. 对 `workflow_skill_not_found`，界面根据 `localSkillName` 与当前 Skill 目录判断。没有不同 ID 的同名本地 Skill，且错误中的 `skillId` 匹配目录中状态为 `unknown` 的本地 Skill ID 时，也显示读取失败提示。错误不暴露已删除行的删除顺序。若冻结的 ID 是更早删除的同名记录而非最近删除的一条，首次提示仍会引导重新导入同名本地 Skill；导入后恢复的是另一个 ID，再次续跑将命中「存在同名但 Catalog ID 不同的本地 Skill」并引导去编辑器启动新运行。该边界在「风险与迁移」中说明，不在 `workflow_skill_not_found` 契约中增加已删除历史信息。
-4. 对带 `localSkillName` 的 `workflow_skill_not_found`，预检将冻结绑定的精确 Catalog ID 写入 `skillId`。无论节点以 `local:<名称>`、裸名称、历史 `ns:name` 还是 UUID 引用本地 Skill，界面都用这个 ID 与目录记录比较，用名称展示。旧回执没有冻结 Catalog ID 时仍返回图中原引用，无法据此保证精确身份。插件缺失继续返回原引用，专用读取失败错误仍按第 2 条直接处理。
+4. 重启或在原快照续跑时，若本地 Skill 已冻结 Catalog ID，预检在带 `localSkillName` 的 `workflow_skill_not_found` 中将该 ID 写入 `skillId`。无论节点以 `local:<名称>`、裸名称、历史 `ns:name` 还是 UUID 引用本地 Skill，界面都用这个 ID 与目录记录比较，用名称展示。插件缺失继续返回原引用，专用读取失败错误仍按第 2 条直接处理。
+5. 已知限制：旧回执缺少冻结 ID，或续跑切换到另一个已发布快照时，预检使用图中原引用。切换时，目标快照中可能再次执行的节点不沿用旧绑定。若目标节点以 `local:<名称>` 引用不可用的本地 Skill，界面仍可能把引用原文与目录 UUID 比较，误判为不同 ID 并引导去编辑器。该提示不会自动换绑。
 
 ## 不变量
 
