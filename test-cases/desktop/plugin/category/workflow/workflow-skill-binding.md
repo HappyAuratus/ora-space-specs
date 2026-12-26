@@ -16,7 +16,8 @@ desktop#994 的提交 [`0f23fbd3`](https://github.com/ora-space/desktop/commit/0
 
 本地 Skill 重新导入恢复原 Catalog ID 与失效绑定修复依据
 [本地 Skill 重新导入恢复原 Catalog ID，并自动修复失效本地绑定](../../../../../decisions/desktop/plugin/category/workflow/20261225-local-skill-reimport-identity-and-stale-binding-recovery.md)（desktop 范围
-`implemented`）。证据固定在 desktop#1140 的合并提交
+`implemented`）。冻结运行的读取失败和重启提示证据固定在 desktop 合并提交
+[`40feec74`](https://github.com/ora-space/desktop/commit/40feec74a88727086ac6e6bba0a5bc1eb20c1b48)，其余证据固定在 desktop#1140 的合并提交
 [`1d1b690e`](https://github.com/ora-space/desktop/commit/1d1b690e179393f88d482451685617f4d8e115af)。
 
 ## Editor Must Bind New Skill Selections By Catalog ID
@@ -694,7 +695,8 @@ Skill，又会执行错误的说明。
 ### 前置状态
 
 - 已创建的冻结运行绑定了本地 Skill 的 Catalog ID，运行处于可续跑或可重启状态。
-- 分别准备以下 Skill 目录状态：存在同名但 Catalog ID 不同的可用本地 Skill；没有同名本地 Skill；同名本地 Skill 就是冻结 ID 但不可用；冻结 ID 是更早删除的同名记录（最近删除记录是另一条）且尚未重新导入、重新导入后恢复为另一个 ID、冻结 ID 对应的本地 Skill 包存在但读取失败。
+- 分别准备以下 Skill 目录状态：存在同名但 Catalog ID 不同的可用本地 Skill；没有同名本地 Skill；同名本地 Skill 就是冻结 ID 但不可用；冻结 ID 是更早删除的同名记录（最近删除记录是另一条），分别检查重新导入前和导入恢复另一个 ID 后的状态。
+- 读取失败分两组验证。第一组让冻结 ID 对应的本地 Skill 包存在但无法读取，界面收到 `workflow_local_skill_read_failed`，即使目录为空也应提示读取失败。第二组让界面收到带 `localSkillName` 的 `workflow_skill_not_found`，目录中有与错误 `skillId` 匹配的 `unknown` 本地 Skill，且没有不同 ID 的同名本地 Skill。
 
 ### 触发
 
@@ -704,7 +706,7 @@ Skill，又会执行错误的说明。
 
 - 冻结运行始终按精确 Catalog ID 解析，命中已删除本地 Skill 旧 ID 时不自动切换到其他 ID，也不改写冻结绑定。
 - 存在同名但不同 Catalog ID 的本地 Skill 时（含重新导入后恢复出另一个 ID），提示「不会自动切换，请在编辑器更新节点后启动新运行」，并把受影响节点定位到编辑器。
-- 当前没有同名本地 Skill，或同名本地 Skill 就是同一个 ID 但不可用，且冻结 ID 非更早删除记录时，提示重新导入同名本地 Skill 后继续本次运行。
+- 收到带 `localSkillName` 的 `workflow_skill_not_found` 时，若当前没有同名本地 Skill 或同 ID 的本地 Skill 不可用，且冻结 ID 非更早删除记录，提示重新导入同名本地 Skill 后继续本次运行。
 - 冻结 ID 是更早删除的同名记录时，首次续跑因错误契约不含已删除历史仍提示重新导入；重新导入恢复另一个 ID 后，再次续跑转为上述「不同 ID」提示并定位节点启动新运行。
 
 - 冻结绑定的本地 Skill 包读取失败时，预检返回节点和 Skill 名称及读取失败错误码。续跑弹窗和重启提示引导检查磁盘或权限，恢复读取后重试。若预检报缺失、没有不同 ID 的同名本地 Skill 且错误中的 Skill ID 匹配目录中的 `unknown` 本地 Skill，也显示读取失败提示。
@@ -721,8 +723,8 @@ Skill，又会执行错误的说明。
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | 冻结运行续跑/重启始终按精确 Catalog ID，不自动切换，也不改写冻结绑定 | [启动预检按精确 ID 拒绝已删除或不可用本地 Skill](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L167)；[精确 ID 不回落同名本地 Skill](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/crates/backend/src/workflow/run/prerequisites/tests.rs#L311)；[续跑报错保留旧 ID 语义并定位节点](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)。尚缺冻结回执绑定已删除的本地 Catalog ID、同时存在不同 ID 的同名本地 Skill 时，续跑与重启被拒绝且冻结绑定不变的直接断言（现有冻结回执用例覆盖的是已卸载的插件 Skill） | `Partial` |
-| 存在不同 ID 同名本地 Skill 时提示不自动切换并定位编辑器节点；无同名本地 Skill 或同 ID 不可用时提示重新导入同名本地 Skill 后继续本次运行 | [不同 ID 返回编辑器引导](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L224)；[无同名或同 ID 不可用返回重新导入引导](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L232)；[续跑弹窗不同 ID 提示与节点定位](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)；[续跑弹窗缺失或同 ID 不可用提示重新导入](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L276)；[重启提示及编辑器入口](https://github.com/ora-space/desktop/blob/159f4ffbe1600c0e32e29349f55d641780ec1c41/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2338)。尚缺点击重启提示的编辑器入口后定位节点的直接断言 | `Partial` |
-| 冻结绑定的本地 Skill 包读取失败时，续跑与重启预检指出节点和本地 Skill 名称，两处界面均显示恢复读取提示，不引导重新导入或去编辑器，不露出原始 UUID | [真实文件读取失败时的续跑与重启预检](https://github.com/ora-space/desktop/blob/159f4ffbe1600c0e32e29349f55d641780ec1c41/crates/backend/src/workflow/run/operations/precheck_tests.rs#L904)；[续跑弹窗的后端错误与目录回退](https://github.com/ora-space/desktop/blob/159f4ffbe1600c0e32e29349f55d641780ec1c41/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L332)；[重启提示的后端错误与目录回退](https://github.com/ora-space/desktop/blob/159f4ffbe1600c0e32e29349f55d641780ec1c41/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2338) | `Covered` |
+| 存在不同 ID 同名本地 Skill 时提示不自动切换并定位编辑器节点；无同名本地 Skill 或同 ID 不可用时提示重新导入同名本地 Skill 后继续本次运行 | [不同 ID 返回编辑器引导](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L224)；[无同名或同 ID 不可用返回重新导入引导](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L232)；[续跑弹窗不同 ID 提示与节点定位](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)；[续跑弹窗缺失或同 ID 不可用提示重新导入](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L276)；[重启提示及编辑器入口](https://github.com/ora-space/desktop/blob/40feec74a88727086ac6e6bba0a5bc1eb20c1b48/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2338)。尚缺点击重启提示的编辑器入口后定位节点的直接断言 | `Partial` |
+| 冻结绑定的本地 Skill 包读取失败时，续跑与重启预检指出节点和本地 Skill 名称，两处界面均显示恢复读取提示，不引导重新导入或去编辑器，不露出原始 UUID | [真实文件读取失败时的续跑与重启预检](https://github.com/ora-space/desktop/blob/40feec74a88727086ac6e6bba0a5bc1eb20c1b48/crates/backend/src/workflow/run/operations/precheck_tests.rs#L904)；[续跑弹窗的后端错误与目录回退](https://github.com/ora-space/desktop/blob/40feec74a88727086ac6e6bba0a5bc1eb20c1b48/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L332)；[重启提示的后端错误与目录回退](https://github.com/ora-space/desktop/blob/40feec74a88727086ac6e6bba0a5bc1eb20c1b48/packages/app-shell/src/features/workflow-run/workflow-run-workspace.test.tsx#L2338) | `Covered` |
 | 冻结 ID 是更早删除记录时，首次提示重新导入，导入恢复另一个 ID 后再续跑转为引导编辑器启动新运行 | [缺失分支提示重新导入](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L276)；[不同 ID 分支引导编辑器并定位节点](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/resume-run-dialog.test.tsx#L221)；[判定函数两分支](https://github.com/ora-space/desktop/blob/1d1b690e179393f88d482451685617f4d8e115af/packages/app-shell/src/features/workflow-run/stale-local-skill-recovery.test.ts#L224)。尚缺从更早删除记录首次续跑到导入恢复另一 ID 后再次续跑的连续用例（契约不暴露已删除历史，两分支由独立用例覆盖） | `Partial` |
 
 ### 决策依据
