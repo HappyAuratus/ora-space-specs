@@ -11,8 +11,9 @@
 | 每次尝试都以首次写出为界。仅官方 CodeAgent 写出后中断使用 agent_interrupted，禁止节点自动重派，不切换目标。其他 Agent 与写出前失败保持原分类 | Partial · [分类边界](https://github.com/ora-space/desktop/blob/7d637f6a35a4f5097dbe8d481c102fac70e9ec3a/crates/backend/src/workflow/run/executor/session.rs#L157)、[满队列写出标记](https://github.com/ora-space/desktop/blob/7d637f6a35a4f5097dbe8d481c102fac70e9ec3a/crates/agent-runtime/src/actor_prompt/acceptance.rs#L68)，缺后续尝试的端到端对照 |
 | 工具执行期间，默认 `timeout` 暂停计时，`wait` 继续计时并仅按有效进展续期，`unbounded` 无静默期限。静默到期不重发 | Partial · [静默只发一次](https://github.com/ora-space/desktop/blob/7d637f6a35a4f5097dbe8d481c102fac70e9ec3a/e2e/tests/desktop/core/session/tests/abnormal_first_turn/codeagent.rs#L23)，缺三种工具活动计时的同场对照 |
 | 交互首轮及时确认取消后停靠原会话。等待到期后才收到清理取消回执时仍结算中断并走已配置的失败边 | Partial · [交互取消停靠](https://github.com/ora-space/desktop/blob/7d637f6a35a4f5097dbe8d481c102fac70e9ec3a/e2e/tests/desktop/core/session/tests/abnormal_first_turn/codeagent.rs#L71)，未覆盖清理回执与到期竞态 |
-| 已写出交互首轮请求后，事件队列满导致终态丢失时，按中断结算并走已配置的失败边 | Missing · 当前仅验证写出标记不丢失，未直接验证丢失终态后的路由 |
-| 正预算下非交互提供方返回 `Cancelled` 时走失败边且不重派。明确的用户停止非交互会话、停止运行和 Loop 退出不激活失败边 | Partial · [提供方取消与停止运行](https://github.com/ora-space/desktop/blob/7d637f6a35a4f5097dbe8d481c102fac70e9ec3a/e2e/tests/desktop/core/session/tests/abnormal_first_turn/codeagent.rs#L105)，缺 Loop 退出竞态 |
+| 最后一条更新占满队列时，在已排队的更新之后交付成功终态或原错误 | Covered · [成功终态只交付一次](https://github.com/ora-space/desktop/blob/39621c67802688b269556c5d3e3fa0c38e2897d6/crates/agent-runtime/src/restored_sessions/set_config_tests.rs#L1402)、[保留原错误](https://github.com/ora-space/desktop/blob/39621c67802688b269556c5d3e3fa0c38e2897d6/crates/agent-runtime/src/restored_sessions/set_config_tests.rs#L1259) |
+| 已写出交互首轮请求后，消费者持续落后导致途中更新投递失败，提前取消且没有终态时按中断走失败边 | Missing · 缺少从途中投递失败到工作流失败路由的直接验证 |
+| 正预算下非交互提供方返回 `Cancelled` 时走失败边且不重派。明确的用户停止非交互会话、停止运行和 Loop 退出不激活失败边 | Partial · [提供方取消与停止运行](https://github.com/ora-space/desktop/blob/7d637f6a35a4f5097dbe8d481c102fac70e9ec3a/e2e/tests/desktop/core/session/tests/abnormal_first_turn/codeagent.rs#L105)、[用户停止会话](https://github.com/ora-space/desktop/blob/7d637f6a35a4f5097dbe8d481c102fac70e9ec3a/crates/backend/src/workflow/run/retry_edge_tests.rs#L166)，缺 Loop 退出竞态 |
 
 ## Route an interruption without consuming another attempt
 
