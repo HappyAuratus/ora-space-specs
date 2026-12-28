@@ -10,9 +10,9 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 延迟、取消、重试与单次创建 | Missing |
-| 默认来源、显式改选及刷新后稳定性 | Missing |
-| 首次保存前后撤销重做与重开恢复对应版本 | Missing |
+| 延迟、取消、重试与单次创建 | Covered。[延迟与切图](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/features/workflow-editor/workflow-marketplace.test.tsx#L363)、[取消选择](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/features/workflow-editor/workflow-marketplace.test.tsx#L453)、[工作区读取失败后重试](https://github.com/HappyAuratus/desktop/blob/cec8671a3752be85bb89b0f8c8f6ae665598a956/packages/app-shell/src/features/workflow-editor/use-workflow-agent-models.test.tsx#L391) |
+| 默认来源、显式改选及刷新后稳定性 | Covered。[个人偏好顺序](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/features/workflow-editor/new-agent-model.test.ts#L26)、[嵌套节点与手选保持](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/features/workflow-editor/workflow-marketplace.test.tsx#L490)、[刷新失败的手选列表](https://github.com/HappyAuratus/desktop/blob/cec8671a3752be85bb89b0f8c8f6ae665598a956/packages/app-shell/src/features/workflow-editor/use-workflow-agent-models.test.tsx#L229)和[重连后重新发现](https://github.com/HappyAuratus/desktop/blob/cec8671a3752be85bb89b0f8c8f6ae665598a956/packages/app-shell/src/features/workflow-editor/use-workflow-agent-models.test.tsx#L361) |
+| 首次保存前后撤销重做与重开恢复对应版本 | Covered。[首次保存前后撤销与重做，切图后重新打开](https://github.com/HappyAuratus/desktop/blob/cec8671a3752be85bb89b0f8c8f6ae665598a956/packages/app-shell/src/features/workflow-editor/workflow-marketplace.test.tsx#L551) |
 
 ## Reject incomplete executors before dispatch
 
@@ -22,9 +22,9 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 输入可修正、源配置保持和历史只读回看 | Missing |
-| 全图与恢复路径校验范围和零发送 | Missing |
-| 冻结版本不变，修正草稿重新发布后可运行 | Missing |
+| 输入可修正、源配置保持和历史只读回看 | Partial。[缺配置和残留标记的取消、保存与重开](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/features/workflow-editor/workflow-marketplace.test.tsx#L408)、[空配置修正](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L951)。缺少各类残缺输入的历史只读回看矩阵 |
+| 全图与恢复路径校验范围和零发送 | Partial。[混合嵌套图全量报错与零收件](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_routing.rs#L97)、[残缺组合](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L60)、[续跑](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/crates/backend/src/workflow/run/operations/precheck_tests.rs#L750)和[停靠尝试保护](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/crates/backend/src/workflow/run/debug_tests.rs#L350)。未逐一验证范围外残缺节点不影响局部执行 |
+| 冻结版本不变，修正草稿重新发布后可运行 | Partial。[重建修正图后收件](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_routing.rs#L137)使用独立环境，未直接比对同一数据库内修正前后的冻结版本 |
 
 ## Resolve preferences without changing the graph
 
@@ -35,10 +35,10 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 跨用户选择与旧图不变性 | Missing |
-| 设置与直接首发一致，目录变化后重新准入 | Missing |
-| 两层开关和完整 MCP 准入 | Missing |
-| 托管拒绝终止整个候选链 | Missing |
+| 跨用户选择与旧图不变性 | Covered。[文件导入与原图](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_marketplace.rs#L60)、[原组合可用时保留](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L131)与[模型恢复后重启](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L93) |
+| 设置与直接首发一致，目录变化后重新准入 | Covered。[市场安装与预览后下架](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_marketplace.rs#L509)、[握手拒绝](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L149)、[已安装插件状态未知](https://github.com/HappyAuratus/desktop/blob/cec8671a3752be85bb89b0f8c8f6ae665598a956/packages/app-shell/src/features/workflow-editor/local-model-preview.test.ts#L31) |
+| 两层开关和完整 MCP 准入 | Partial。[节点与运行限制](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L167)与[启动及 MCP 准入](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_routing.rs#L17)。尚缺多项 MCP 中只有部分获准时的逐候选收件断言 |
+| 托管拒绝终止整个候选链 | Partial。[托管启动失败分类](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/crates/backend/src/workflow/run/executor/routing.rs#L322)和[未知故障零收件](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_routing.rs#L17)。策略与凭据拒绝未分别验证每个候选的收件次数 |
 
 ## Respect the first admitted prompt across retries
 
@@ -48,8 +48,8 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| D3 清理隔离与取消竞争 | Missing |
-| 跨尝试锁定和无额外发送 | Missing |
+| D3 清理隔离与取消竞争 | Partial。[取消后等待退出](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L551)和[改动期间等待隔离](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_debug.rs#L771)。未直接覆盖候选间切换与取消同时发生 |
+| 跨尝试锁定和无额外发送 | Covered。[绑定后的切换失败无重试](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/e2e/tests/desktop/core/session/tests/workflow_routing.rs#L70)和[历史截断不重派](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/crates/backend/src/workflow/run/retry_edge_tests.rs#L123) |
 
 ## Project the actual binding consistently
 
@@ -59,6 +59,6 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 绑定原子性 | Missing |
-| 跨入口投影一致性和旧记录兼容 | Missing |
-| 提示去重与运行隔离 | Missing |
+| 绑定原子性 | Partial。[取消后拒绝绑定](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/crates/db/src/repository_tests.rs#L765)。缺少绑定与路由证据写入同时失败的故障注入 |
+| 跨入口投影一致性和旧记录兼容 | Partial。[未绑定详情](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/features/workflow-run/run-act-inspector.test.tsx#L157)、[实际绑定与资产归属](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/crates/backend/src/workflow/run/operations/precheck_tests.rs#L109)。缺少同一旧记录在交接和失败诊断中的对照 |
+| 提示去重与运行隔离 | Covered。[按运行和目标去重](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/state/hooks/use-app-events.test.ts#L23)与[保留焦点和输入](https://github.com/ora-space/desktop/blob/770c5b0303440e698184744ac953bae368357a63/packages/app-shell/src/state/hooks/workflow-model-notice.test.tsx#L14) |
