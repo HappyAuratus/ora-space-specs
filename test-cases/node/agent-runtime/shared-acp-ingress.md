@@ -43,15 +43,19 @@
 - 前置状态为同代登记已满，最早登记仍有活动轮次。触发第 129 个对话，延迟空闲会话的关闭答复，分别先读取本地历史、先广播 MCP 变更或先请求重新附着。
 - 必须保护进行中的轮次。三种顺序下，本地历史读取和健康邻居的发送都无需等待旧关闭。禁止删除历史、在旧关闭结算前重新附着，以及因无效登记回收邻居。
 
-以下关闭交错的证据见 [Desktop `243d7b91` 的回收测试](https://github.com/ora-space/desktop/blob/243d7b91d3f4857827eb089c15c3e1e926656dff/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L663-L874)。
+以下关闭交错的证据见 [Desktop `243d7b91` 的回收测试](https://github.com/ora-space/desktop/blob/243d7b91d3f4857827eb089c15c3e1e926656dff/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L663-L1147)。
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
 | Partial | 只回收合格的最久空闲登记。`full_registry_parks_only_the_oldest_empty_idle_route` 验证空闲顺序、跳过积压、无候选及重复 ID 的拒绝，未单独断言未结请求与进行中轮次各自阻止回收。 |
 | Covered | 扣住关闭答复，先读取本地历史，结束在途轮次并向邻居发送，三者完成后再请求重新附着。附着排在关闭结算后。`a_parked_conversation_reattaches_on_next_prompt` |
-| Covered | 先广播 MCP 变更，再读取历史并向邻居发送。旧关闭答复前两者都完成，多次变更在答复后无需新发送即可按最新版本重新附着。`parked_close_broadcast_then_history` |
+| Covered | 先广播 MCP 变更，再读取历史并向邻居发送。旧关闭答复前两者都完成，保留提供方身份的宿主（如启用会话生命周期管理的 Node）合并多次变更，答复后无需新发送即可按最新版本重新附着。`parked_close_broadcast_then_history` |
+| Missing | 不保留提供方身份的宿主（包括 Desktop）在旧关闭结算后不因广播自动附着，下一次发送才按最新 MCP 版本附着。缺少该宿主策略下的回收测试。 |
 | Covered | 先为被回收会话请求重新附着。该发送等待旧关闭，邻居发送和本地历史读取在答复前完成。`parked_close_direct_prompt` |
-| Covered | 先广播或先请求重新附着时，旧关闭无答复也不阻塞邻居和历史读取，超时结算后才重新附着并发送。`parked_close_timeout` |
+| Covered | 先广播（保留提供方身份的宿主）或先请求重新附着时，邻居发送和本地历史读取在旧关闭未结算时完成。旧关闭始终无答复时，超时后仍能重新附着并发送。`parked_close_timeout` |
+| Missing | 旧关闭无答复时按 5 秒截止点结算。`parked_close_timeout` 推进时钟后仍允许额外等待，缺少截止点前后的直接断言。 |
+| Covered | 旧关闭答复前停止会话，等待中的发送失败，待刷新工作丢弃，未更新 MCP 版本或发出新帧。`parked_close_stop_retires_waiter_before_reply` |
+| Covered | 停止、不指定轮次的取消、删除、替换会话执行者或连接换代后，失效的发送不会交给 Agent。`parked_close_rechecks_ownership_before_readmission` |
 | Missing | 释放空闲登记后仍能完整读取原有本地历史。现有测试只确认读取成功，未比对历史内容。 |
 
 ## Establishment Retains Ownership Until Settlement
