@@ -4,7 +4,7 @@ status: implemented
 
 # Pack 前端呈现：投影后端事实，不重算所有权
 
-> 历史决策：概述、继承表首行、D1、D5 和不变量 3 的固定入口与聚合规则已由[安装状态与补齐决策](20261229-pack-install-status-and-additions.md)（approved）修改。集合包仍不参与单插件版本升级。
+> 历史决策：概述、继承表首行、D1、D5 和不变量 3 的固定入口与聚合规则已由[安装状态与补齐决策](20261229-pack-install-status-and-additions.md)（implemented）修改。集合包仍不参与单插件版本升级。
 
 Extension Pack 的所有权日志、重启对账与卸载计划全部由后端持有（D3-A/B/C）。本决策将
 它们投影为前端呈现，并钉住两条边界：pack 卡片**永远呈现安装入口**（根决策 D7）；前端
