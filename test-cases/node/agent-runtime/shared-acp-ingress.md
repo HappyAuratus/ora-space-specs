@@ -47,6 +47,7 @@
 | --- | --- |
 | Covered | 只回收合格的最久空闲登记，没有候选或 ID 重复时拒绝。`full_registry_parks_only_the_oldest_empty_idle_route` |
 | Covered | 旧关闭答复未到时，进行中的轮次、本地读取和相邻发送可完成。重新附着排在关闭结算后。`a_parked_conversation_reattaches_on_next_prompt` |
+| Missing | 释放空闲登记后仍能完整读取原有本地历史。现有测试只确认读取成功，未比对历史内容。 |
 
 ## Establishment Retains Ownership Until Settlement
 
@@ -68,7 +69,8 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Covered | 在途写占额度，停读期间读泵继续，必需结算满才触发新增终结，60 秒内第 4 次失败停止自动重启。`stalled_write_counts_toward_the_terminal_queue_limit`、`required_settlement_overflow_ends_only_the_blocked_generation`、`settlement_saturation_trips_the_desktop_restart_circuit` |
+| Covered | 在途写占额度，停读期间读泵继续，必需结算满时触发终结，60 秒内第 4 次失败停止自动重启。`stalled_write_counts_toward_the_terminal_queue_limit`、`required_settlement_overflow_ends_only_the_blocked_generation`、`settlement_saturation_trips_the_desktop_restart_circuit` |
+| Partial | 无法关联的异常输入超限时只发送一次终止标记。`unmatched_input_cannot_grow_unchecked` 验证入口，不覆盖整代退出。 |
 | Partial | 各终结路径均移交前缀，未封会话各一次 ConnectionLost，唤醒写等待者并结清请求。`generation_shutdown_hands_off_the_prefix_before_disconnect`、`required_settlement_overflow_ends_only_the_blocked_generation`。未枚举所有退出原因 |
 
 ## Competing Stops Settle Once
@@ -101,5 +103,5 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Partial | 记录每会话及全代峰值、驻留时长与私有内存趋势，逐条核对实时、落盘、重载及一次正常终态。`reader_seal_preserves_live_disk_replay_and_neighbor`。覆盖顺序与一次终态，默认容量和内存趋势须单独测量 |
+| Partial | 默认额度下记录每会话及全代峰值、驻留时长与私有内存趋势，逐条核对实时、落盘、重载及一次正常终态。[三代并发与万条回放](https://github.com/ora-space/circus/issues/2668#issuecomment-8172502871) 验证了试验版本的有序交付、终态、内存与部分队列峰值，未在最终版本逐路复核驻留时长 |
 | Partial | 两种 session/load 回放都保留原会话，无因超额导致的重建或停止。`session_load_isolates_subagent_replay_from_live_updates`、`options_an_mcp_refresh_answers_with_are_taken`。未在自动化中以长历史同时覆盖两种回放 |
