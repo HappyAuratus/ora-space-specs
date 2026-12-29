@@ -4,6 +4,8 @@ status: implemented
 
 # 插件集合包：Extension Pack 是安装编排条目，不是运行时插件
 
+> 历史决策：概述及 D7 的固定安装入口已由[安装状态与补齐决策](20261229-pack-install-status-and-additions.md)（approved）修改。集合包仍不参与单插件版本升级。
+
 Ora 的 marketplace 新增一种条目形态：Extension Pack（集合包）。pack 用一份 `kind = "pack"` 的
 release 清单声明一组成员插件（`[[pack.members]]`）与每个成员的 agent 适配范围，自身不携带任何
 可下载资产。用户安装一个 pack 时，宿主在 preflight 通过后按声明顺序逐个安装适用成员，复用既有

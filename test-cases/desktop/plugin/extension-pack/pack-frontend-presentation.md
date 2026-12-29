@@ -1,27 +1,59 @@
 # Extension Pack：前端呈现核心用例
 
 对应决策：[Pack 前端呈现决策](../../../../decisions/desktop/plugin/extension-pack/20260916-pack-frontend-presentation.md)
-的不变量 1–5，及其继承的根决策 D7 与所有权决策 D1。
+及[安装状态与补齐决策](../../../../decisions/desktop/plugin/extension-pack/20261229-pack-install-status-and-additions.md)，固定入口规则以后者为准。
 
 前置状态：pack 已通过所有权感知编排安装（或安装失败），宿主设置页渲染插件市场与已装
 集合包列表。
 
 ## The marketplace projects pack cards with their members and an install entry
 
-- **风险**：pack 卡片若因"无发布资产"被禁用安装，D7 的"安装入口永远存在"即被破坏；若
-  成员清单缺失，用户无法理解集合包的内容。
+- **风险**：将编排兼容性当作安装状态会误导用户。成员清单缺失，用户无法理解集合包的内容。
 - **触发**：渲染包含 pack 列表的 marketplace 发现网格。
 - **必须成立**：
   - pack 卡片携带 `Pack` 徽标与成员清单（来自 `packMembers` 展示字段）；
-  - 兼容性投影为可安装（安装走编排），安装按钮可用；
+  - 兼容性投影为可安装（安装走编排），按安装记录选择操作；
   - 隐藏成员不出现在任何卡片或成员清单中。
-- **禁止结果**：pack 卡片呈现为不可安装；隐藏成员出现在卡片上。
+- **禁止结果**：仅因没有发布资产禁用集合包；隐藏成员出现在卡片上。
 - **验证义务与证据**：
   | 义务 | 证据 | 状态 |
   | --- | --- | --- |
   | 兼容性投影为可安装 | `e2e/tests/plugin_marketplace.rs` `marketplace_plugin_full_lifecycle_walkthrough`（断言 `Compatible`） | Covered |
   | 成员清单与徽标渲染 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` pack 徽标与成员行断言 | Covered |
-- **决策依据**：呈现决策 D1、不变量 3。
+- **决策依据**：呈现决策 D1 及[安装状态与补齐决策](../../../../decisions/desktop/plugin/extension-pack/20261229-pack-install-status-and-additions.md) D1。
+
+## Pack cards and details choose the same action from journal state
+
+- **风险**：空缓存或异源记录可能导致误装，独立升级可能反复触发无效修复。
+- **前置状态**：同一市场快照，分别准备查询中、查询失败、无匹配、可补齐、成员异常和正常日志。
+- **触发**：打开卡片及详情，在查询失败后恢复服务并重试。
+- **必须成立**：按 D1 顺序取首个匹配状态。查询错误覆盖旧快照，重试只读取记录。完整 ID 或规范化源不符时可安装。有更新优先于成员异常。空成员、缺失、暂时不可读或宿主不支持时提示检查。正常或仅版本变化时显示已安装。后两种状态均允许重装。
+- **禁止结果**：查询未知时提供安装、重装或更新，因独立升级报警，或从市场清单重写日志。
+- **验证义务与证据**：
+  | 义务 | 证据 | 状态 |
+  | --- | --- | --- |
+  | 六种状态的优先级及卡片和详情一致性 | — | Missing |
+  | 完整 ID 匹配但来源不符时仍可安装 | — | Missing |
+  | 失败压过缓存，重试恢复且不触发安装 | — | Missing |
+  | 独立升级不报警，空日志可重装 | — | Missing |
+- **决策依据**：[安装状态与补齐决策](../../../../decisions/desktop/plugin/extension-pack/20261229-pack-install-status-and-additions.md) D1、不变量 1、2、4。
+
+## Pack updates fill only applicable additions after full preflight
+
+- **风险**：比较版本号或直接按声明差集判定，会漏报同版本新增成员或提示无法执行的更新。
+- **前置状态**：同源已装集合包，同版本增加普通、隐藏或 Agent 专属成员，另有独立安装的高版本成员。
+- **触发**：同步并重读缓存，分别在卡片、详情执行更新，刷新后重启。
+- **必须成立**：完整声明预检通过，且至少一个未登记成员适用并需要下载才提示更新。复用安装流程，补齐后提示消失，独立版本保留。
+- **禁止结果**：仅凭版本变化、已登记成员缺失、已独立安装或本机不适用而提示更新。整包预检失败时仍提示，或缓存查询创建绑定。
+- **验证义务与证据**：
+  | 义务 | 证据 | 状态 |
+  | --- | --- | --- |
+  | 缓存与同步对同源、同版本新增、隐藏及 Agent 门控判断一致 | — | Missing |
+  | 整包预检拒绝、平台不适用及仅历史缺失不提示 | — | Missing |
+  | 独立安装不误报且保留版本 | — | Missing |
+  | 两个入口补齐后提示消失，重启保持结果 | — | Missing |
+  | 读取缓存不新建源绑定 | — | Missing |
+- **决策依据**：[安装状态与补齐决策](../../../../decisions/desktop/plugin/extension-pack/20261229-pack-install-status-and-additions.md) D2、D3、不变量 2–4。
 
 ## Pack install feedback reports members, skips, failures and rollback diagnostics
 
