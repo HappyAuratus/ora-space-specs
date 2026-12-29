@@ -1,6 +1,6 @@
 # 共享 ACP 入口的接纳与结算
 
-以下用例依据[共享 ACP 入口决策](../../../decisions/node/agent-runtime/20261229-bound-shared-acp-ingress.md)。小容量夹具验证失败语义，默认容量另用正常负载验收。下列函数名对应 Desktop 工作区的代表性测试，可在各 crate 内按名称定位。
+以下用例依据[共享 ACP 入口决策](../../../decisions/node/agent-runtime/20261229-bound-shared-acp-ingress.md)。小容量夹具验证失败语义，默认容量另用正常负载验收。下列函数名对应 Desktop `089e07ae`的代表性测试，可在各 crate 内按名称定位。
 
 ## Accepted Updates Form One Ordered Prefix
 
@@ -11,7 +11,7 @@
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
 | Partial | 已知扩展计额、未知扩展零占用，跨越旧 FIFO 容量后仍不二次拒绝。`routes_subagent_update_extensions_in_wire_order_through_process_generation`、`running_owner_drains_a_burst_larger_than_its_queue`。仍缺未知扩展额度断言 |
-| Partial | 实时、历史和重载逐条同序，活动轮次仅一次失败，无活动轮次只转为 Stopped。`reader_seal_preserves_live_disk_replay_and_neighbor`、`a_session_that_overflows_while_idle_reads_as_none`。空闲路径未直接断言持久化状态 |
+| Partial | 实时、历史和重载逐条同序，活动轮次仅一次失败，无活动轮次只转为 Stopped。`reader_seal_preserves_live_disk_replay_and_neighbor`。仍缺通过入口封口验证空闲会话持久化状态的断言 |
 | Covered | 登记预留后、路由发布前达到封口条件，移交已接纳的前缀且只发一次失败。`seal_during_publication_preserves_setup_prefix_and_terminal` |
 
 ## Control Frames Respect The Seal
@@ -22,7 +22,7 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Partial | 满而未封时控制仍可接纳，封后响应只清账，权限回 Cancelled。`old_credit_and_disconnect_cannot_cross_a_seal`、`unread_permissions_return_capacity_and_cancel_only_their_own_id`。仍缺满额时同时注入两类控制的组合 |
+| Partial | 满而未封时控制仍可接纳，封后响应只清账，权限回 Cancelled。`unread_permissions_return_capacity_and_cancel_only_their_own_id`。仍缺满额时同时注入两类控制的组合 |
 | Partial | 响应条数不足时不发送，单响应及聚合字节超额各使关联请求失败，轮次响应超额还须封口。`response_slots_are_bounded_and_reusable`、`oversized_prompt_preserves_neighbors_and_fifo`。未逐项验证传输层未发送 |
 | Partial | 单会话权限条数或字节超额时回 Cancelled 并封口，仅全代不足时只取消本次请求。`permission_bytes_last_until_settlement`、`replaced_permissions_share_the_generation_ceiling`。未逐项验证单会话超额后的线上回复 |
 
@@ -41,12 +41,13 @@
 
 - 风险在于长期使用耗尽登记，或回收活动轮次。依据 D2 和 D4。
 - 前置状态为同代登记已满，最早登记仍有活动轮次。触发第 129 个对话，延迟空闲会话的关闭答复，再读取其历史并发送。
-- 必须保护进行中的轮次，允许本地历史读取和相邻会话继续。禁止删除历史、在关闭结算前重新附着，以及因无效登记回收邻居。
+- 必须保护进行中的轮次。关闭期间先读取本地历史再向邻居发送，两者都应在请求重新附着前完成。禁止删除历史、在关闭结算前重新附着，以及因无效登记回收邻居。
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Covered | 只回收合格的最久空闲登记，没有候选或 ID 重复时拒绝。`full_registry_parks_only_the_oldest_empty_idle_route` |
-| Covered | 旧关闭答复未到时，进行中的轮次、本地读取和相邻发送可完成。重新附着排在关闭结算后。`a_parked_conversation_reattaches_on_next_prompt` |
+| Partial | 只回收合格的最久空闲登记。`full_registry_parks_only_the_oldest_empty_idle_route` 验证空闲顺序、跳过积压、无候选及重复 ID 的拒绝，未单独断言未结请求与进行中轮次各自阻止回收。 |
+| Covered | 扣住关闭答复，先读取本地历史，结束在途轮次并向邻居发送，三者完成后再请求重新附着。附着排在关闭结算后。`a_parked_conversation_reattaches_on_next_prompt` |
+| Missing | 先请求重新附着或先广播 MCP 变更时，本地历史与相邻请求的及时受理尚无保证。 |
 | Missing | 释放空闲登记后仍能完整读取原有本地历史。现有测试只确认读取成功，未比对历史内容。 |
 
 ## Establishment Retains Ownership Until Settlement
@@ -93,7 +94,7 @@
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
 | Partial | actor 取帧时归还，副本独立计额，每轮结束条数和字节回零且可再次用满。`sealed_lane_keeps_prefix_and_releases_once`、`queued_response_retains_its_wire_credit`。未逐池验证副本及再次用满 |
-| Partial | 跨代延迟释放只改变原代账目，读泵最多保留一帧未计额。`old_credit_and_disconnect_cannot_cross_a_seal`。覆盖旧凭据隔离，未直接测量跨代计数和未计额帧峰值 |
+| Missing | 跨代延迟释放只改变原代账目，读泵最多保留一帧未计额。缺少跨代计数和未计额帧峰值的直接断言 |
 
 ## Supported Traffic Completes Without Sealing
 
@@ -103,5 +104,5 @@
 
 | 证据状态 | 验证义务与证据 |
 | --- | --- |
-| Partial | 默认额度下记录每会话及全代峰值、驻留时长与私有内存趋势，逐条核对实时、落盘、重载及一次正常终态。[三代并发与万条回放](https://github.com/ora-space/circus/issues/2668#issuecomment-8172502871) 验证了试验版本的有序交付、终态、内存与部分队列峰值，未在最终版本逐路复核驻留时长 |
-| Partial | 两种 session/load 回放都保留原会话，无因超额导致的重建或停止。`session_load_isolates_subagent_replay_from_live_updates`、`options_an_mcp_refresh_answers_with_are_taken`。未在自动化中以长历史同时覆盖两种回放 |
+| Partial | 默认额度下记录每会话及全代峰值、驻留时长与私有内存趋势，逐条核对实时、落盘、重载及一次正常终态。`running_owner_drains_a_burst_larger_than_its_queue` 仅验证默认额度下单路 512 条有序更新和正常终态。缺少多路、落盘与重载、驻留时长和内存趋势的组合自动化证据 |
+| Partial | 两种 session/load 回放都保留原会话，无因超额导致的重建或停止。`session_load_isolates_subagent_replay_from_live_updates`。未直接验证 MCP 刷新时长历史回放经过入口预算 |
