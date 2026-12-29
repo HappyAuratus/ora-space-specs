@@ -34,7 +34,7 @@
   | --- | --- | --- |
   | 六种状态的优先级及卡片和详情一致性 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` 的 `restores a recorded pack on reopening settings and offers reinstall from its detail page` 与 `tops up a pack from its %s using install and clears the update after refresh (market failure: %s)` 覆盖已安装与更新入口，未逐项验证所有状态组合 | Partial |
   | 完整 ID 匹配但来源不符时仍可安装 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` 的 `ignores a pack record from another source` | Covered |
-  | 失败压过缓存，重试恢复且不触发安装 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` 的 `does not offer a fresh download when pack refresh fails after installation` 和 `retries the pack query after a journal failure without installing` | Covered |
+  | 失败压过缓存，重试恢复且不触发安装 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` 的 `does not offer a fresh download when pack refresh fails after installation` 和 `retries the pack query after a journal failure without installing`，未直接断言重试前后的安装调用次数 | Partial |
   | 来源关闭时仍可重试读取集合包列表 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` 的 `retries the journal without a marketplace card when its source is disabled` | Covered |
   | 独立升级不报警，空日志可重装 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` 的 `keeps independently upgraded members installed without asking for repair` 和 `allows repair of a pack with an empty journal` | Covered |
 - **决策依据**：[安装状态与补齐决策](../../../../decisions/desktop/plugin/extension-pack/20261229-pack-install-status-and-additions.md) D1、不变量 1、2、4。
@@ -53,7 +53,7 @@
   | 整包预检拒绝、平台不适用及仅历史缺失不提示 | `crates/backend/src/plugin/operations/install_tests/pack_additions.rs` 的 `missing_journaled_member_is_repair_only` 覆盖历史缺失，尚缺整包及平台预检拒绝时市场不提示的直接断言 | Partial |
   | 独立安装不误报且保留版本 | `crates/backend/src/plugin/operations/install_tests/pack_additions.rs` 的 `additions_skip_existing_members_and_preserve_versions` | Covered |
   | 两个入口补齐后提示消失，重启保持结果 | `packages/app-shell/src/features/settings/plugins-settings.test.tsx` 的 `tops up a pack from its %s using install and clears the update after refresh (market failure: %s)` 与 `crates/backend/src/plugin/operations/install_tests/pack_additions.rs` 的 `additions_follow_agent_preflight_and_survive_restart` | Covered |
-  | 读取缓存不新建源绑定 | `crates/backend/src/marketplace_sources.rs` 的 `cached_source_only_reads_existing_bindings` | Covered |
+  | 读取缓存不新建源绑定 | `crates/backend/src/marketplace_sources.rs` 的 `cached_source_only_reads_existing_bindings` 验证底层查询不创建绑定，尚缺市场缓存列表入口断言 | Partial |
 - **决策依据**：[安装状态与补齐决策](../../../../decisions/desktop/plugin/extension-pack/20261229-pack-install-status-and-additions.md) D2、D3、不变量 2–4。
 
 ## Pack install feedback reports members, skips, failures and rollback diagnostics
