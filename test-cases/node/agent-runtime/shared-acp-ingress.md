@@ -50,7 +50,7 @@
 | Partial | 只回收合格的最久空闲登记。`full_registry_parks_only_the_oldest_empty_idle_route` 验证空闲顺序、跳过积压、无候选及重复 ID 的拒绝，未单独断言未结请求与进行中轮次各自阻止回收。 |
 | Covered | 扣住关闭答复，先读取本地历史，结束在途轮次并向邻居发送，三者完成后再请求重新附着。附着排在关闭结算后。`a_parked_conversation_reattaches_on_next_prompt` |
 | Covered | 先广播 MCP 变更，再读取历史并向邻居发送。旧关闭答复前两者都完成，保留提供方身份的宿主（如启用会话生命周期管理的 Node）合并多次变更，答复后无需新发送即可按最新版本重新附着。`parked_close_broadcast_then_history` |
-| Missing | 不保留提供方身份的宿主（包括 Desktop）在旧关闭结算后不因广播自动附着，下一次发送才按最新 MCP 版本附着。缺少该宿主策略下的回收测试。 |
+| Covered | 不保留提供方身份的宿主在旧关闭结算后不因广播自动附着，下一次发送才按最新 MCP 版本附着。[Desktop `058a72b0` 的 `parked_close_desktop_loads_latest_mcp_on_next_send`](https://github.com/ora-space/desktop/blob/058a72b08ec72f010a665fa063c97ce46e479cfa/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L885-L978) 使用该策略的夹具，覆盖关闭答复与超时、最新变更已广播与尚未广播，核对每帧 `session/load` 的配置和发送时生效的版本。[Desktop 宿主](https://github.com/ora-space/desktop/blob/058a72b08ec72f010a665fa063c97ce46e479cfa/crates/backend/src/agent_runtime.rs#L328-L389) 采用[默认策略](https://github.com/ora-space/desktop/blob/058a72b08ec72f010a665fa063c97ce46e479cfa/crates/agent-runtime/src/host.rs#L199-L201) 由源码核对确认。 |
 | Covered | 先为被回收会话请求重新附着。该发送等待旧关闭，邻居发送和本地历史读取在答复前完成。`parked_close_direct_prompt` |
 | Covered | 先广播（保留提供方身份的宿主）或先请求重新附着时，邻居发送和本地历史读取在旧关闭未结算时完成。旧关闭始终无答复时，超时后仍能重新附着并发送。`parked_close_timeout` |
 | Missing | 旧关闭无答复时按 5 秒截止点结算。`parked_close_timeout` 推进时钟后仍允许额外等待，缺少截止点前后的直接断言。 |
