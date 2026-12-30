@@ -2,7 +2,7 @@
 
 本文件用例依据
 [Host 持有 MCP 运行健康决策](../../../../../../decisions/desktop/core/agent/session/mcp/20260916-mcp-health-probing.md)
-与[首次超时重试决策](../../../../../../decisions/desktop/core/agent/session/mcp/20261230-host-probe-timeout-retry.md)（`approved`）登记。
+与[首次超时重试决策](../../../../../../decisions/desktop/core/agent/session/mcp/20261230-host-probe-timeout-retry.md)（`implemented`）登记。
 原健康决策（`implemented`）已按 1a（传输、状态、错误码）与 1b（触发、查询、
 事件、卡片、横幅、配对日志）落地；下表证据于落地时回填，测试按「生产接口」而非内部实现选择。
 标为 `Partial` 的项和覆盖缺口说明见对应单元格。
@@ -137,17 +137,20 @@ Host 为该 Session 执行 `session/new` 或 `session/load`。
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
 | stdio/HTTP 成功与失败矩阵（spawn 失败、提前退出、握手失败、超时、`tools/list` 失败、401、5xx、非 MCP 响应）有组件级证据 | `ora-utils` `mcp::tests::stdio_probe_succeeds_for_well_behaved_server`、`stdio_probe_maps_missing_binary_to_spawn_failed`、`stdio_probe_maps_early_exit_to_exited_prematurely`、`stdio_probe_maps_wrong_id_answer_to_handshake_failed`、`stdio_probe_maps_tools_list_error_to_tools_unavailable`、`stdio_probe_maps_hang_to_timeout_and_reaps_promptly`、`http_probe_succeeds_for_json_responses`、`http_probe_accepts_sse_framed_responses`、`http_probe_maps_unauthorized`、`http_probe_maps_forbidden_to_unauthorized`、`http_probe_maps_server_error`、`http_probe_maps_non_mcp_body_to_handshake_failed`、`http_probe_maps_tools_list_error_to_tools_unavailable`、`http_probe_maps_unreachable`、`http_probe_maps_silent_peer_to_timeout` | `Covered` |
-| 每次 15 秒、仅首次连接或握手超时可重试；清理超时仍健康，401 不重试 | 需直接核对连接数、阶段与最终状态 | `Missing` |
-| 首次回收后再启动，恢复前不发布失败，连续超时回收两个直接进程，首次日志脱敏且最终耗时包含两次 | 需真实进程和日志证据 | `Missing` |
-| 旧身份失效或同身份重装后不再重试、不发布、不能覆盖替代任务 | 需受控失效、请求计数和事件证据 | `Missing` |
-| 同一身份并发触发共享整个任务及最终结果 | `session_setup::mcp::health::tests::concurrent_triggers_share_one_probe`（原单次握手已有并发证据，仍缺共享重试证据）、`session_setup::mcp::health::tests::session_observation_reuses_a_matching_identity` | `Partial` |
+| 默认单次握手期限为 15 秒 | [默认值断言](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/utils/src/mcp/protocol.rs#L287)检查两倍默认值为 30 秒，不约束强制回收时间 | `Covered` |
+| HTTP 握手与清理超时分类不同，401 不重试 | [传输测试](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/utils/src/mcp/tests/bounds.rs#L123)分别阻塞 `tools/list` 和 `DELETE`，断言请求数、末次方法与超时或成功结果。[401 测试](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/backend/src/session_setup/mcp/health/tests.rs#L850)断言认证失败且无第二次连接 | `Covered` |
+| 连接超时或握手超时只重试一次，其他失败不重试 | [静默 HTTP 对端](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/backend/src/session_setup/mcp/health/tests.rs#L405)收到两次连接，401 有反例。未单独触发 5 秒连接期限，未逐类统计协议错误、启动失败和 5xx 的尝试数，也未直接断言 250 毫秒清理期限 | `Partial` |
+| 首次超时后第二次恢复，连续超时回收两次尝试 | [真实进程恢复](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/backend/src/plugin/operations/health_tests.rs#L1234)在第二次握手前查询仍为未检测，放行后健康。[连续超时](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/backend/src/plugin/operations/health_tests.rs#L1272)核对两个 PID、控制连接关闭及最终超时。未直接证明第二次启动前首次进程已退出、本地 HTTP 连接已关闭，或回收失败时禁止重试 | `Partial` |
+| 首次超时日志脱敏，最终耗时覆盖两次 | [连续超时](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/backend/src/plugin/operations/health_tests.rs#L1272)断言一条重试日志。[会话日志](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/backend/src/session_setup/mcp/health/tests.rs#L1069)检查敏感 HTTP 值缺席及耗时字段存在。未直接核对首次超时 stderr 回显秘密的脱敏或两次累计耗时数值 | `Partial` |
+| 原身份失效后不重试、不发布、不覆盖替代任务 | [同身份替换](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/backend/src/session_setup/mcp/health/tests.rs#L803)在首次连接后失效并重新认领，核对旧调用未检测、缓存、总连接数与事件数。未直接覆盖失效后原握手成功写回、排队期间换密钥、真实卸载重装或前端迟到响应 | `Partial` |
+| 同一身份的并发手动重测共享重试和最终结果 | [并发重测](https://github.com/ora-space/desktop/blob/e1535969bf5f6f8b59e72a9409a3da8adef511c2/crates/backend/src/session_setup/mcp/health/tests.rs#L405)两位调用者得到相同超时结果，静默服务总共只接受两次连接 | `Covered` |
 | 安装、保存、会话建立不被探测阻塞；「重新检测」等待 single-flight 后查询到新结果 | `plugin::operations::health_tests::importing_a_slow_http_member_does_not_wait_for_the_probe`（安装立即返回，卡片仍为 `Unknown(not_probed)`）、`plugin::operations::health_tests::incomplete_settings_are_not_probed_until_a_complete_save`（保存共用同一异步触发实现）、`plugin::operations::health_tests::save_probes_exactly_once_without_automatic_retry`（保存后握手成功只启动一次 server）、`session_setup::mcp::health::tests::session_observation_reuses_a_matching_identity`（会话补探测 fire-and-forget）、`packages/app-shell` `features/settings/mcp-health-row.test.tsx`（重新检测等待并呈现新结果） | `Covered` |
 | stdio 握手或超时后探测进程被确认回收 | `ora-utils` `mcp::tests::stdio_probe_waits_for_child_exit_after_a_handshake`（成功路径只有在子进程退出后才返回）、`mcp::tests::stdio_probe_maps_hang_to_timeout_and_reaps_promptly`（超时路径 kill + wait 有界）、`plugin::operations::health_tests::held_stdio_probe_timeout_reports_phase_and_reclaims_child`（真实安装探测在 `initialize` 阶段等待至探测超时，卡片返回 `mcp_probe_timeout`，子进程控制连接关闭，operator 日志记录 `initialize`、`timeout` 和 `killed_by_host=true`） | `Covered` |
-| 活跃运行时的探测在单个触发取消后仍完成并缓存同一次结果 | `session_setup::mcp::health::tests::cancelled_trigger_still_settles_on_live_runtime`（触发 future 取消后原 driver 结算且 loopback peer 仅收到一次连接） | `Covered` |
+| 活跃运行时的探测在单个触发取消后仍完成并缓存同一次结果 | `session_setup::mcp::health::tests::cancelled_trigger_still_settles_on_live_runtime`（触发 future 取消后原 driver 结算且 loopback peer 共收到两次连接，含一次超时重试） | `Covered` |
 | 运行时关闭时未完成的探测释放资源 | `plugin::operations::health_tests::runtime_shutdown_closes_inflight_stdio_probe`（保留 Host，直接确认等待 `initialize` 的 stdio 子进程控制连接关闭）、`session_setup::mcp::health::tests::shutting_down_runtime_releases_unfinished_probe`（未完成的探测不再持有 Store）。尚无直接断言确认关停时旧 HTTP 连接已关闭 | `Partial` |
 | 运行时关闭后同一未结算身份可重新探测并缓存新结果 | `session_setup::mcp::health::tests::surviving_store_reprobes_same_identity_after_runtime_shutdown`（同一 Store、相同身份在新 runtime 建立第二次真实 HTTP 连接并缓存新 401 分类） | `Covered` |
 
-关闭、取消、重新探测及受控握手超时的新增直接证据固定在 [Desktop 主线 `92344056e`](https://github.com/ora-space/desktop/commit/92344056e14b9b44f326b023d88544eb7d4646de)，见 [插件生产入口测试](https://github.com/ora-space/desktop/blob/92344056e14b9b44f326b023d88544eb7d4646de/crates/backend/src/plugin/operations/health_tests.rs) 与 [状态所有权测试](https://github.com/ora-space/desktop/blob/92344056e14b9b44f326b023d88544eb7d4646de/crates/backend/src/session_setup/mcp/health/tests.rs)。
+首次重试策略生效前的关闭、取消、重新探测及受控握手超时历史证据固定在 [Desktop 主线 `92344056e`](https://github.com/ora-space/desktop/commit/92344056e14b9b44f326b023d88544eb7d4646de)，见 [插件生产入口测试](https://github.com/ora-space/desktop/blob/92344056e14b9b44f326b023d88544eb7d4646de/crates/backend/src/plugin/operations/health_tests.rs) 与 [状态所有权测试](https://github.com/ora-space/desktop/blob/92344056e14b9b44f326b023d88544eb7d4646de/crates/backend/src/session_setup/mcp/health/tests.rs)。
 
 ### 决策依据
 
