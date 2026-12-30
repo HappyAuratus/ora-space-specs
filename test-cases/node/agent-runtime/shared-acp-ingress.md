@@ -62,7 +62,7 @@
 ## MCP Refresh Before Prompt Admission
 
 - 已附着的空闲会话收到发送请求，加载期间目标配置再次变化。广播可能滞后，按过期通知刷新可能重复加载或用旧配置发送。
-- 依据[会话 MCP 刷新与宿主健康](../../../decisions/node/agent-runtime/20261116-session-mcp-refresh-and-host-health.md) D4，Desktop 每次刷新成功后须复核当前目标。目标稳定后才可按该配置发送，刷新失败禁止沿用旧配置。
+- 依据 [Desktop MCP 根决策](../../../decisions/desktop/core/agent/session/mcp/0-acp-session-setup-delivery.md) D3，Desktop 每次刷新成功后须复核当前目标。目标稳定后才可按该配置发送，刷新失败禁止沿用旧配置。保留提供方身份的宿主如何执行最终准入检查，见[会话 MCP 刷新与宿主健康](../../../decisions/node/agent-runtime/20261116-session-mcp-refresh-and-host-health.md) D4。
 - 以下测试使用宿主策略夹具，无需回收登记。[连续加载断言](https://github.com/ora-space/desktop/blob/38ce03fba12adc1cacfb8a15dea2fd113f82fcb5/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L1124-L1185)逐帧检查连续加载的配置和发送前的生效版本。
 
 | 证据状态 | 验证义务与证据 |
