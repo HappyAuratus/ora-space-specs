@@ -87,3 +87,5 @@ namespace 相关的身份、绑定与去重规则以来源派生 Namespace 决�
 - [Skills of Different Plugins Never Share a Source Line](contained-item-source-presentation.md#skills-of-different-plugins-never-share-a-source-line)
 - [Cut-Off Names and Sources Remain Readable in Full](contained-item-source-presentation.md#cut-off-names-and-sources-remain-readable-in-full)
 - [Pack Attribution Follows the Ownership Journal and Survives Delisting](contained-item-source-presentation.md#pack-attribution-follows-the-ownership-journal-and-survives-delisting)
+
+[按市场源默认安装插件](source-default-installs.md)覆盖来源授权、主动卸载记忆和下载期间的并发保护。
