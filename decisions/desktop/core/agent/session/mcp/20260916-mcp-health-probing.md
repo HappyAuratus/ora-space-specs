@@ -4,6 +4,8 @@ status: implemented
 
 # Host 持有 MCP 运行健康：一次性握手探测，失败不改变投递语义
 
+> 历史决策：[Desktop Host MCP 首次探测超时后重试一次](./20261230-host-probe-timeout-retry.md)（approved）修改 D2 超时、D6 自动重试和对应成本与风险条款。其余约束继续有效。
+
 Ora 在安装完成、配置保存成功、会话建立三个时机，以 MCP 客户端身份对配置完整的已安装 MCP 执行一次
 有界握手（`initialize` 与 `tools/list`），把「Server 运行健康」建立为 Host 自己持有的第三类事实，
 并通过插件卡片独立状态行、会话内非阻塞横幅、secret-free 查询与 AppEvent 呈现给用户。会话横幅只

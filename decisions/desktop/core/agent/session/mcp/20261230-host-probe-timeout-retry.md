@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: approved
 ---
 
 # Desktop Host MCP 首次探测超时后重试一次
@@ -17,7 +17,7 @@ Desktop Host 的安装、保存、会话补探测与手动重测均采用单次 
 | 同上 D6 成本依据 | 修改 | 接受偶发卡死时再启动一次或多一次可能计费的握手，换取恢复机会。 |
 | 同上风险中的握手副作用与 HTTP 凭据外发 | 修改 | 两处「无自动重试」改为每任务最多两次尝试。目的地不变，不调用工具，见 D3。 |
 | 同上 D1、D3、D4、D5 及其余不变量 | 继承，不变 | 保留原有身份、配置与健康分离、错误码、脱敏、缓存及事件约束。 |
-| [Node 会话 MCP](../../../../../node/agent-runtime/20261116-session-mcp-refresh-and-host-health.md) D7 | 继承，不变 | Node 仍为握手最多 8 秒、总计 10 秒，不引入自动重试。 |
+| [Node 会话 MCP](../../../../../node/agent-runtime/20261116-session-mcp-refresh-and-host-health.md) D7、D8 | 继承，不变 | Node 仍为握手最多 8 秒、总计 10 秒，不引入自动重试。 |
 
 ## D1 期限与错误分类
 

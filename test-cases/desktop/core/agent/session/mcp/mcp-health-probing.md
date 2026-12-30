@@ -2,7 +2,8 @@
 
 本文件用例依据
 [Host 持有 MCP 运行健康决策](../../../../../../decisions/desktop/core/agent/session/mcp/20260916-mcp-health-probing.md)
-登记。该 ADR 已评审通过（`approved`），实现已按 1a（传输、状态、错误码）与 1b（触发、查询、
+与[首次超时重试决策](../../../../../../decisions/desktop/core/agent/session/mcp/20261230-host-probe-timeout-retry.md)（`approved`）登记。
+原健康决策（`implemented`）已按 1a（传输、状态、错误码）与 1b（触发、查询、
 事件、卡片、横幅、配对日志）落地；下表证据于落地时回填，测试按「生产接口」而非内部实现选择。
 标为 `Partial` 的项和覆盖缺口说明见对应单元格。
 
@@ -114,29 +115,34 @@ Host 为该 Session 执行 `session/new` 或 `session/load`。
 
 ### 必须成立
 
-- 探测只执行 `initialize` 与 `tools/list`，受硬超时约束，超时上限明显短于 session setup 的
-  30 秒预算。
-- 同一健康身份的并发触发共享一次探测。活跃运行时中单个触发取消后，探测仍由原运行时完成并缓存结果。
-- 安装、保存与会话建立不因等待探测而阻塞；「重新检测」可以等待同一次 single-flight 结束。
-- stdio 探测关闭 stdin 并在超时边界内确认进程回收；超时返回 `mcp_probe_timeout`。运行时关闭时，未完成的探测及其进程资源必须释放，之后同一未结算身份可在活跃运行时重新探测。
-- 配置保存成功只触发一次探测，不自动重试；再次探测只来自手动「重新检测」与会话建立时对
-  `Unknown` 的补探测。
+- 只进行连接、`initialize`、初始化通知和 `tools/list`。单次握手默认 15 秒，HTTP 连接至多 5 秒。
+  仅首次连接或握手超时允许再试一次。强制回收和诊断另计，两次约 30 秒并非硬性返回上限。
+- 同一身份共享整个任务。手动重测与自动触发规则相同。安装、保存、会话建立不等待探测。
+  会话逐项补探测可排队。等待时保留上次结果并提示检测中，关闭横幅或单个调用者离开不取消共享任务。
+- 重试前确认直接子进程退出或本地连接关闭，不能确认则不再启动。握手成功后的 HTTP `DELETE` 超时
+  不影响健康。运行时关闭时释放未完成任务的资源，仍有效的身份可在新运行时重新探测。
+- 换密钥、重置、更新、卸载后旧任务不得再发起请求或发布结果，重装相同版本亦然。
+  首次超时只进脱敏日志。仅最终结果进入缓存与界面，耗时覆盖全部尝试，连续超时返回 `mcp_probe_timeout`。
 
 ### 禁止结果
 
 - 探测阻塞触发路径，或在时间上冒充 setup。
 - 同一健康身份并发重复 spawn 或重复外发 HTTP。
-- 探测后残留僵尸进程。
+- 未回收直接子进程就重试，因清理超时重复握手，或对认证、协议、启动错误重试。
+- 失效后再次使用旧凭据、覆盖替代任务，或把首次超时当作最终失败发布。
 - 引入 TTL 或后台周期复检。
 
 ### 验证义务与证据
 
 | 验证义务 | 代表性证据测试 | 状态 |
 | --- | --- | --- |
-| stdio/HTTP 成功与失败矩阵（spawn 失败、提前退出、握手失败、超时、`tools/list` 失败、401、5xx、非 MCP 响应）有组件级证据 | `ora-utils` `mcp::tests::stdio_probe_succeeds_for_well_behaved_server`、`stdio_probe_maps_missing_binary_to_spawn_failed`、`stdio_probe_maps_early_exit_to_exited_prematurely`、`stdio_probe_maps_wrong_id_answer_to_handshake_failed`、`stdio_probe_maps_tools_list_error_to_tools_unavailable`、`stdio_probe_maps_hang_to_timeout_and_reaps_promptly`、`http_probe_succeeds_for_json_responses`、`http_probe_accepts_sse_framed_responses`、`http_probe_maps_unauthorized`、`http_probe_maps_forbidden_to_unauthorized`、`http_probe_maps_server_error`、`http_probe_maps_non_mcp_body_to_handshake_failed`、`http_probe_maps_tools_list_error_to_tools_unavailable`、`http_probe_maps_unreachable`、`http_probe_maps_silent_peer_to_timeout`，以及 `mcp::protocol::tests::default_probe_timeout_stays_well_below_a_session_setup_budget`（硬超时上界）等 `mcp::protocol::tests::*` | `Covered` |
-| 同一身份并发触发只执行一次探测且结果共享 | `session_setup::mcp::health::tests::concurrent_triggers_share_one_probe`（并发两次触发只产生一次连接）、`session_setup::mcp::health::tests::session_observation_reuses_a_matching_identity` | `Covered` |
-| 安装、保存、会话建立不被探测阻塞；「重新检测」等待 single-flight 后查询到新结果 | `plugin::operations::health_tests::importing_a_slow_http_member_does_not_wait_for_the_probe`（安装立即返回，卡片仍为 `Unknown(not_probed)`）、`plugin::operations::health_tests::incomplete_settings_are_not_probed_until_a_complete_save`（保存共用同一异步触发实现）、`plugin::operations::health_tests::save_probes_exactly_once_without_automatic_retry`（保存只启动一次 server、不自动重试）、`session_setup::mcp::health::tests::session_observation_reuses_a_matching_identity`（会话补探测 fire-and-forget）、`packages/app-shell` `features/settings/mcp-health-row.test.tsx`（重新检测等待并呈现新结果） | `Covered` |
-| stdio 握手或超时后探测进程被确认回收 | `ora-utils` `mcp::tests::stdio_probe_waits_for_child_exit_after_a_handshake`（成功路径只有在子进程退出后才返回）、`mcp::tests::stdio_probe_maps_hang_to_timeout_and_reaps_promptly`（超时路径 kill + wait 有界）、`plugin::operations::health_tests::held_stdio_probe_timeout_reports_phase_and_reclaims_child`（真实安装探测在 `initialize` 阶段等待至默认探测超时，卡片返回 `mcp_probe_timeout`，子进程控制连接关闭，operator 日志记录 `initialize`、`timeout` 和 `killed_by_host=true`） | `Covered` |
+| stdio/HTTP 成功与失败矩阵（spawn 失败、提前退出、握手失败、超时、`tools/list` 失败、401、5xx、非 MCP 响应）有组件级证据 | `ora-utils` `mcp::tests::stdio_probe_succeeds_for_well_behaved_server`、`stdio_probe_maps_missing_binary_to_spawn_failed`、`stdio_probe_maps_early_exit_to_exited_prematurely`、`stdio_probe_maps_wrong_id_answer_to_handshake_failed`、`stdio_probe_maps_tools_list_error_to_tools_unavailable`、`stdio_probe_maps_hang_to_timeout_and_reaps_promptly`、`http_probe_succeeds_for_json_responses`、`http_probe_accepts_sse_framed_responses`、`http_probe_maps_unauthorized`、`http_probe_maps_forbidden_to_unauthorized`、`http_probe_maps_server_error`、`http_probe_maps_non_mcp_body_to_handshake_failed`、`http_probe_maps_tools_list_error_to_tools_unavailable`、`http_probe_maps_unreachable`、`http_probe_maps_silent_peer_to_timeout` | `Covered` |
+| 每次 15 秒、仅首次连接或握手超时可重试；清理超时仍健康，401 不重试 | 需直接核对连接数、阶段与最终状态 | `Missing` |
+| 首次回收后再启动，恢复前不发布失败，连续超时回收两个直接进程，首次日志脱敏且最终耗时包含两次 | 需真实进程和日志证据 | `Missing` |
+| 旧身份失效或同身份重装后不再重试、不发布、不能覆盖替代任务 | 需受控失效、请求计数和事件证据 | `Missing` |
+| 同一身份并发触发共享整个任务及最终结果 | `session_setup::mcp::health::tests::concurrent_triggers_share_one_probe`（原单次握手已有并发证据，仍缺共享重试证据）、`session_setup::mcp::health::tests::session_observation_reuses_a_matching_identity` | `Partial` |
+| 安装、保存、会话建立不被探测阻塞；「重新检测」等待 single-flight 后查询到新结果 | `plugin::operations::health_tests::importing_a_slow_http_member_does_not_wait_for_the_probe`（安装立即返回，卡片仍为 `Unknown(not_probed)`）、`plugin::operations::health_tests::incomplete_settings_are_not_probed_until_a_complete_save`（保存共用同一异步触发实现）、`plugin::operations::health_tests::save_probes_exactly_once_without_automatic_retry`（保存后握手成功只启动一次 server）、`session_setup::mcp::health::tests::session_observation_reuses_a_matching_identity`（会话补探测 fire-and-forget）、`packages/app-shell` `features/settings/mcp-health-row.test.tsx`（重新检测等待并呈现新结果） | `Covered` |
+| stdio 握手或超时后探测进程被确认回收 | `ora-utils` `mcp::tests::stdio_probe_waits_for_child_exit_after_a_handshake`（成功路径只有在子进程退出后才返回）、`mcp::tests::stdio_probe_maps_hang_to_timeout_and_reaps_promptly`（超时路径 kill + wait 有界）、`plugin::operations::health_tests::held_stdio_probe_timeout_reports_phase_and_reclaims_child`（真实安装探测在 `initialize` 阶段等待至探测超时，卡片返回 `mcp_probe_timeout`，子进程控制连接关闭，operator 日志记录 `initialize`、`timeout` 和 `killed_by_host=true`） | `Covered` |
 | 活跃运行时的探测在单个触发取消后仍完成并缓存同一次结果 | `session_setup::mcp::health::tests::cancelled_trigger_still_settles_on_live_runtime`（触发 future 取消后原 driver 结算且 loopback peer 仅收到一次连接） | `Covered` |
 | 运行时关闭时未完成的探测释放资源 | `plugin::operations::health_tests::runtime_shutdown_closes_inflight_stdio_probe`（保留 Host，直接确认等待 `initialize` 的 stdio 子进程控制连接关闭）、`session_setup::mcp::health::tests::shutting_down_runtime_releases_unfinished_probe`（未完成的探测不再持有 Store）。尚无直接断言确认关停时旧 HTTP 连接已关闭 | `Partial` |
 | 运行时关闭后同一未结算身份可重新探测并缓存新结果 | `session_setup::mcp::health::tests::surviving_store_reprobes_same_identity_after_runtime_shutdown`（同一 Store、相同身份在新 runtime 建立第二次真实 HTTP 连接并缓存新 401 分类） | `Covered` |
@@ -145,7 +151,8 @@ Host 为该 Session 执行 `session/new` 或 `session/load`。
 
 ### 决策依据
 
-- Host 侧 MCP 健康探测决策 D1、D2、D6：异步触发、有界握手、single-flight、无自动重试。
+- Host 侧 MCP 健康探测决策 D1、D2、D6：异步触发、有界握手、single-flight。
+- [首次超时重试决策](../../../../../../decisions/desktop/core/agent/session/mcp/20261230-host-probe-timeout-retry.md) D1–D3 覆盖原握手期限、重试与回收规则。
 - 该决策不变量 5、8。
 
 ## Probe Surfaces Must Stay Secret-Free
