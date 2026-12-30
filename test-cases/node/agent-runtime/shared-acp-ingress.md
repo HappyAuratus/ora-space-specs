@@ -50,7 +50,7 @@
 | Partial | 只回收合格的最久空闲登记。`full_registry_parks_only_the_oldest_empty_idle_route` 验证空闲顺序、跳过积压、无候选及重复 ID 的拒绝，未单独断言未结请求与进行中轮次各自阻止回收。 |
 | Covered | 扣住关闭答复，先读取本地历史，结束在途轮次并向邻居发送，三者完成后再请求重新附着。附着排在关闭结算后。`a_parked_conversation_reattaches_on_next_prompt` |
 | Covered | 先广播 MCP 变更，再读取历史并向邻居发送。旧关闭答复前两者都完成，保留提供方身份的宿主（如启用会话生命周期管理的 Node）合并多次变更，答复后无需新发送即可按最新版本重新附着。`parked_close_broadcast_then_history` |
-| Covered | 不保留提供方身份的宿主在旧关闭结算后不因广播自动附着，下一次发送才按最新 MCP 版本附着。[Desktop `62bbc80c` 的 `parked_close_desktop_loads_latest_mcp_on_next_send`](https://github.com/ora-space/desktop/blob/62bbc80c3b784caeb3421402078353dc84cdb7cb/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L885-L1022) 使用该策略的夹具，覆盖关闭答复与超时。最新版本已广播或尚未广播时均只加载一次。首次加载期间目标再变一次且尚未广播时，先加载新版本再发送。逐帧核对 `session/load` 的配置和发送时生效的版本。[Desktop 宿主](https://github.com/ora-space/desktop/blob/62bbc80c3b784caeb3421402078353dc84cdb7cb/crates/backend/src/agent_runtime.rs#L328-L389) 采用[默认策略](https://github.com/ora-space/desktop/blob/62bbc80c3b784caeb3421402078353dc84cdb7cb/crates/agent-runtime/src/host.rs#L199-L201) 由源码核对确认。 |
+| Covered | 不保留提供方身份的宿主在旧关闭结算后不因广播自动附着，下一次发送才按最新 MCP 版本附着。[Desktop `38ce03fb` 的 `parked_close_desktop_loads_latest_mcp_on_next_send`](https://github.com/ora-space/desktop/blob/38ce03fba12adc1cacfb8a15dea2fd113f82fcb5/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L885-L1185) 使用该策略的夹具，覆盖关闭答复与超时。加载期间目标不变时，无论是否已广播，均只加载一次。首次恢复和第二次加载期间目标各变化一次且均未广播时，依次加载 3、4、5，版本 5 生效后才发送。逐帧核对 `session/load` 的配置和发送时生效的版本。[Desktop 宿主](https://github.com/ora-space/desktop/blob/62bbc80c3b784caeb3421402078353dc84cdb7cb/crates/backend/src/agent_runtime.rs#L328-L389) 采用[默认策略](https://github.com/ora-space/desktop/blob/62bbc80c3b784caeb3421402078353dc84cdb7cb/crates/agent-runtime/src/host.rs#L199-L201) 由源码核对确认。 |
 | Covered | 独立的显式停止场景只登记一个会话，无需满额回收。停止后广播变更，发送前目标再变且尚未广播，按需附着时只加载一次最新配置。[Desktop `62bbc80c` 的 `stopped_desktop_loads_unannounced_mcp_once`](https://github.com/ora-space/desktop/blob/62bbc80c3b784caeb3421402078353dc84cdb7cb/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L894-L1022) 检查加载顺序与发送时的生效版本。 |
 | Covered | 先为被回收会话请求重新附着。该发送等待旧关闭，邻居发送和本地历史读取在答复前完成。`parked_close_direct_prompt` |
 | Covered | 先广播（保留提供方身份的宿主）或先请求重新附着时，邻居发送和本地历史读取在旧关闭未结算时完成。旧关闭始终无答复时，超时后仍能重新附着并发送。`parked_close_timeout` |
@@ -58,6 +58,19 @@
 | Covered | 旧关闭答复前停止会话，等待中的发送失败，待刷新工作丢弃，未更新 MCP 版本或发出新帧。`parked_close_stop_retires_waiter_before_reply` |
 | Covered | 停止、不指定轮次的取消、删除、替换会话执行者或连接换代后，失效的发送不会交给 Agent。`parked_close_rechecks_ownership_before_readmission` |
 | Missing | 释放空闲登记后仍能完整读取原有本地历史。现有测试只确认读取成功，未比对历史内容。 |
+
+## MCP Refresh Before Prompt Admission
+
+- 已附着的空闲会话收到发送请求，加载期间目标配置再次变化。广播可能滞后，按过期通知刷新可能重复加载或用旧配置发送。
+- 依据[会话 MCP 刷新与宿主健康](../../../decisions/node/agent-runtime/20261116-session-mcp-refresh-and-host-health.md) D4，Desktop 每次刷新成功后须复核当前目标。目标稳定后才可按该配置发送，刷新失败禁止沿用旧配置。
+- 以下测试使用宿主策略夹具，无需回收登记。[连续加载断言](https://github.com/ora-space/desktop/blob/38ce03fba12adc1cacfb8a15dea2fd113f82fcb5/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L1124-L1185)逐帧检查连续加载的配置和发送前的生效版本。
+
+| 证据状态 | 验证义务与证据 |
+| --- | --- |
+| Covered | [连续变化](https://github.com/ora-space/desktop/blob/38ce03fba12adc1cacfb8a15dea2fd113f82fcb5/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L938-L950)时，前三次加载答复前均有新的未广播配置。依次加载 3、4、5、6，直到 6 生效才发送。 |
+| Covered | [过期通知](https://github.com/ora-space/desktop/blob/38ce03fba12adc1cacfb8a15dea2fd113f82fcb5/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L952-L1006)场景中，加载 3 时已处理版本 4 的广播，答复前目标静默变为 5 或回到 3。加载顺序分别为 3、5 和仅 3，不重复加载。 |
+| Covered | [刷新失败](https://github.com/ora-space/desktop/blob/38ce03fba12adc1cacfb8a15dea2fd113f82fcb5/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L1046-L1085)时，加载 3 期间目标静默变为 4 再变为 5。跳过 4，加载 5 被拒后返回 MCP 准入错误，不发出 `session/prompt`。 |
+| Covered | [保留提供方身份的宿主](https://github.com/ora-space/desktop/blob/38ce03fba12adc1cacfb8a15dea2fd113f82fcb5/crates/agent-runtime/src/prompt_policy_tests/prompt_output_overflow.rs#L1008-L1044)只刷新一次就交给宿主最终检查。目标从 3 静默变为 4，测试回调观察到 3 并拒绝提交，未发出提示。此项只验证交接边界。 |
 
 ## Establishment Retains Ownership Until Settlement
 
