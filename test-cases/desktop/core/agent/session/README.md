@@ -6,6 +6,7 @@
 | 用例文件 | 风险面 |
 | --- | --- |
 | [identity-bindings-and-diagnostics.md](identity-bindings-and-diagnostics.md) | 切换与重复绑定、并发读取、历史降级、未创建状态、重试与循环归属、批量隔离、统一入口及暴露边界 |
+| [session-steering.md](session-steering.md) | 引导能力、目标尝试、回执隔离、崩溃恢复与分支 |
 | [queued-follow-ups.md](queued-follow-ups.md) | 队列顺序、目标确认、草稿保护、超时与投递恢复 |
 | [managed-chat-workspace.md](managed-chat-workspace.md) | 无项目首发、逐次授权、绑定恢复、记录删除与独立交付的文件回收 |
 
