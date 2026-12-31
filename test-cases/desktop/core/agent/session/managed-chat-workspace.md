@@ -1,6 +1,7 @@
 # 无项目普通聊天核心用例
 
-决策依据为[托管聊天工作区 ADR](../../../../../decisions/desktop/core/agent/session/20261230-managed-chat-workspace.md)。各项独立核验证据，`Missing` 表示缺少直接产品测试证据。
+决策依据为[托管聊天工作区 ADR](../../../../../decisions/desktop/core/agent/session/20261230-managed-chat-workspace.md)。D1–D6 的代表性测试固定到 Desktop 首版代码。
+`Covered` 仅指对应义务已有直接证据，`Partial` 列出尚未验证的范围，`Missing` 表示缺少直接证据。D7 独立验收。
 
 ## Draft scope stays explicit until first send
 
@@ -13,8 +14,8 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 键盘与输入法验证全局新建、项目行另开、输入框切换和跨范围附件复核，重启缺图须提示 | Missing |
-| 混排只占三组，定位旧组、清空搜索恢复位置，无项目展示全部，读屏和放大下仍可操作 | Missing |
+| 键盘与输入法验证全局新建、项目行另开、输入框切换和跨范围附件复核，重启缺图须提示 | Partial · [零项目草稿](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L1085)与[仅附 PDF 时重启补选](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L822)。缺输入法、跨范围附件复核和光标位置联测 |
+| 混排只占三组，定位旧组、清空搜索恢复位置，无项目展示全部，读屏和放大下仍可操作 | Partial · [三组混排与隐藏组搜索](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/features/workspace/workspace-sidebar.test.tsx#L549)。缺清空后位置、读屏和放大验证 |
 
 ## First send survives navigation without replay
 
@@ -27,8 +28,10 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 分别验证未创建可退稿、已创建未受理复用会话、已受理可找回、未知提示结果待核实 | Missing |
-| 双窗口和丢回执下核对目录身份、会话数、实际投递与工具执行次数，未知时自动重发次数为零 | Missing |
+| 首发期间切到另一草稿，原发送继续且不抢回焦点 | Covered · [后台首发与选择保持](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L552) |
+| 分别验证未创建可退稿、已创建未受理复用会话、已受理可找回、未知提示结果待核实 | Partial · [创建、受理与未知状态恢复](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L928)及[明确未入队时退回](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L594)。缺真实进程各崩溃点的自动化覆盖 |
+| 无法确认时，用户核对后只放行新消息。已核对状态跨重启保留，旧意图不可再认领 | Covered · [核对后发送新消息](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/binding_plugin_tests.rs#L872)及[状态持久化与拒绝重领](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/db/src/managed_chat_tests.rs#L247) |
+| 双窗口和丢回执下核对目录身份、会话数、实际投递与工具执行次数，未知时自动重发次数为零 | Partial · [重复首发的实际请求数与工作目录](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/binding_plugin_tests.rs#L767)及[回执失败仅重试记账](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L558)。缺双窗口并发和真实工具副作用计数 |
 
 ## Managed workspace ownership survives migration
 
@@ -41,8 +44,8 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 真实旧库验证提交重开、失败回滚和托管数据的降级限制 | Missing |
-| 查询、创建、状态更新、重绑分别拒绝错误归属，托管目录初始化 Git 后仍无项目专属操作 | Missing |
+| 真实旧库验证提交重开、失败回滚和托管数据的降级限制 | Covered · [0041 文件库迁移、注入中断、提交重开及拒绝降级](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/db/src/managed_chat_tests.rs#L32) |
+| 查询、创建、状态更新、重绑分别拒绝错误归属，托管目录初始化 Git 后仍无项目专属操作 | Partial · [删除项目后拒绝重新归类与分支归属](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/db/src/managed_chat_tests.rs#L309)。缺托管目录内初始化 Git 后的全入口验证 |
 
 ## Discovery never allocates chat directories
 
@@ -55,8 +58,8 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 核对发现进程工作目录及缓存命中，离线可保稿，真实模型失效要求重选 | Missing |
-| 并发首发与随机名碰撞下独占创建，核对真实 Agent 工作目录、附件和 MCP 归属 | Missing |
+| 核对发现进程工作目录及缓存命中，离线可保稿，真实模型失效要求重选 | Partial · [发现目录污染与隔离](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/managed_chat.rs#L275)、[并发发现](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/managed_chat.rs#L260)及[存在真实候选时显式重选](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L666)。缺离线、缓存及无可选模型路径 |
+| 并发首发与随机名碰撞下独占创建，核对真实 Agent 工作目录、附件和 MCP 归属 | Partial · [真实插件收到的工作目录](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/binding_plugin_tests.rs#L767)。缺随机名碰撞、并发分配及附件和 MCP 联测 |
 
 ## Permission belongs to one version and request
 
@@ -69,8 +72,8 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 逐项核对新上下文恢复每次询问，答复匹配请求、版本和绑定 | Missing |
-| 仅有永久选项时两种模式都只可拒绝且说明原因，拒绝后无受控文件访问 | Missing |
+| 逐项核对新上下文恢复每次询问，答复匹配请求、版本和绑定 | Partial · [版本隔离](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L144)、[重建撤销授权](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L364)及[恢复同一绑定](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L462)。缺多窗口迟到答复与全部切换组合 |
+| 仅有永久选项时两种模式都只可拒绝且说明原因，拒绝后无受控文件访问 | Partial · [完整命令、路径与禁止永久许可](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/features/chat/chat-view.test.tsx#L3823)及[自动模式不代选永久许可](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L144)。缺文件访问审计 |
 
 ## Waiting for permission pauses silence detection
 
@@ -83,8 +86,9 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 推进时钟跨越旧阈值，比较轮次身份及前后两次工具各自执行次数 | Missing |
-| 逐项验证非许可路径零编辑、零重派，迟到许可无效 | Missing |
+| 重叠等待不计时。普通答复恢复完整窗口，子代理答复不刷新父时钟且保留剩余时间 | Covered · [推进时钟验证两类授权及重叠请求](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_liveness.rs#L860) |
+| 推进时钟跨越旧阈值，比较轮次身份及前后两次工具各自执行次数 | Partial · [等待越过编辑阈值仍在原轮](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L66)。缺真实工具前后副作用计数 |
+| 逐项验证非许可路径零编辑、零重派，迟到许可无效 | Partial · [拒绝只选有效的一次性拒绝项](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L502)与[停止未确认时等待迟到终态](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L210)。缺授权过期与迟到答复的外部写入验证 |
 
 ## Attention targets one pending request
 
@@ -97,8 +101,8 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 检查系统标题仅为「Ora · 聊天」，无路径、命令、正文或生成标题，支持回调时直达对应版本 | Missing |
-| 无回调时从应用内入口和侧栏待确认数定位，终结后旧通知不误跳 | Missing |
+| 检查系统标题仅为「Ora · 聊天」，无路径、命令、正文或生成标题，支持回调时直达对应版本 | Partial · [按请求去重且操作范围只留应用内](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/agent_runtime/events_tests.rs#L342)及[通知脱敏与拒绝过期跳转](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L351)。缺操作系统回调实测 |
+| 无回调时从应用内入口和侧栏待确认数定位，终结后旧通知不误跳 | Partial · [过期请求不跳到替代请求](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/state/notifications/attention-reminders.test.ts#L351)。缺无系统回调时从折叠侧栏定位的端到端验证 |
 
 ## Workspace use precedes agent handoff
 
@@ -111,8 +115,8 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 同步屏障验证交付到落库间拒绝独占，失败未终止仍受保护，目录缺失仍可按 ID 协调 | Missing |
-| 分别核对最终响应或 CLI 退出、脚本进程树退出、等待终结和旧实例启动协调 | Missing |
+| 同步屏障验证交付到落库间拒绝独占，失败未终止仍受保护，目录缺失仍可按 ID 协调 | Partial · [目录丢失时仍持有 ID 占用](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/managed_chat.rs#L290)及[停止未确认时禁止退出占用](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L210)。缺跨进程交付到落库间的竞争屏障 |
+| 分别核对最终响应或 CLI 退出、脚本进程树退出、等待终结和旧实例启动协调 | Partial · [迟到终态](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_reservation.rs#L163)、[提供方退出](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_reservation.rs#L184)及[旧进程未停稳时拒删](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/tests.rs#L223)。缺脚本进程树和等待终结的组合验证 |
 
 ## Both recovery paths renew bindings under exclusion
 
@@ -125,8 +129,9 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 两路分别验证前提失败只读，原路径链接或项目冲突拒绝，确认接管后永久禁回收 | Missing |
-| 丢失时说明影响，原 ID 和活动状态不变，位置与身份原子更新，失败回滚，旧位置永不接管 | Missing |
+| 两路分别验证前提失败只读，原路径链接或项目冲突拒绝，确认接管后永久禁回收 | Partial · [目录身份变更须重新确认](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/managed_chat.rs#L308)及[占用与过期身份阻止恢复](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/tests.rs#L223)。缺联接点、项目冲突与回收排除实测 |
+| 丢失时说明影响，原 ID 和活动状态不变，位置与身份原子更新，失败回滚，旧位置永不接管 | Partial · [保留工作区身份和旧位置](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/tests.rs#L223)与[位置及失效标记重开](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/db/src/managed_chat_tests.rs#L150)。缺中断回滚和旧路径重新出现时的验证 |
+| 目录恢复后跳过旧绑定，首发受理前不提交新绑定 | Covered · [交接与受理提交点](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L285) |
 | 两路验证原聊天和分支可编辑旧消息、再分支，绑定历史完整，切版本不回滚文件 | Missing |
 
 ## Record deletion keeps files and independent branches
@@ -140,8 +145,9 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 核对实际文件、源附件及项目 Git 状态不变，删除后搜索无残留，安全目录可打开 | Missing |
-| 重启后存储管理按目录去重，只读列创建时间、最后使用时间、大小和目录入口 | Missing |
+| 前代进程未确认停止时，单条、整组和未受理编辑的清理均被拒绝 | Covered · [前代持锁、释放和迟到写入](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/tests.rs#L223) |
+| 核对实际文件、源附件及项目 Git 状态不变，删除后搜索无残留，安全目录可打开 | Partial · [停止失败与分支保留](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/packages/app-shell/src/features/workspace/workspace-dialogs.test.tsx#L613)及[删除后保留原文件和迟到写入](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/tests.rs#L223)。缺外部附件、Git 状态、搜索及系统目录入口联测 |
+| 重启后存储管理按目录去重，只读列创建时间、最后使用时间、大小和目录入口 | Partial · [删除后目录大小仍可读取](https://github.com/ora-space/desktop/blob/bc11227c48972bfa94bcd9c8a35a0925afe0e848/crates/backend/src/session/tests.rs#L223)。缺重启去重、时间字段与只读入口验证 |
 
 ## Registration and recycling exclude each other
 
