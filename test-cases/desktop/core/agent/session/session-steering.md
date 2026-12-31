@@ -10,8 +10,8 @@
 
 | 验证义务（D1、D2） | 状态 | 证据与缺口 |
 |---|---|---|
-| 协商、版本限制与重连 | Missing | 需验证缺失能力时无入口，重连不沿用 |
-| 目标、互斥与重复提交 | Missing | 需检查实际出站次数和目标，验证两会话、工作流和等待期间隔离 |
+| 协商、版本限制与重连 | Partial | [正式版本与显式能力](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/crates/agent-runtime/src/connection/startup.rs#L381)。缺同一界面重连到不支持版本后的入口回归。 |
+| 目标、互斥与重复提交 | Partial | [重试令牌失效](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/crates/agent-runtime/src/steering.rs#L48)、[过期目标、冲突文本、重复调用与出站次数](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/crates/agent-runtime/src/prompt_policy_tests/steering_tests.rs#L12)、[显式引导和 Enter 排队分离](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/packages/app-shell/src/features/chat/chat-view.test.tsx#L1783)。缺共享连接的跨会话、工作流和权限等待组合测试。 |
 
 ## Steering Never Starts A Turn
 
@@ -21,8 +21,8 @@
 
 | 验证义务（D2、D3） | 状态 | 证据与缺口 |
 |---|---|---|
-| 实际注入与空闲拒绝 | Missing | 需逐版本观察原请求、回执、下一步输出与最终轮次 |
-| 竞态、取消与隔离 | Missing | 需延迟回执并检查重试和队列不能越过隔离 |
+| 实际注入与空闲拒绝 | Partial | [关联请求、空闲拒绝与回执分类](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/crates/acp/src/tests.rs#L570)。真实 Codex ACP 2.18.0 和 Claude Agent ACP 0.89.0、0.113.0、0.120.1 的同轮改写已人工验证，缺逐版本自动化端到端回归。 |
+| 竞态、取消与隔离 | Partial | [原轮先结束后停止或卸载](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/crates/agent-runtime/src/prompt_policy_tests/steering_tests.rs#L12)、[等待回执不重置期限](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/crates/agent-runtime/src/prompt_policy_tests/steering_tests.rs#L147)、[队列等待和暂停](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/packages/chat/tests/steering.test.ts#L16)。缺共享连接断线后模型恢复及邻接会话继续工作的联合断言。 |
 
 ## Recover Exactly One Steering Record
 
@@ -32,4 +32,4 @@
 
 | 验证义务（D3、D4） | 状态 | 证据与缺口 |
 |---|---|---|
-| 持久化顺序、崩溃对账与分支 | Missing | 需故障注入及原会话、分支快照和回显去重证据 |
+| 持久化顺序、崩溃对账与分支 | Partial | [分支顺序与编辑边界](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/crates/history/src/branch_tests.rs#L560)、[待核对文本重启恢复和记录失败](https://github.com/ora-space/desktop/blob/a623120402352993d6c5c679be8d52c2b53ce284/packages/chat/tests/steering.test.ts#L16)。缺持久化各阶段崩溃注入、已写入记录重放对账和适配器回显去重的联合验证。 |
