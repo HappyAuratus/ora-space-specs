@@ -1,6 +1,6 @@
 # Desktop 工作流阶段布局与进度核心用例
 
-场景分别依据[阶段布局决策][adr]与[阶段折叠决策][fold]。原阶段布局证据固定于 Desktop `a39e9c3f3`，只登记直接验证相应行为的测试。
+场景分别依据[阶段布局决策][adr]与[阶段折叠决策][fold]。原阶段布局证据固定于 Desktop `a39e9c3f3`，折叠测试固定于 Desktop `98a760659`。人工验收单独标明。
 
 ## Parallel Stages Retain Independent Attention Targets
 
@@ -410,8 +410,8 @@
 
 | 验证义务 | 状态 | 直接证据 |
 | --- | --- | --- |
-| 默认范围与独立端点 | Missing | 暂无 |
-| 旧图回退和入口隐藏 | Missing | 暂无 |
+| 默认范围与独立端点 | Partial | [运行默认折叠](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-run/run-overview-canvas.test.tsx#L103)验证运行初始范围。[编辑器大图端点（人工验收）](https://github.com/ora-space/circus/issues/2809#issuecomment-8247837534)显示独立输入、输出，未完整核对编辑器初始状态。 |
+| 旧图回退和入口隐藏 | Partial | [无可用布局](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/stage-overview-layout.test.ts#L106)验证无布局、空归属、仅端点和重复阶段均不生成总览，未逐一验证界面入口。 |
 
 ### 决策依据
 
@@ -439,9 +439,9 @@
 
 | 验证义务 | 状态 | 直接证据 |
 | --- | --- | --- |
-| 无环与确定性分段 | Missing | 暂无 |
-| 原始端点和分支对应 | Missing | 暂无 |
-| 并行路径共卡且可追溯 | Missing | 暂无 |
+| 无环与确定性分段 | Covered | [往返分段](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/workflow-stage-projection.test.ts#L8)验证十节点三段及反序稳定性，[随机 DAG](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/workflow-stage-projection.test.ts#L72)验证无环和跨段边完整性。 |
+| 原始端点和分支对应 | Partial | [原始端口](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/workflow-stage-projection.test.ts#L43)验证共用连线的端点和端口，[分支名](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/stage-overview-layout.test.ts#L42)验证标签优先和空白回退，尚缺详情交互的组合验证。 |
+| 并行路径共卡且可追溯 | Partial | [分段反例](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/workflow-stage-projection.test.ts#L21)与[跨段映射](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/workflow-stage-projection.test.ts#L72)覆盖投影，未直接验证并行路径在界面逐条追溯。 |
 
 ### 决策依据
 
@@ -455,7 +455,7 @@
 
 ### 前置状态与触发
 
-阶段跨根图、foreach 和 while，保留外框的容器也属于该阶段。预先折叠容器，分别展开阶段、主动定位内部节点，再退出。另测容器及全部成员同段。
+阶段跨根图、foreach 和 while，保留外框的容器也属于该阶段。仅对 foreach 预先折叠，while 验证作用域边界和计数。对预折叠的 foreach 分别展开阶段、主动定位内部节点，再退出。另测容器及全部成员同段。
 
 ### 必须成立
 
@@ -469,8 +469,8 @@
 
 | 验证义务 | 状态 | 直接证据 |
 | --- | --- | --- |
-| 临时展开与恢复 | Missing | 暂无 |
-| 作用域边界与外框计数 | Missing | 暂无 |
+| 临时展开与恢复 | Partial | [混合 foreach](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/stage-overview-layout.test.ts#L48)验证阶段与定位请求均结束后恢复，未覆盖多层真实窗口交互。 |
+| 作用域边界与外框计数 | Partial | [整组和混合外框](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/stage-overview-layout.test.ts#L116)验证成员只计一次、外框不重复计数，未穷尽跨两类容器组合。 |
 
 ### 决策依据
 
@@ -498,8 +498,8 @@
 
 | 验证义务 | 状态 | 直接证据 |
 | --- | --- | --- |
-| 保存与各出口一致 | Missing | 暂无 |
-| 历史和视口隔离 | Missing | 暂无 |
+| 保存与各出口一致 | Partial | [自动保存](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L2385)核对真实节点、坐标、归属和边，未核对各复制、导出与发布路径。 |
+| 历史和视口隔离 | Partial | [视口保存](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L2385)核对折叠后自动保存仍使用原视口。尚未覆盖临时缩放或平移后的保存，以及完整撤销重做历史。 |
 | 小地图和注释恢复 | Missing | 暂无 |
 
 ### 决策依据
@@ -528,8 +528,8 @@
 
 | 验证义务 | 状态 | 直接证据 |
 | --- | --- | --- |
-| 属性引起的端口和边变更被拦截 | Missing | 暂无 |
-| 布局操作和隐藏选择保护 | Missing | 暂无 |
+| 属性引起的端口和边变更被拦截 | Partial | [端口判定](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/stage-overview-layout.test.ts#L149)覆盖失败出口和条件分支身份，缺少属性面板操作后的边集合断言。 |
+| 布局操作和隐藏选择保护 | Partial | [隐藏选择](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/workflow-editor.test.tsx#L2385)验证折叠后 Delete 不删除原节点，未逐项验证布局命令。 |
 
 ### 决策依据
 
@@ -543,11 +543,12 @@
 
 ### 前置状态与触发
 
-折叠阶段 A，foreach 第 1 项失败、第 3 项等待人工，另有运行中成员。分别从状态入口选择两项，再从详情选择 while 第 2 轮。每次返回总览。
+折叠阶段 A，foreach 第 1 项失败、第 3 项等待人工，另有运行中成员。分别从状态入口选择两项，再从详情选择 while 第 2 轮。每次返回总览。另测同阶段两段之间有未决条件的情形，并分别在派发前取消或失败。
 
 ### 必须成立
 
 三种状态并列可见。Theater 分别打开第 1 项、第 3 项和第 2 轮，返回恢复原选择与视角。单击阶段按钮或摘要卡只切换范围。
+上游段的未开始或成功状态不受下游未决选路影响。取消或失败后，待启动成员仅显示终止原因，已跳过成员保留跳过状态。
 
 ### 禁止结果
 
@@ -557,8 +558,9 @@
 
 | 验证义务 | 状态 | 直接证据 |
 | --- | --- | --- |
-| 多状态与逐项定位 | Missing | 暂无 |
-| 指定轮次与往返恢复 | Missing | 暂无 |
+| 多状态与逐项定位 | Partial | [指定项](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-run/run-overview-canvas.test.tsx#L250)验证摘要卡定位失败项和等待人工项，并检查导航同时展示失败、运行、等待人工和任务阻塞。尚缺卡片同时呈现全部状态的断言。 |
+| 分段选路隔离与终止提示 | Partial | [分段选路](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-run/run-overview-canvas.test.tsx#L640)验证上游未开始或成功与下游未定互不影响。[终止提示](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-run/run-overview-canvas.test.tsx#L698)验证取消或失败后隐藏启动前提示。尚缺同一分段场景下导航与卡片的直接对照，以及终止时保留跳过状态的组合断言。 |
+| 指定轮次与往返恢复 | Partial | [总览重挂载](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-run/run-overview-canvas.test.tsx#L151)验证非默认视角与展开阶段恢复，未直接覆盖指定轮次的完整往返。 |
 
 ### 决策依据
 
@@ -586,9 +588,9 @@
 
 | 验证义务 | 状态 | 直接证据 |
 | --- | --- | --- |
-| 更新与范围切换 | Missing | 暂无 |
-| 键盘与读屏 | Missing | 暂无 |
-| 快照和编辑器生命周期 | Missing | 暂无 |
+| 更新与范围切换 | Partial | [导航切换](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-run/run-overview-canvas.test.tsx#L103)和[明暗主题全展开大图（人工验收）](https://github.com/ora-space/circus/issues/2809#issuecomment-8247837534)覆盖切换及缩放显示，未直接验证执行推进中的全部更新。 |
+| 键盘与读屏 | Partial | [焦点恢复](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-run/run-overview-canvas.test.tsx#L103)覆盖跨阶段键盘切换和收起，未实测读屏。 |
+| 快照和编辑器生命周期 | Partial | [快照隔离](https://github.com/ora-space/desktop/blob/98a7606598cd539213ccbf6d16e80e98d0581e3c/packages/app-shell/src/features/workflow-editor/stage-overview-layout.test.ts#L169)验证同一快照保留状态，尚缺编辑器完整切换路径。 |
 
 ### 决策依据
 
