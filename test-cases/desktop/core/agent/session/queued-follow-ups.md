@@ -10,14 +10,14 @@
 **前置状态与触发**：发送 A，在建立会话期间输入 B，分别触发成功、失败、停止和离开。建立后再让 A 失败。
 尝试中文选词、换行、连续回车、混合附件、超限和写入失败。
 
-**必须成立**：首发挂到会话后才允许排队。草稿移交一次，失败时 A 和 B 分别可见。只在入队落盘成功后清空已提交的快照，写入期间的新输入保留。
+**必须成立**：首发挂到会话后才允许排队。草稿移交一次，保留 B。停止或离开时可另存首发，已建立会话中失败的 A 可在失败轮次核对。只在入队落盘成功后清空已提交的快照，写入期间的新输入保留。
 
 **禁止结果**：吞掉候选词、拆发附件、重复提交、覆盖新稿或恢复到其他会话。
 
 | 验证义务（D1、D3） | 状态 | 证据与缺口 |
 |---|---|---|
 | 交接成功和失败分支均保留两份输入 | Partial | [交接和后续草稿](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L795)、[离开后另存含文档的首发](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L1499)。停止和建立失败交错仍缺完整组合测试。 |
-| 输入法、复杂内容、条数和总预算、存储失败 | Partial | [输入法和拒绝保留](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/app-shell/src/features/chat/chat-view.test.tsx#L1783)、[引用和单条超限](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L113)、[写入失败](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L175)。额外验证每会话 20 条及中英文合计 1 MiB 边界，缺混合附件组合回归。 |
+| 输入法、复杂内容、条数和总预算、存储失败 | Partial | [输入法和拒绝保留](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/app-shell/src/features/chat/chat-view.test.tsx#L1783)、[引用和单条超限](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L113)、[写入失败](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L175)。每会话 20 条及中英文合计 1 MiB 边界仅有人工验证，未入库。缺限额与混合附件组合的自动化回归。 |
 
 ## Only Clean Turns Advance The Original Queue
 
@@ -33,7 +33,7 @@
 
 | 验证义务（D1、D2） | 状态 | 证据与缺口 |
 |---|---|---|
-| 逐适配器验证中止或失败不报告正常结束 | Partial | [正式版本范围](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/crates/agent-runtime/src/connection/startup.rs#L238)。真实适配器验收覆盖 Codex 2.18.0、Claude 0.89.0、0.113.0、0.120.1 的正常、失败和取消。Codex 2.1.1 误报正常，已排除。缺后续版本自动化实测。 |
+| 逐适配器验证中止或失败不报告正常结束 | Partial | [正式版本范围](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/crates/agent-runtime/src/connection/startup.rs#L238)。人工验证（未入库）覆盖 Codex 2.18.0、Claude 0.89.0、0.113.0、0.120.1 的正常、失败和取消。Codex 2.1.1 误报正常，已排除。缺后续版本自动化实测。 |
 | 未决授权、结构化提问或引导回执期间仅入队，不能投递 | Missing | 缺少保持授权、提问和引导未决再解除的队列专项断言。 |
 | 待切换 Agent 和待附着模型先确认后生效 | Partial | [切换失败保留](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L254)、[恢复原模型](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L283)、[未确认模型禁止出站](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/crates/agent-runtime/src/prompt_policy_tests.rs#L1977)、[切页后旧模型意图结算](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/app-shell/src/features/chat/model-selector.test.tsx#L338)。缺覆盖切换成功到实际出站的整链路断言。 |
 | 双会话隔离、停止竞态、暂停顺序和目标确认 | Partial | [隔离与顺序](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L68)、[停止竞态](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L113)、[暂停与确认](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L206)。缺两会话同时流式回复期间来回切换的集成测试。 |
@@ -53,6 +53,6 @@
 
 | 验证义务（D2、D3） | 状态 | 证据与缺口 |
 |---|---|---|
-| 写入顺序、忙拒绝、崩溃窗口和手动核对 | Partial | [崩溃恢复](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L137)、[写入失败与拒绝](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L175)。缺发送前最后一次写入失败与进程退出的联合故障测试。 |
-| 已接受或状态不明时宿主不重复发送 | Covered | [静默超时只发送一次](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/crates/agent-runtime/src/prompt_policy_tests.rs#L2000)、[加载后接受再报错不重建重发](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/crates/agent-runtime/src/restored_sessions/rebuilt_binding_tests.rs#L1270)、[断流暂停](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L92)。 |
+| 写入顺序、忙拒绝、崩溃窗口和手动核对 | Partial | [崩溃恢复](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L137)、[入队写入失败与忙拒绝](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/chat/tests/follow-ups.test.ts#L175)。缺入队成功后认领写入失败时零出站的独立断言。 |
+| 已接受或状态不明时宿主不重复发送 | Partial | [静默超时只发送一次](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/crates/agent-runtime/src/prompt_policy_tests.rs#L2000)、[加载后接受再报错不重建重发](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/crates/agent-runtime/src/restored_sessions/rebuilt_binding_tests.rs#L1270)。缺已在投递的队首断流后不重发的独立断言。 |
 | 版本组与级联删除计数和清理边界 | Partial | [项目删除合计两条并保留第三个会话](https://github.com/ora-space/desktop/blob/81e684d84556a3954c5dea61343c5f5b872d4d16/packages/app-shell/src/features/workspace/workspace-dialogs.test.tsx#L540)。尚缺取消、失败和多版本组的专项回归测试。 |
