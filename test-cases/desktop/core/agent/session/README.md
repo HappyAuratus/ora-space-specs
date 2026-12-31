@@ -6,6 +6,7 @@
 | 用例文件 | 风险面 |
 | --- | --- |
 | [identity-bindings-and-diagnostics.md](identity-bindings-and-diagnostics.md) | 切换与重复绑定、并发读取、历史降级、未创建状态、重试与循环归属、批量隔离、统一入口及暴露边界 |
+| [managed-chat-workspace.md](managed-chat-workspace.md) | 无项目首发、逐次授权、绑定恢复、记录删除与独立交付的文件回收 |
 
 [长历史流式绑定投影决策](../../../../../decisions/desktop/core/agent/session/20261211-streaming-binding-history-projection.md)（`implemented`，代表性证据固定于 desktop `b00c8d79d8a77cd6941f4f748572e9a92f150f11`，对应 [desktop#930](https://github.com/ora-space/desktop/pull/930)）的验证义务：
 
