@@ -49,6 +49,7 @@
 | [skill/workflow-skill-resolution.md](skill/workflow-skill-resolution.md) | 工作流只冻结 skill ID 与调用名、同名裸名 `workflow_skill_ambiguous` 拒绝、派发时精确 ID 解析、缺失时的 Skill 依赖错误 |
 | [skill/chat-selected-skill.md](skill/chat-selected-skill.md) | 聊天中选中的 Skill 按 Catalog ID 解析、带序号标记与路径对应、历史保留原文、不可用时拒绝整条消息并保留草稿 |
 | [skill/legacy-effect-cleanup.md](skill/legacy-effect-cleanup.md) | 升级时只删除与账本完全匹配的旧受管目录、pre-0025 原子备份与不可逆降级拒绝 |
+| [skill/server-side-skill-loading.md](skill/server-side-skill-loading.md) | SSH 项目的清单只含编号、按编号加载完整的服务器副本、加载没有完成时不返回正文也不改用本机路径、只上传 Skill 自己的目录、副本清理；承接[远程项目的 Skill 决策](../../../../../decisions/desktop/core/agent/session/skill/20261222-server-side-skills-for-ssh-workspace.md)（`approved`，代表性证据待实现合并后回填），SSH 远程项目其余用例见 [remote-workspace](../../remote-workspace/README.md) |
 
 [对话入口与编辑版本决策](../../../../../decisions/desktop/core/agent/session/20261226-session-entry-edit-versions.md)（`implemented`，代表性证据固定于 desktop 提交 `e7c75e1a96e1bb7a585ba313448fcad23b934fc5`，对应 [desktop#1211](https://github.com/ora-space/desktop/pull/1211)）的验证义务：
 

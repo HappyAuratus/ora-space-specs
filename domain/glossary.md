@@ -111,6 +111,58 @@ _Avoid_: 把它当作会话或节点状态的事实源
 主窗口失焦时发出系统通知的同时，前端排入的一条可导航应用内入口，主窗口重新获得焦点时补成应用内 toast。队列有界：同一目标的新
 入口替换旧入口，溢出时淘汰最旧的一条。它是系统通知点击带不回导航时的兜底，聊天、工作流和定时任务共用。
 
+## Desktop Remote Workspace
+
+本节是 Desktop 项目位于 SSH 服务器上时使用的术语，决策入口见
+[SSH 远程项目决策](../decisions/desktop/core/remote-workspace/README.md)。相关决策均为 `approved`，添加服务器的入口尚未开放，术语存在不表示能力已开放。
+
+### SSH Workspace（SSH 工作区）
+
+位于 SSH 服务器上的 [Workspace](#workspace)，位置由一个 Remote Connection 和服务器上的绝对路径共同决定。两个连接即使指向
+同一台服务器、路径也相同，仍是不同的 Workspace。定义来源是
+[根决策](../decisions/desktop/core/remote-workspace/0-ssh-workspace-with-local-agent.md)。
+_Avoid_: 用服务器名或登录地址表示它的位置
+
+### Workspace 执行位置
+
+一个 Workspace 的文件和命令实际发生的位置，是本机或一台服务器；会话的执行位置由所属 Workspace 决定。它与
+[定时任务](#scheduled-task定时任务)的“执行目标”、工作流运行中的“执行位置”无关，也不表示 Agent 进程在哪里运行。定义来源是
+[根决策](../decisions/desktop/core/remote-workspace/0-ssh-workspace-with-local-agent.md)。
+_Avoid_: 执行目标
+
+### Remote Connection（远程连接）
+
+用户保存的服务器登录配置，由 Ora 生成稳定编号，不包含密码。它不是一次 SSH 登录：断线重连后仍是同一个远程连接。定义来源是
+[连接决策](../decisions/desktop/core/remote-workspace/connection/0-one-ssh-connection-with-fixed-identity.md)。
+_Avoid_: 用“连接”指一次 SSH 登录
+
+### Remote Helper（远程执行器）
+
+由 Ora 上传到服务器，只处理文件、搜索、命令和操作记录的程序，简称执行器。它不包含 Agent、模型、MCP 和审批的概念，与工作流的
+节点执行器、执行器槽位无关。定义来源是
+[执行器决策](../decisions/desktop/core/remote-workspace/executor/0-recorded-operations-on-uploaded-helper.md)。
+_Avoid_: 远程 Agent、Node
+
+### Remote Operation（远程操作）
+
+Agent 发起的一次有副作用的远程写入或命令，具有稳定编号和结果。读取和搜索不算；上传执行器和 Skill 副本只写 Ora 在服务器上的
+私有目录，重做没有副作用，也不算。它与项目仓库凭据规则中对 Git 平台的“远程操作”无关。定义来源是
+[执行器决策](../decisions/desktop/core/remote-workspace/executor/0-recorded-operations-on-uploaded-helper.md)。
+
+### Connection Epoch（连接代次）
+
+每次接管执行器时递增的序号，用来阻止旧执行器继续动手。定义来源是
+[执行器决策](../decisions/desktop/core/remote-workspace/executor/0-recorded-operations-on-uploaded-helper.md) D2。
+
+### 结果未知
+
+本条只指 Remote Operation，其他决策中的同一说法按各自的上下文理解。Ora 核对之后，仍不能证明一个远程操作是否执行或是否完成时，
+得到这个最终结论，确认后不再改变。它不等于失败，也不等于没有执行；
+仍在运行、断线后等待核对，或 Ora 已经取得结果的操作都不算结果未知。定义来源是
+[执行器决策](../decisions/desktop/core/remote-workspace/executor/0-recorded-operations-on-uploaded-helper.md) D2，告知 Agent 和用户的方式见
+[Agent 工具决策](../decisions/desktop/core/remote-workspace/agent-tools/0-host-mcp-tools-and-trusted-card-facts.md) D8。
+_Avoid_: 失败、未执行、等待核对
+
 ## Agent Conversation
 
 `Ora Session`（Ora 会话）是 Workspace 中一条对话的稳定身份，切换 Agent 不改变该身份与历史归属。
