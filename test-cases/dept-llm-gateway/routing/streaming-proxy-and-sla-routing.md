@@ -85,6 +85,10 @@
 
 ## Clients Use Fresh Policy And Respect Local Fallback Permission
 
+下列策略故障分类针对普通路由响应。部门托管先识别受信入口的登记结果，
+另见[登记故障与普通策略故障的对照用例](../identity-access/device-self-enrollment.md#enrollment-outages-do-not-trigger-model-fallback)。
+受信入口对当前登记的明确撤销优先于请求顺序，见[撤销与乱序响应](../identity-access/device-self-enrollment.md#revocation-bounds-offline-company-access)。
+
 风险是缓存或迟到的策略导致错误选路、个人凭据跨源，或异常应答越过降级授权。以假策略服务返回正常、迟到及错误结果，并观察实际选路和重试。
 
 | 验证义务 | 证据 |

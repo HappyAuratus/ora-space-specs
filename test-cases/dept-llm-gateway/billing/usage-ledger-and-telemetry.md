@@ -164,6 +164,9 @@
 
 ## Clients Dead Letter Only Invalid Records And Local Capacity Overflows
 
+默认模式在原环境内补传仍遵循本节。部门托管须先按[原登记及入口结果](department-usage-attribution.md#telemetry-rejections-preserve-original-batches)决定是否可重试。
+暂停或隔离不等于删除或判定记录无效。
+
 风险是客户端把可修复错误当永久失败丢弃记录造成静默丢账、把永久非法记录无限重传，或在长时间离线触发本地容量裁剪时让常规事件/迁移审计把可计费用量挤入死信。以插件队列对照各类服务端响应与本地超限场景。
 
 | 验证义务 | 证据 |
@@ -179,6 +182,9 @@
 依据 D6、不变量 11。
 
 ## Telemetry Identity Is Server Bound And Restricted By Caller
+
+本节的入口认证工号适用于默认模式。部门托管按[登记绑定统计身份](department-usage-attribution.md#enrollment-binds-usage-without-granting-authority)，
+继续执行相同的入口连接与插件角色限制。
 
 风险是客户端自报他人工号、插件误带 `is_probe` 制造虚假双源差额，或鉴权未落地时入口对外可达。在装配层以不同调用方身份调用遥测入口。
 
