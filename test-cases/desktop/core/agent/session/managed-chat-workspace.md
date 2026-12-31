@@ -1,6 +1,6 @@
 # 无项目普通聊天核心用例
 
-决策依据为[托管聊天工作区 ADR](../../../../../decisions/desktop/core/agent/session/20261230-managed-chat-workspace.md)。D1–D6 的代表性测试固定到 Desktop 首版代码。
+决策依据为[托管聊天工作区 ADR](../../../../../decisions/desktop/core/agent/session/20261230-managed-chat-workspace.md)。D1–D6 的代表性测试固定到 Desktop 对应的主线提交。
 `Covered` 仅指对应义务已有直接证据，`Partial` 列出未验证的范围或已知不满足的行为，`Missing` 表示缺少直接证据。D7 独立验收。
 
 ## Draft scope stays explicit until first send
@@ -30,7 +30,8 @@
 | --- | --- |
 | 首发期间切到另一草稿，原发送继续且不抢回焦点 | Covered · [后台首发与选择保持](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L552) |
 | 分别验证未创建可退稿、已创建未受理复用会话、已受理可找回、未知提示结果待核实 | Partial · [创建、受理与未知状态恢复](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L928)及[明确未入队时退回](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L594)。缺真实进程各崩溃点的自动化覆盖 |
-| 回执丢失后，完整历史中的 `EndTurn` 可补证受理，包括无文字回复的轮次。只有用户消息、断流、取消、其他非 `EndTurn` 结果或历史残缺时维持待核实 | Partial · [从持久历史补证受理](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/session/binding_plugin_tests.rs#L929)及[无文字的正常终态识别](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/history/src/handoff_tests.rs#L541)。缺后端核对无文字正常终态后更新持久投递状态、对其余不可补证结果保持待核实的验证 |
+| 回执丢失后，完整历史中的正常 `EndTurn` 可补证受理，即使没有文字回复 | Covered · [持久历史补证后拒绝重放](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/crates/backend/src/session/binding_plugin_tests.rs#L934-L944)及[无文字终态经清单核对后将持久状态从 `unknown` 改为 `accepted`](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/crates/backend/src/session/binding_plugin_tests.rs#L823-L844) |
+| 没有消息、只有用户消息、断流、取消、其他非 `EndTurn` 结果或历史残缺时维持待核实 | Partial · [未投递时核对仍为待核实并阻止发送](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/crates/backend/src/session/binding_plugin_tests.rs#L897-L912)。缺仅用户消息、断流、非 `EndTurn` 及残缺历史经后端核对后仍为待核实的直接验证 |
 | 无法确认时，用户核对后只放行新消息。已核对状态跨重启保留，旧意图不可再认领 | Covered · [核对后发送新消息](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/session/binding_plugin_tests.rs#L872)及[状态持久化与拒绝重领](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/db/src/managed_chat_tests.rs#L247) |
 | 双窗口和丢回执下核对目录身份、会话数、实际投递与工具执行次数，未知时自动重发次数为零 | Partial · [重复首发的实际请求数与工作目录](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/session/binding_plugin_tests.rs#L767)及[回执失败仅重试记账](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L558)。缺双窗口并发和真实工具副作用计数 |
 
@@ -59,7 +60,10 @@
 
 | 验证义务 | 证据 |
 | --- | --- |
-| 核对发现进程工作目录及缓存命中，离线可保稿，真实模型失效要求重选 | Partial · [发现目录污染与隔离](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/managed_chat.rs#L275)、[并发发现](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/managed_chat.rs#L260)及[存在真实候选时显式重选](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L666)。离线保稿与缓存命中尚缺验证。**首版已知不满足模型重选要求**：真实会话没有模型选项时，用户无法重选，首发卡住；Agent 停止后重连，若所选模型已不可用，消息仍会用其他模型发出 |
+| 核对发现进程工作目录及缓存命中，离线可保稿 | Partial · [发现目录污染与隔离](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/managed_chat.rs#L275)、[并发发现](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/managed_chat.rs#L260)。缺离线保稿与缓存命中验证 |
+| 预选模型失效时保留输入，须显式重选或确认只读模型。真实会话加载完成且无选项时可确认使用 Agent 默认模型，确认本身不发送 | Covered · [候选与只读模型、无选项和加载失败的首发门禁](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L672-L724)及[保稿、确认与再次发送](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L903-L984) |
+| 重连后指定模型失效时不得改用其他模型投递。保留原稿，待用户重新选择后沿用原意图发送 | Covered · [重建后拒绝失效模型，未认领意图、未写入消息或投递](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L462-L518)及[重连后保稿并从 B 改选 C](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L985-L1020) |
+| 投递前失败后重试仍携带指定模型，重启后先重新确认 | Covered · [重试与重启后的重选](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L869-L901)及[核对最终请求的模型与意图](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L1008-L1020) |
 | 并发首发与随机名碰撞下独占创建，核对真实 Agent 工作目录、附件和 MCP 归属 | Partial · [真实插件收到的工作目录](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/session/binding_plugin_tests.rs#L767)。缺随机名碰撞、并发分配及附件和 MCP 联测 |
 
 ## Permission belongs to one version and request
@@ -83,7 +87,7 @@
 - 触发条件为无独立期限时等待超过十分钟后允许，另测拒绝、停止、失效和授权期限耗尽。
 - 必须成立的行为是等待暂停静默计时并保持占用，允许后继续同一轮，期限到只拒绝或取消。
 - 禁止结果包括自动重发、提前释放占用或过期答复执行编辑。
-- 决策依据见 D3、D4。
+- 决策依据见 D3、D4 及[按未决工具类型区分静默期限的 ADR](../../../../../decisions/node/agent-runtime/20261203-pending-tool-liveness-by-kind.md)。
 
 | 验证义务 | 证据 |
 | --- | --- |
@@ -133,7 +137,9 @@
 | --- | --- |
 | 两路分别验证前提失败只读，原路径链接或项目冲突拒绝，确认接管后永久禁回收 | Partial · [目录身份变更须重新确认](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/managed_chat.rs#L308)及[占用与过期身份阻止恢复](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/session/tests.rs#L223)。缺联接点、项目冲突与回收排除实测 |
 | 丢失时说明影响，原 ID 和活动状态不变，位置与身份原子更新，失败回滚，旧位置永不接管 | Partial · [保留工作区身份和旧位置](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/backend/src/session/tests.rs#L223)与[位置及失效标记重开](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/db/src/managed_chat_tests.rs#L150)。缺中断回滚和旧路径重新出现时的验证 |
-| 目录恢复后跳过旧绑定，首发受理前不提交新绑定 | Partial · [跳过旧绑定并在成功路径提交新绑定](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L285)及[通用重建时历史读取失败保留旧绑定](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/agent-runtime/src/restored_sessions/rebuilt_binding_tests.rs#L873)。后者未经过目录恢复。缺目录恢复后新会话已建立但首条请求明确未入队时仍不提交新绑定的验证 |
+| 目录恢复后，用户可在界面直接发送新消息 | Missing · 缺恢复后直接输入并发送的界面验证。[确认新目标后继续已有队列](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/packages/app-shell/src/features/workspace/workspace-view.test.tsx#L1506-L1528)未验证新消息发送 |
+| 发送时跳过旧绑定并建立新会话，建立失败不得投递 | Partial · [旧绑定失效后先建立新会话，再向新会话发送](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L285-L313)。缺 `session/new` 失败时不发出 `session/prompt` 的验证 |
+| 目录恢复后首发受理前不提交新绑定 | Partial · [跳过旧绑定并在成功路径提交新绑定](https://github.com/ora-space/desktop/blob/cb81f31b69c28970fe0480e4e5a9c4619f14519d/crates/agent-runtime/src/prompt_policy_tests/managed_permissions.rs#L285)及[通用重建时历史读取失败保留旧绑定](https://github.com/ora-space/desktop/blob/266f30cba136d993a7c3ebf1e3ebb14e7ae3223e/crates/agent-runtime/src/restored_sessions/rebuilt_binding_tests.rs#L873)。后者未经过目录恢复。缺目录恢复后新会话已建立但首条请求明确未入队时仍不提交新绑定的验证 |
 | 两路验证原聊天和分支可编辑旧消息、再分支，绑定历史完整，切版本不回滚文件 | Missing |
 
 ## Record deletion keeps files and independent branches
