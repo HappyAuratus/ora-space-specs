@@ -527,6 +527,13 @@ Task 的 Isolated Workspace 都是独立的 Workspace；Git worktree 是该 Work
 领域身份。
 _Avoid_: worktree as the domain identity, checkout path as Workspace identity
 
+### Managed Chat Workspace
+
+`Managed Chat Workspace`（托管聊天工作区）是 Desktop 为无项目普通聊天分配的本地
+[Workspace](#workspace)。它没有 Project，独立聊天各有自己的工作区。编辑版本与显式分支共享
+同一个 `WorkspaceId` 和工作目录，各自保有会话历史与授权。确认恢复目录后工作区身份不变。
+删除聊天记录不删除文件。目录独立不代表文件访问受限。见[托管聊天工作区决策](../decisions/desktop/core/agent/session/20261230-managed-chat-workspace.md)。
+
 ### Main Worktree
 
 `main worktree` 是 Project 的 Main Workspace 在目标 Node 所在环境中对应的主 Git checkout。
